@@ -127,3 +127,21 @@ func TestTenantPlatformEmailSuspension(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, ten.PlatformEmailSuspendedAt)
 }
+
+// TestCredentialLookup: callbacks find a credential by id alone; the result
+// carries its own tenant.
+func TestCredentialLookup(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	g := f.graph(t)
+	c, err := f.s.Credentials().Create(ctx, g.tenant.ID, store.NewChannelCredential{ID: uuid.Must(uuid.NewV7()), Channel: "email",
+		Provider: "sendgrid", Mode: "byo", Name: "SG", Config: map[string]any{}, SecretCiphertext: []byte("ct")})
+	require.NoError(t, err)
+	got, err := f.s.Credentials().Lookup(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, g.tenant.ID, got.TenantID)
+	assert.Equal(t, "sendgrid", got.Provider)
+	_, err = f.s.Credentials().Lookup(ctx, uuid.Must(uuid.NewV7()))
+	require.ErrorIs(t, err, store.ErrNotFound)
+}

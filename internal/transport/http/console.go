@@ -61,6 +61,7 @@ type Limits struct {
 	APIKeyFail *ratelimit.Limiter // failed API-key authentications
 	Preview    *ratelimit.Limiter // template previews (CPU-bound renders)
 	Trigger    *ratelimit.Limiter // triggers per API key (ADR-014 §8)
+	Callback   *ratelimit.Limiter // vendor callbacks per credential (ADR-015 §2)
 	// OperatorLogin is separate from console login (ADR-011 §5).
 	OperatorLogin *ratelimit.Limiter
 }
@@ -74,6 +75,7 @@ func DefaultLimits() Limits {
 		OperatorLogin: ratelimit.New(5, 5, 10_000),
 		Preview:       ratelimit.New(120, 30, 100_000),
 		Trigger:       ratelimit.New(6000, 1000, 100_000),
+		Callback:      ratelimit.New(6000, 600, 100_000),
 	}
 }
 

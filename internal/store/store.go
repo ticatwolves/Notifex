@@ -886,6 +886,10 @@ type CredentialStore interface {
 	// ActiveForScope returns the non-disabled credentials for channel at the
 	// environment, application and tenant scopes of (appID, envID).
 	ActiveForScope(ctx context.Context, tid TenantID, channel string, appID, envID uuid.UUID) ([]ChannelCredential, error)
+	// Lookup finds a credential by id alone, across tenants. Only vendor
+	// callbacks use it (ADR-015 §2): the URL names the credential, and the
+	// provider's signature, checked with that credential, authenticates.
+	Lookup(ctx context.Context, id uuid.UUID) (ChannelCredential, error)
 }
 
 // ---- trigger and dispatch (Phase 3, ADR-004, ADR-014) ----

@@ -1835,7 +1835,7 @@ paths:
         name an unknown notification, so vendors don't retry. Off unless the deployment enables
         callbacks.
       security: []
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 4
       requestBody:
         required: true
@@ -1853,6 +1853,7 @@ paths:
         "404": { description: "Unknown or disabled credential, or callbacks are off for this provider." }
         "413": { description: "Body larger than 1 MiB." }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/callbacks/whatsapp/{credential_id}:
     parameters:
       - $ref: "#/components/parameters/CredentialIDPath"

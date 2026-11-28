@@ -1,6 +1,10 @@
 package credential
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/mail"
@@ -64,6 +68,7 @@ var (
 	slackBot    = regexp.MustCompile(`^xoxb-[A-Za-z0-9-]{10,}$`)
 	slackChan   = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
 	roleARN     = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
+	snsTopicARN = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
 	hostLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
@@ -167,6 +172,23 @@ func WebhookURL(s string) error {
 	return nil
 }
 
+// ECPublicKey checks a SendGrid Event Webhook verification key: base64 of a
+// DER (PKIX) ECDSA P-256 public key, as SendGrid shows it.
+func ECPublicKey(s string) error {
+	der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil || len(der) > 512 {
+		return fmt.Errorf("must be the base64 verification key SendGrid shows")
+	}
+	pub, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return fmt.Errorf("must be the base64 verification key SendGrid shows")
+	}
+	if k, ok := pub.(*ecdsa.PublicKey); !ok || k.Curve != elliptic.P256() {
+		return fmt.Errorf("must be an ECDSA P-256 public key")
+	}
+	return nil
+}
+
 func slackWebhook(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
@@ -188,7 +210,8 @@ var Catalog = []Provider{
 		{Name: "reply_to", Type: TypeString, Description: "Reply-to address.", check: emailAddr},
 	}},
 	{Channel: "email", Name: "sendgrid", Mode: "byo", HintField: "api_key",
-		Config: []Field{fromEmail, fromName},
+		Config: []Field{fromEmail, fromName,
+			{Name: "event_webhook_public_key", Type: TypeString, Description: "Event Webhook verification key (signed events); enables delivery receipts (ADR-015).", check: ECPublicKey}},
 		Secret: []Field{{Name: "api_key", Type: TypeString, Required: true, Description: "SendGrid API key (SG.…).", check: matches(sendgridKey, "SendGrid API key")}}},
 	{Channel: "email", Name: "smtp", Mode: "byo",
 		Config: []Field{
@@ -205,6 +228,7 @@ var Catalog = []Provider{
 			{Name: "region", Type: TypeEnum, Required: true, Values: sesRegions, Description: "SES region."},
 			{Name: "external_id", Type: TypeString, ReadOnly: true, Description: "Set by Notifex; use it in the role's trust policy."},
 			fromEmail, fromName,
+			{Name: "events_topic_arn", Type: TypeString, Description: "SNS topic your configuration set publishes events to; enables delivery receipts (ADR-015).", check: matches(snsTopicARN, "SNS topic ARN")},
 		}},
 	{Channel: "sms", Name: "platform", Mode: "platform"},
 	{Channel: "sms", Name: "twilio", Mode: "byo", HintField: "auth_token",

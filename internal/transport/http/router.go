@@ -40,6 +40,9 @@ type Deps struct {
 	Triggers TriggerAPI
 	// Credentials enables channel credential routes (needs Tenants and Sessions).
 	Credentials CredentialAdmin
+	// Callbacks enables POST /v1/callbacks/{provider}/{credential_id}
+	// (CALLBACKS_ENABLED, ADR-015).
+	Callbacks CallbackHandler
 	// Operators enables the operator realm (/v1/operator).
 	Operators OperatorRealm
 	// Limits are per-IP limits; zero value means DefaultLimits.
@@ -66,6 +69,9 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Limits.Trigger == nil {
 		d.Limits.Trigger = DefaultLimits().Trigger
+	}
+	if d.Limits.Callback == nil {
+		d.Limits.Callback = DefaultLimits().Callback
 	}
 
 	m := newHTTPMetrics(d.Metrics)
@@ -108,6 +114,9 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Operators != nil {
 		registerOperator(r, d)
+	}
+	if d.Callbacks != nil {
+		registerCallbacks(r, d)
 	}
 
 	return r

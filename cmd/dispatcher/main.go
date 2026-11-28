@@ -78,6 +78,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		vendor.RegisterLive(reg, vendor.LiveConfig{
 			AWS: awsCfg, PlatformFrom: rt.Config.PlatformEmailFrom,
 			ConfigurationSet: rt.Config.SESConfigurationSet, EHLOName: rt.Config.SMTPEHLOName,
+			CallbackBase: map[bool]string{true: rt.Config.PublicAPIURL}[rt.Config.CallbacksEnabled],
 		})
 		if rt.Config.PlatformEmailFrom == "" {
 			rt.Logger.Warn("PLATFORM_EMAIL_FROM not set: platform email sends will retry until it is configured")

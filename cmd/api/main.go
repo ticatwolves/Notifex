@@ -12,6 +12,7 @@ import (
 
 	"github.com/ticatwolves/notifex/internal/app"
 	"github.com/ticatwolves/notifex/internal/auth"
+	"github.com/ticatwolves/notifex/internal/callback"
 	"github.com/ticatwolves/notifex/internal/credential"
 	"github.com/ticatwolves/notifex/internal/crypto"
 	"github.com/ticatwolves/notifex/internal/db"
@@ -19,8 +20,10 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
 	"github.com/ticatwolves/notifex/internal/mail"
+	"github.com/ticatwolves/notifex/internal/netguard"
 	"github.com/ticatwolves/notifex/internal/operator"
 	"github.com/ticatwolves/notifex/internal/ratelimit"
+	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 	"github.com/ticatwolves/notifex/internal/tenant"
@@ -86,6 +89,12 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	})
 	triggers := trigger.NewService(st, tenants, credSvc, cipher, dispatch.OutboxPublisher{Q: queue},
 		trigger.Config{RecipientHashKey: recipientKey, PlatformSMSDailyCap: rt.Config.PlatformSMSDailyCap}, rt.Logger, rt.Metrics)
+	var callbacks httptransport.CallbackHandler
+	if rt.Config.CallbacksEnabled {
+		cb := callback.New(st, credSvc, receipt.New(st, rt.Logger, rt.Metrics), rt.Config.PublicAPIURL, rt.Logger, rt.Metrics)
+		cb.CertSource, cb.Confirm = callback.NewSNSFetcher(netguard.New().HTTPClient(10*time.Second, nil))
+		callbacks = cb
+	}
 	limits := httptransport.DefaultLimits()
 	limits.Trigger = ratelimit.New(rt.Config.TriggerRatePerMinute, max(rt.Config.TriggerRatePerMinute/6, 1), 100_000)
 
@@ -104,6 +113,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		Triggers:       triggers,
 		Limits:         limits,
 		Operators:      operator.NewService(st, keys, pw, rt.Logger, operator.DefaultPolicy),
+		Callbacks:      callbacks,
 		TrustedProxies: rt.Config.TrustedProxies,
 	}), rt.Logger)
 	if err := rest.Listen(ctx); err != nil {

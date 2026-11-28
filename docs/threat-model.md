@@ -122,7 +122,7 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 
 | Threat | Mitigation (planned) |
 |---|---|
-| Forged delivery status (false "delivered", billing manipulation) | Signature verification per provider (SendGrid ECDSA, Twilio HMAC-SHA1 over `PUBLIC_API_URL`, SNS signature v2 with the cert host pinned and the topic matched, WhatsApp HMAC-SHA256), 5-minute replay window where the vendor signs a timestamp, dedupe on vendor event ids, idempotent on `notification_id`; `usage_records` unique per notification (ADR-007, ADR-015 §3) |
+| Forged delivery status (false "delivered", billing manipulation) | **Built (Phase 4 slice 3, `internal/callback`):** signature verification per provider (SendGrid ECDSA, Twilio HMAC-SHA1 over `PUBLIC_API_URL`, SNS signature v2 with the cert host pinned and the topic matched, WhatsApp HMAC-SHA256), 5-minute replay window where the vendor signs a timestamp, dedupe on vendor event ids, idempotent on `notification_id`; `usage_records` unique per notification (ADR-007, ADR-015 §3) |
 | Cross-tenant receipt (tenant A's credential reporting on tenant B's notification) | The tenant comes from the callback's credential (or the platform SES `tenant_id` tag), never the body; a notification the tenant doesn't own is dropped and counted (ADR-015 §1) |
 | Callback flood (DoS on a public, session-less endpoint) | 1 MiB body cap, per-credential rate limit, signature check before any database write, quick `204`; WAF later; off unless `CALLBACKS_ENABLED` |
 | SSRF through SNS `SubscribeURL` / `SigningCertURL` | Fetched only from `https://sns.<region>.amazonaws.com/` through `netguard`, and only for the credential's configured topic |
