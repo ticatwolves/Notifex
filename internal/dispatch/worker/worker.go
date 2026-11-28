@@ -362,7 +362,7 @@ func (w *Worker) success(ctx context.Context, tid store.TenantID, n store.Notifi
 	o := outcome{
 		label:  status,
 		change: store.NotificationChange{Status: &status, VendorMessageID: &r.VendorMessageID, ClearLease: true, LastErrorCode: ptr(""), LastError: ptr("")},
-		event:  event(n, status, map[string]any{"attempt": n.Attempt, "vendor_message_id": truncate(r.VendorMessageID, 128)}),
+		event:  event(n, status, successDetail(n, r)),
 	}
 	if status == store.NotifDelivered {
 		o.change.TerminalAt = &now
@@ -378,6 +378,16 @@ func (w *Worker) success(ctx context.Context, tid store.TenantID, n store.Notifi
 	}
 	o.countSend = n.Channel == "email" && n.CredentialMode == "platform"
 	return o
+}
+
+func successDetail(n store.Notification, r channel.Result) map[string]any {
+	d := map[string]any{"attempt": n.Attempt, "vendor_message_id": truncate(r.VendorMessageID, 128)}
+	for k, v := range r.Detail {
+		if _, taken := d[k]; !taken {
+			d[k] = v
+		}
+	}
+	return d
 }
 
 func billable(basis, status string) bool {
@@ -506,7 +516,7 @@ func (w *Worker) decryptJSON(ctx context.Context, tid store.TenantID, row uuid.U
 }
 
 func (w *Worker) encryptRendered(ctx context.Context, tid store.TenantID, id uuid.UUID, m channel.Message) ([]byte, error) {
-	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook})
+	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook, "push": m.Push})
 	if err != nil {
 		return nil, fmt.Errorf("encode rendered: %w", err)
 	}
@@ -630,6 +640,18 @@ func (w *Worker) render(ctx context.Context, n store.Notification, cfg snapshotC
 			return channel.Message{}, err
 		}
 		m.Webhook = out
+	case "push":
+		out, err := render.Push(ctx, render.PushTemplate{Title: s(c.Title), Text: s(c.Text), Data: c.Data}, in)
+		if err != nil {
+			return channel.Message{}, err
+		}
+		m.Push = &out
+		toks, _ := recipient["push_tokens"].([]any)
+		for _, t := range toks {
+			if ts, ok := t.(string); ok && ts != "" {
+				m.PushTokens = append(m.PushTokens, ts)
+			}
+		}
 	default:
 		return channel.Message{}, fmt.Errorf("channel %s is not supported yet", n.Channel)
 	}

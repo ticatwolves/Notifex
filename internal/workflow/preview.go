@@ -41,6 +41,8 @@ type PreviewResult struct {
 	Blocks   []any
 	Body     json.RawMessage
 	SMS      *render.SMSInfo
+	Title    *string
+	Data     map[string]string
 	Warnings []Warning
 }
 
@@ -141,6 +143,18 @@ func (s *Service) Preview(ctx context.Context, a tenant.Actor, appID uuid.UUID, 
 			return PreviewResult{}, err
 		}
 		res.Body = out
+	case "push":
+		out, err := render.Push(ctx, render.PushTemplate{Title: str(t.Title), Text: str(t.Text), Data: t.Data}, input)
+		if err != nil {
+			return PreviewResult{}, err
+		}
+		if out.Title != "" {
+			res.Title = &out.Title
+		}
+		if out.Body != "" {
+			res.Text = &out.Body
+		}
+		res.Data = out.Data
 	}
 	return res, nil
 }
@@ -170,13 +184,16 @@ func schemaWarnings(c Content, sch *PayloadSchema) []Warning {
 	for _, f := range []struct {
 		name string
 		src  *string
-	}{{"subject", c.Subject}, {"html", c.HTML}, {"text", c.Text}} {
+	}{{"subject", c.Subject}, {"html", c.HTML}, {"text", c.Text}, {"title", c.Title}} {
 		if f.src != nil {
 			check(f.name, *f.src)
 		}
 	}
 	walkStrings(c.Blocks, "blocks", check)
 	walkStrings(c.Body, "body", check)
+	if c.Data != nil {
+		walkStrings(c.Data, "data", check)
+	}
 	return out
 }
 

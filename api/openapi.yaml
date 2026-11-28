@@ -3040,6 +3040,8 @@ components:
         text: { type: string }
         blocks: { type: array, items: { type: object } }
         body: { type: [object, array, string, number, boolean, "null"] }
+        title: { type: string, description: "Push only." }
+        data: { type: object, additionalProperties: { type: string }, description: "Push only: rendered data (string values)." }
         sms:
           type: object
           additionalProperties: false

@@ -3,9 +3,11 @@ package credential
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/mail"
 	"net/netip"
@@ -69,6 +71,9 @@ var (
 	slackChan   = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
 	roleARN     = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
 	snsTopicARN = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
+	gcpProject  = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	appleTeam   = regexp.MustCompile(`^[A-Z0-9]{10}$`)
+	bundleID    = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
 	hostLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
@@ -189,6 +194,68 @@ func ECPublicKey(s string) error {
 	return nil
 }
 
+// GoogleTokenURI is the only token endpoint an FCM service account may use
+// (ADR-013 Phase 4 amendment): a credential can't point the dispatcher at
+// another host.
+const GoogleTokenURI = "https://oauth2.googleapis.com/token" //nolint:gosec // G101 false positive: a public endpoint URL, not a credential
+
+// ServiceAccount is the part of a Google service-account key Notifex uses.
+type ServiceAccount struct {
+	Type        string `json:"type"`
+	ClientEmail string `json:"client_email"`
+	PrivateKey  string `json:"private_key"`
+	TokenURI    string `json:"token_uri"`
+}
+
+// ParseServiceAccount checks a service-account JSON key and returns its RSA
+// private key.
+func ParseServiceAccount(s string) (ServiceAccount, *rsa.PrivateKey, error) {
+	var sa ServiceAccount
+	if err := json.Unmarshal([]byte(s), &sa); err != nil || sa.Type != "service_account" {
+		return sa, nil, fmt.Errorf("must be a Google service account JSON key")
+	}
+	if sa.TokenURI != GoogleTokenURI {
+		return sa, nil, fmt.Errorf("token_uri must be %s", GoogleTokenURI)
+	}
+	if _, err := mail.ParseAddress(sa.ClientEmail); err != nil {
+		return sa, nil, fmt.Errorf("client_email is missing or invalid")
+	}
+	blk, _ := pem.Decode([]byte(sa.PrivateKey))
+	if blk == nil {
+		return sa, nil, fmt.Errorf("private_key is not a PEM key")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return sa, nil, fmt.Errorf("private_key is not a PKCS#8 key")
+	}
+	rk, ok := k.(*rsa.PrivateKey)
+	if !ok {
+		return sa, nil, fmt.Errorf("private_key must be RSA")
+	}
+	return sa, rk, nil
+}
+
+func serviceAccountJSON(s string) error { _, _, err := ParseServiceAccount(s); return err }
+
+// ParseAPNsKey parses an APNs auth key (.p8): a PKCS#8 P-256 private key.
+func ParseAPNsKey(s string) (*ecdsa.PrivateKey, error) {
+	blk, _ := pem.Decode([]byte(s))
+	if blk == nil {
+		return nil, fmt.Errorf("must be the .p8 key file's PEM contents")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("must be a PKCS#8 key")
+	}
+	ek, ok := k.(*ecdsa.PrivateKey)
+	if !ok || ek.Curve != elliptic.P256() {
+		return nil, fmt.Errorf("must be an ECDSA P-256 key")
+	}
+	return ek, nil
+}
+
+func apnsKey(s string) error { _, err := ParseAPNsKey(s); return err }
+
 func slackWebhook(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
@@ -252,6 +319,17 @@ var Catalog = []Provider{
 	{Channel: "slack", Name: "bot_token", Mode: "byo", HintField: "bot_token",
 		Config: []Field{{Name: "default_channel", Type: TypeString, Description: "Channel name or id.", check: matches(slackChan, "Slack channel")}},
 		Secret: []Field{{Name: "bot_token", Type: TypeString, Required: true, Description: "Bot token (xoxb-…).", check: matches(slackBot, "Slack bot token")}}},
+	{Channel: "push", Name: "fcm", Mode: "byo",
+		Config: []Field{{Name: "project_id", Type: TypeString, Required: true, Description: "Firebase project id.", check: matches(gcpProject, "Firebase project id")}},
+		Secret: []Field{{Name: "service_account_json", Type: TypeString, Required: true, Description: "Service account key (JSON) with the Firebase Cloud Messaging role.", check: serviceAccountJSON}}},
+	{Channel: "push", Name: "apns", Mode: "byo",
+		Config: []Field{
+			{Name: "team_id", Type: TypeString, Required: true, Description: "Apple developer team id.", check: matches(appleTeam, "Apple team id")},
+			{Name: "key_id", Type: TypeString, Required: true, Description: "Auth key id.", check: matches(appleTeam, "APNs key id")},
+			{Name: "bundle_id", Type: TypeString, Required: true, Description: "App bundle id (the APNs topic).", check: matches(bundleID, "bundle id")},
+			{Name: "environment", Type: TypeEnum, Required: true, Values: []string{"production", "sandbox"}, Description: "APNs environment."},
+		},
+		Secret: []Field{{Name: "private_key", Type: TypeString, Required: true, Description: "Contents of the .p8 auth key.", check: apnsKey}}},
 	{Channel: "webhook", Name: "signing", Mode: "byo", SecretGenerated: true, HintField: "secret",
 		Config: []Field{{Name: "url", Type: TypeString, Required: true, Description: "HTTPS endpoint that receives the signed POST (public host; port 443 or 1024-65535).", check: WebhookURL}}},
 }

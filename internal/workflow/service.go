@@ -25,8 +25,8 @@ const (
 	MaxWorkflowsPerApp  = 500
 )
 
-// Channels that can have actions in Phase 2 (push, whatsapp, outlook: Phase 4).
-var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true}
+// Channels that can have actions (whatsapp and outlook join later in Phase 4).
+var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true, "push": true}
 
 // RuleError is a request that conflicts with a workflow invariant (409).
 type RuleError struct{ Msg string }
@@ -422,6 +422,9 @@ type Content struct {
 	Layout  *string `json:"layout,omitempty"`
 	Blocks  []any   `json:"blocks,omitempty"`
 	Body    any     `json:"body,omitempty"`
+	// Push (ADR-012 Phase 4 rows).
+	Title *string        `json:"title,omitempty"`
+	Data  map[string]any `json:"data,omitempty"`
 }
 
 // TemplateView is a stored template.
@@ -445,18 +448,19 @@ func str(p *string) string {
 func ValidateContent(channel string, c Content) error {
 	allowed := map[string][]string{
 		"email": {"subject", "html", "text", "layout"}, "sms": {"text"},
-		"slack": {"text", "blocks"}, "webhook": {"body"},
+		"slack": {"text", "blocks"}, "webhook": {"body"}, "push": {"title", "text", "data"},
 	}[channel]
 	if allowed == nil {
 		return fieldErr("channel", "unsupported channel %q", truncate(channel, 20))
 	}
 	set := map[string]bool{"subject": c.Subject != nil, "html": c.HTML != nil, "text": c.Text != nil,
-		"layout": c.Layout != nil, "blocks": c.Blocks != nil, "body": c.Body != nil}
+		"layout": c.Layout != nil, "blocks": c.Blocks != nil, "body": c.Body != nil,
+		"title": c.Title != nil, "data": c.Data != nil}
 	ok := map[string]bool{}
 	for _, f := range allowed {
 		ok[f] = true
 	}
-	for _, f := range []string{"subject", "html", "text", "layout", "blocks", "body"} {
+	for _, f := range []string{"subject", "html", "text", "layout", "blocks", "body", "title", "data"} {
 		if set[f] && !ok[f] {
 			return fieldErr(f, "is not used by %s templates (use %s)", channel, strings.Join(allowed, ", "))
 		}
@@ -468,6 +472,8 @@ func ValidateContent(channel string, c Content) error {
 		return render.ValidateSMS(str(c.Text))
 	case "slack":
 		return render.ValidateSlack(render.SlackTemplate{Text: str(c.Text), Blocks: c.Blocks})
+	case "push":
+		return render.ValidatePush(render.PushTemplate{Title: str(c.Title), Text: str(c.Text), Data: c.Data})
 	default:
 		return render.ValidateWebhook(c.Body)
 	}

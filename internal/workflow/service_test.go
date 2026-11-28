@@ -101,8 +101,8 @@ func TestWorkflowLifecycle(t *testing.T) {
 	_, err = e.svc.Create(ctx, a, app.ID, workflow.CreateInput{Key: "order_shipped", Name: "dup"})
 	require.ErrorIs(t, err, store.ErrConflict)
 
-	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "push", true)
-	require.ErrorIs(t, err, store.ErrInvalid, "Phase 4 channel")
+	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "whatsapp", true)
+	require.ErrorIs(t, err, store.ErrInvalid, "a channel not enabled yet")
 	email, err := e.svc.CreateAction(ctx, a, app.ID, wf.ID, "email", true)
 	require.NoError(t, err)
 	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "email", true)
@@ -341,8 +341,21 @@ func TestPreview(t *testing.T) {
 	require.ErrorIs(t, err, render.ErrInvalid)
 	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "sms", Template: workflow.Content{Text: sp("{{payload.big}}")}, Payload: map[string]any{"big": strings.Repeat("x", 500)}})
 	require.ErrorIs(t, err, render.ErrInvalid, "over 3 segments")
-	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "push", Template: workflow.Content{Text: sp("x")}})
+	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "whatsapp", Template: workflow.Content{Text: sp("x")}})
 	require.ErrorIs(t, err, store.ErrInvalid)
+
+	// Push (ADR-015 §7): title, text and data; email fields refused.
+	res, err := e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "push",
+		Template: workflow.Content{Title: sp("Order {{payload.id}}"), Text: sp("Shipped"), Data: map[string]any{"order": "{{payload.id}}"}},
+		Payload:  map[string]any{"id": "P1"}})
+	require.NoError(t, err)
+	require.NotNil(t, res.Title)
+	assert.Equal(t, "Order P1", *res.Title)
+	assert.Equal(t, map[string]string{"order": "P1"}, res.Data)
+	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "push", Template: workflow.Content{Subject: sp("x"), Text: sp("y")}})
+	require.ErrorIs(t, err, store.ErrInvalid, "subject is an email field")
+	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "push", Template: workflow.Content{Text: sp("y"), Data: map[string]any{"aps": "z"}}})
+	require.Error(t, err, "reserved data key")
 }
 
 func json1() any { return 42 }

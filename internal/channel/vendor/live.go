@@ -44,4 +44,6 @@ func RegisterLive(r *channel.Registry, c LiveConfig) {
 	r.Register("slack", "incoming_webhook", slack.IncomingWebhook())
 	r.Register("slack", "bot_token", slack.Bot())
 	r.Register("webhook", "signing", NewWebhook(g))
+	r.Register("push", "fcm", NewFCM(g))
+	r.Register("push", "apns", NewAPNs(g))
 }

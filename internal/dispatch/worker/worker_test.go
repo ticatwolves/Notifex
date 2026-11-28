@@ -3,7 +3,11 @@ package worker_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"log/slog"
@@ -661,4 +665,54 @@ func TestDispatcherOverElasticMQ(t *testing.T) {
 	for _, sent := range x.mock.Sent() {
 		assert.Equal(t, x.prod.TenantID.UUID(), sent.Message.TenantID)
 	}
+}
+
+func pemKey(t *testing.T, k any) string {
+	t.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// TestPushEndToEnd: a push action with an FCM credential; one notification
+// covers all of the recipient's tokens, stops at sent and bills on sent
+// (ADR-015 §7); a recipient with no tokens is refused at accept.
+func TestPushEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	sa, _ := json.Marshal(map[string]string{"type": "service_account", "client_email": "n@acme-app.iam.gserviceaccount.com",
+		"private_key": pemKey(t, k), "token_uri": credential.GoogleTokenURI})
+	_, _, err = x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "push", Provider: "fcm", Name: "FCM",
+		Config: map[string]any{"project_id": "acme-app"}, Secret: map[string]any{"service_account_json": string(sa)}})
+	require.NoError(t, err)
+	x.action("push", workflow.Content{Title: sp("Order {{payload.id}}"), Text: sp("Shipped"), Data: map[string]any{"order": "{{payload.id}}"}})
+	x.activate()
+
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "P9"},
+		Recipients: []trigger.Recipient{{ID: "r1", PushTokens: []string{"tok-a", "tok-bbbb"}}, {ID: "r2"}}})
+	require.NoError(t, err)
+	require.Len(t, res.Notifications, 2)
+	assert.Equal(t, store.NotifQueued, res.Notifications[0].Status)
+	assert.Equal(t, "recipient_missing", res.Notifications[1].ErrorCode, "push needs at least one token")
+
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, "sent", n.BillingBasis, "push bills on provider acceptance")
+	assert.Equal(t, "***ok-a (+1)", n.RecipientMasked, "last 4 of the first token, plus a count")
+
+	assert.Equal(t, 1, x.drain(x.w, "push"))
+	n = x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifSent, n.Status)
+	assert.Equal(t, 1, x.usage(n.ID), "billed at sent")
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, []string{"tok-a", "tok-bbbb"}, sent[0].Message.PushTokens, "one notification, every token")
+	assert.Equal(t, "Order P9", sent[0].Message.Push.Title)
+	assert.Equal(t, map[string]string{"order": "P9"}, sent[0].Message.Push.Data)
+
+	_, err = x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order",
+		Recipients: []trigger.Recipient{{PushTokens: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}}}})
+	require.ErrorIs(t, err, store.ErrInvalid, "at most 10 tokens")
 }

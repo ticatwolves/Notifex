@@ -2,8 +2,13 @@ package credential_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -210,7 +215,7 @@ func TestCatalogValidation(t *testing.T) {
 		field string
 	}{
 		{"unknown provider", credential.CreateInput{Channel: "email", Provider: "mailgun", Name: "x"}, "provider"},
-		{"phase 4 channel", credential.CreateInput{Channel: "push", Provider: "fcm", Name: "x"}, "provider"},
+		{"unsupported push provider", credential.CreateInput{Channel: "push", Provider: "onesignal", Name: "x"}, "provider"},
 		{"missing secret", credential.CreateInput{Channel: "email", Provider: "sendgrid", Name: "x", Config: map[string]any{"from_email": "a@b.test"}}, "secret"},
 		{"bad sendgrid key", credential.CreateInput{Channel: "email", Provider: "sendgrid", Name: "x", Config: map[string]any{"from_email": "a@b.test"}, Secret: map[string]any{"api_key": "nope"}}, "secret.api_key"},
 		{"unknown secret field", credential.CreateInput{Channel: "email", Provider: "sendgrid", Name: "x", Config: map[string]any{"from_email": "a@b.test"}, Secret: map[string]any{"api_key": sgKey, "extra": "x"}}, "secret.extra"},
@@ -392,4 +397,69 @@ func TestWebhookURLRules(t *testing.T) {
 		"https://0x7f.1/x", "https://2130706433/x", "https://" + strings.Repeat("a", 2050) + ".test/"} {
 		assert.Error(t, credential.WebhookURL(bad), bad)
 	}
+}
+
+func pem8(t *testing.T, k any) string {
+	t.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// TestPushCredentials: FCM service accounts must be RSA keys for Google's
+// own token endpoint; APNs keys must be P-256 (ADR-013 Phase 4 amendment).
+func TestPushCredentials(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	w := e.world(t)
+	rk, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ek, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	ek384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	sa := func(mut func(m map[string]string)) string {
+		m := map[string]string{"type": "service_account", "client_email": "n@acme-app.iam.gserviceaccount.com", "private_key": pem8(t, rk), "token_uri": credential.GoogleTokenURI}
+		if mut != nil {
+			mut(m)
+		}
+		b, _ := json.Marshal(m)
+		return string(b)
+	}
+	fcm := func(secret string) credential.CreateInput {
+		return credential.CreateInput{Channel: "push", Provider: "fcm", Name: "FCM", ApplicationID: &w.app.ID,
+			Config: map[string]any{"project_id": "acme-app"}, Secret: map[string]any{"service_account_json": secret}}
+	}
+	apnsIn := func(key string, cfg map[string]any) credential.CreateInput {
+		c := map[string]any{"team_id": "TEAM123456", "key_id": "KEY1234567", "bundle_id": "com.acme.app", "environment": "production"}
+		for k, v := range cfg {
+			c[k] = v
+		}
+		return credential.CreateInput{Channel: "push", Provider: "apns", Name: "APNs", EnvironmentID: &w.prd.ID, ApplicationID: &w.app.ID,
+			Config: c, Secret: map[string]any{"private_key": key}}
+	}
+	for name, c := range map[string]struct {
+		in    credential.CreateInput
+		field string
+	}{
+		"other token host":   {fcm(sa(func(m map[string]string) { m["token_uri"] = "https://evil.test/token" })), "secret.service_account_json"},
+		"not a service acct": {fcm(sa(func(m map[string]string) { m["type"] = "authorized_user" })), "secret.service_account_json"},
+		"EC key for FCM":     {fcm(sa(func(m map[string]string) { m["private_key"] = pem8(t, ek) })), "secret.service_account_json"},
+		"not JSON":           {fcm("nope"), "secret.service_account_json"},
+		"P-384 APNs key":     {apnsIn(pem8(t, ek384), nil), "secret.private_key"},
+		"RSA APNs key":       {apnsIn(pem8(t, rk), nil), "secret.private_key"},
+		"bad team id":        {apnsIn(pem8(t, ek), map[string]any{"team_id": "team"}), "config.team_id"},
+		"bad bundle id":      {apnsIn(pem8(t, ek), map[string]any{"bundle_id": "noperiod"}), "config.bundle_id"},
+		"bad environment":    {apnsIn(pem8(t, ek), map[string]any{"environment": "staging"}), "config.environment"},
+	} {
+		_, _, err := e.svc.Create(ctx, w.a, c.in)
+		require.ErrorIs(t, err, store.ErrInvalid, name)
+		assert.Contains(t, err.Error(), c.field, name)
+		assert.NotContains(t, err.Error(), "PRIVATE KEY", "%s: errors never echo keys", name)
+	}
+	_, _, err = e.svc.Create(ctx, w.a, fcm(sa(nil)))
+	require.NoError(t, err)
+	_, _, err = e.svc.Create(ctx, w.a, apnsIn(pem8(t, ek), nil))
+	require.NoError(t, err)
 }

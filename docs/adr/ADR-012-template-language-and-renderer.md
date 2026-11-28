@@ -55,7 +55,7 @@ Phase 4 rows (ADR-015 §7):
 
 | Channel / field | Escaping | Output limit | Validation |
 |---|---|---|---|
-| Push `title`, `text` | Plain text; control characters removed | Rendered APNs/FCM payload ≤ 4 KiB in total | `title` or `text` required |
+| Push `title`, `text` | Plain text; control characters replaced by spaces | Rendered APNs/FCM payload ≤ 4 KiB in total | `title` or `text` required |
 | Push `data` | JSON object; string leaves rendered separately, then re-encoded (like webhook) | (within the 4 KiB) | Keys `[A-Za-z0-9_.-]`, no reserved FCM/APNs keys (`aps`, `from`, `google.*`, `gcm.*`) |
 | WhatsApp `parameters` | Plain text per parameter; newlines and tabs removed, at most 4 consecutive spaces (Meta's parameter rules) | 1,024 characters each, 20 parameters | `template_name` `^[a-z0-9_]{1,512}$` and `language` required; the parameter count must match the approved template, which is checked by Meta at send time (`template_mismatch`, permanent) |
 | Outlook `subject`, `html`, `text` | As email (same sanitizer and brand layout) | As email | `subject` required |
