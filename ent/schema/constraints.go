@@ -16,7 +16,7 @@ type ForeignKey struct {
 
 // tenantOwned lists tables whose tenant_id must reference tenants(id).
 var tenantOwned = []string{"memberships", "applications", "environments", "api_keys", "invitations", "brand_profiles", "policies", "workflows", "actions", "templates", "channel_credentials",
-	"config_snapshots", "runs", "dispatch_outbox", "scheduled_dispatch", "idempotency_records", "platform_sms_usage", "usage_records"}
+	"config_snapshots", "runs", "dispatch_outbox", "scheduled_dispatch", "idempotency_records", "platform_sms_usage", "usage_records", "vendor_events", "sender_reputation"}
 
 // ManualTables have hand-written DDL (range-partitioned by day, ADR-014 §1).
 // The migration generator leaves them, and their daily partitions, alone.

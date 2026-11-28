@@ -132,6 +132,8 @@ type outcome struct {
 	outbox     *store.OutboxMessage
 	scheduled  *store.ScheduledMessage
 	releaseSMS bool
+	// countSend adds a platform-email send to sender reputation (ADR-015 §6).
+	countSend bool
 }
 
 func (w *Worker) handle(ctx context.Context, d dispatch.Delivery, env dispatch.Envelope) error {
@@ -360,7 +362,7 @@ func (w *Worker) success(ctx context.Context, tid store.TenantID, n store.Notifi
 	o := outcome{
 		label:  status,
 		change: store.NotificationChange{Status: &status, VendorMessageID: &r.VendorMessageID, ClearLease: true, LastErrorCode: ptr(""), LastError: ptr("")},
-		event:  event(n, status, map[string]any{"attempt": n.Attempt, "vendor_message_id": truncate(r.VendorMessageID, 128)}),
+		event:  event(n, status, successDetail(n, r)),
 	}
 	if status == store.NotifDelivered {
 		o.change.TerminalAt = &now
@@ -374,7 +376,18 @@ func (w *Worker) success(ctx context.Context, tid store.TenantID, n store.Notifi
 		o.usage = &store.UsageRecord{NotificationID: n.ID, Channel: n.Channel, CredentialMode: n.CredentialMode,
 			BillingBasis: n.BillingBasis, BillableAt: now}
 	}
+	o.countSend = n.Channel == "email" && n.CredentialMode == "platform"
 	return o
+}
+
+func successDetail(n store.Notification, r channel.Result) map[string]any {
+	d := map[string]any{"attempt": n.Attempt, "vendor_message_id": truncate(r.VendorMessageID, 128)}
+	for k, v := range r.Detail {
+		if _, taken := d[k]; !taken {
+			d[k] = v
+		}
+	}
+	return d
 }
 
 func billable(basis, status string) bool {
@@ -422,6 +435,11 @@ func (w *Worker) finish(ctx context.Context, d dispatch.Delivery, n store.Notifi
 		if o.scheduled != nil {
 			o.scheduled.TraceParent = dispatch.TraceParent(ctx)
 			if err := tx.Scheduled().Add(ctx, tid, []store.ScheduledMessage{*o.scheduled}, now); err != nil {
+				return err
+			}
+		}
+		if o.countSend {
+			if err := tx.Reputation().Add(ctx, tid, "email", now, store.ReputationCounts{Sends: 1}); err != nil {
 				return err
 			}
 		}
@@ -498,7 +516,7 @@ func (w *Worker) decryptJSON(ctx context.Context, tid store.TenantID, row uuid.U
 }
 
 func (w *Worker) encryptRendered(ctx context.Context, tid store.TenantID, id uuid.UUID, m channel.Message) ([]byte, error) {
-	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook})
+	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook, "push": m.Push, "whatsapp": m.WhatsApp})
 	if err != nil {
 		return nil, fmt.Errorf("encode rendered: %w", err)
 	}
@@ -595,7 +613,7 @@ func (w *Worker) render(ctx context.Context, n store.Notification, cfg snapshotC
 		return *p
 	}
 	switch n.Channel {
-	case "email":
+	case "email", "outlook": // Outlook mail and Teams posts use the email template (ADR-012)
 		out, err := render.Email(ctx, render.EmailTemplate{Subject: s(c.Subject), HTML: s(c.HTML), Text: s(c.Text), Layout: s(c.Layout)}, in)
 		if err != nil {
 			return channel.Message{}, err
@@ -622,6 +640,24 @@ func (w *Worker) render(ctx context.Context, n store.Notification, cfg snapshotC
 			return channel.Message{}, err
 		}
 		m.Webhook = out
+	case "whatsapp":
+		out, err := render.WhatsApp(ctx, render.WhatsAppTemplate{Name: s(c.TemplateName), Language: s(c.Language), Parameters: c.Parameters}, in)
+		if err != nil {
+			return channel.Message{}, err
+		}
+		m.WhatsApp, m.To = &out, str(recipient, "whatsapp")
+	case "push":
+		out, err := render.Push(ctx, render.PushTemplate{Title: s(c.Title), Text: s(c.Text), Data: c.Data}, in)
+		if err != nil {
+			return channel.Message{}, err
+		}
+		m.Push = &out
+		toks, _ := recipient["push_tokens"].([]any)
+		for _, t := range toks {
+			if ts, ok := t.(string); ok && ts != "" {
+				m.PushTokens = append(m.PushTokens, ts)
+			}
+		}
 	default:
 		return channel.Message{}, fmt.Errorf("channel %s is not supported yet", n.Channel)
 	}

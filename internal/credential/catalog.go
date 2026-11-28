@@ -1,7 +1,13 @@
 package credential
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/mail"
 	"net/netip"
@@ -43,8 +49,12 @@ type Provider struct {
 	Mode            string // "platform" or "byo"
 	Config          []Field
 	Secret          []Field
-	SecretGenerated bool   // Notifex generates the secret (webhook signing)
-	HintField       string // secret field whose last 4 characters are the hint
+	SecretGenerated bool // Notifex generates the secret (webhook signing)
+	// GenerateField is a secret field Notifex generates next to the fields
+	// the caller supplies (WhatsApp verify_token); shown once, like a
+	// generated secret, and regenerated on rotation.
+	GenerateField string
+	HintField     string // secret field whose last 4 characters are the hint
 	// cross checks fields together (twilio: exactly one sender).
 	cross func(cfg map[string]any) error
 }
@@ -56,15 +66,22 @@ func (p Provider) HasSecret() bool { return len(p.Secret) > 0 || p.SecretGenerat
 const MaxSecretBytes = 16 << 10
 
 var (
-	twilioSID   = regexp.MustCompile(`^AC[0-9a-f]{32}$`)
-	twilioMSID  = regexp.MustCompile(`^MG[0-9a-f]{32}$`)
-	twilioToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	e164        = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
-	sendgridKey = regexp.MustCompile(`^SG\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$`)
-	slackBot    = regexp.MustCompile(`^xoxb-[A-Za-z0-9-]{10,}$`)
-	slackChan   = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
-	roleARN     = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
-	hostLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	twilioSID     = regexp.MustCompile(`^AC[0-9a-f]{32}$`)
+	twilioMSID    = regexp.MustCompile(`^MG[0-9a-f]{32}$`)
+	twilioToken   = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	e164          = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+	sendgridKey   = regexp.MustCompile(`^SG\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$`)
+	slackBot      = regexp.MustCompile(`^xoxb-[A-Za-z0-9-]{10,}$`)
+	slackChan     = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
+	roleARN       = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
+	snsTopicARN   = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
+	gcpProject    = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	metaID        = regexp.MustCompile(`^[0-9]{5,25}$`)
+	guidRE        = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	metaAppSecret = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	appleTeam     = regexp.MustCompile(`^[A-Z0-9]{10}$`)
+	bundleID      = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+	hostLabel     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
 // sesRegions are the regions BYO SES may use.
@@ -167,6 +184,101 @@ func WebhookURL(s string) error {
 	return nil
 }
 
+// ECPublicKey checks a SendGrid Event Webhook verification key: base64 of a
+// DER (PKIX) ECDSA P-256 public key, as SendGrid shows it.
+func ECPublicKey(s string) error {
+	der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil || len(der) > 512 {
+		return fmt.Errorf("must be the base64 verification key SendGrid shows")
+	}
+	pub, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return fmt.Errorf("must be the base64 verification key SendGrid shows")
+	}
+	if k, ok := pub.(*ecdsa.PublicKey); !ok || k.Curve != elliptic.P256() {
+		return fmt.Errorf("must be an ECDSA P-256 public key")
+	}
+	return nil
+}
+
+// GoogleTokenURI is the only token endpoint an FCM service account may use
+// (ADR-013 Phase 4 amendment): a credential can't point the dispatcher at
+// another host.
+const GoogleTokenURI = "https://oauth2.googleapis.com/token" //nolint:gosec // G101 false positive: a public endpoint URL, not a credential
+
+// ServiceAccount is the part of a Google service-account key Notifex uses.
+type ServiceAccount struct {
+	Type        string `json:"type"`
+	ClientEmail string `json:"client_email"`
+	PrivateKey  string `json:"private_key"`
+	TokenURI    string `json:"token_uri"`
+}
+
+// ParseServiceAccount checks a service-account JSON key and returns its RSA
+// private key.
+func ParseServiceAccount(s string) (ServiceAccount, *rsa.PrivateKey, error) {
+	var sa ServiceAccount
+	if err := json.Unmarshal([]byte(s), &sa); err != nil || sa.Type != "service_account" {
+		return sa, nil, fmt.Errorf("must be a Google service account JSON key")
+	}
+	if sa.TokenURI != GoogleTokenURI {
+		return sa, nil, fmt.Errorf("token_uri must be %s", GoogleTokenURI)
+	}
+	if _, err := mail.ParseAddress(sa.ClientEmail); err != nil {
+		return sa, nil, fmt.Errorf("client_email is missing or invalid")
+	}
+	blk, _ := pem.Decode([]byte(sa.PrivateKey))
+	if blk == nil {
+		return sa, nil, fmt.Errorf("private_key is not a PEM key")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return sa, nil, fmt.Errorf("private_key is not a PKCS#8 key")
+	}
+	rk, ok := k.(*rsa.PrivateKey)
+	if !ok {
+		return sa, nil, fmt.Errorf("private_key must be RSA")
+	}
+	return sa, rk, nil
+}
+
+func serviceAccountJSON(s string) error { _, _, err := ParseServiceAccount(s); return err }
+
+// ParseAPNsKey parses an APNs auth key (.p8): a PKCS#8 P-256 private key.
+func ParseAPNsKey(s string) (*ecdsa.PrivateKey, error) {
+	blk, _ := pem.Decode([]byte(s))
+	if blk == nil {
+		return nil, fmt.Errorf("must be the .p8 key file's PEM contents")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("must be a PKCS#8 key")
+	}
+	ek, ok := k.(*ecdsa.PrivateKey)
+	if !ok || ek.Curve != elliptic.P256() {
+		return nil, fmt.Errorf("must be an ECDSA P-256 key")
+	}
+	return ek, nil
+}
+
+func apnsKey(s string) error { _, err := ParseAPNsKey(s); return err }
+
+// TeamsWorkflowURL is the rule for Teams Workflows (Power Automate) webhook
+// URLs: https on a Microsoft workflows host, port 443, a workflow trigger
+// path. The URL is a secret (its query carries the signature).
+func TeamsWorkflowURL(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || len(s) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" ||
+		(u.Port() != "" && u.Port() != "443") || !strings.Contains(u.Path, "/workflows/") {
+		return fmt.Errorf("must be a Teams Workflows https://… URL")
+	}
+	h := u.Hostname()
+	if !strings.HasSuffix(h, ".logic.azure.com") && !strings.HasSuffix(h, ".api.powerplatform.com") {
+		return fmt.Errorf("must be on a Microsoft workflows host (*.logic.azure.com or *.api.powerplatform.com)")
+	}
+	return nil
+}
+
 func slackWebhook(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
@@ -188,7 +300,8 @@ var Catalog = []Provider{
 		{Name: "reply_to", Type: TypeString, Description: "Reply-to address.", check: emailAddr},
 	}},
 	{Channel: "email", Name: "sendgrid", Mode: "byo", HintField: "api_key",
-		Config: []Field{fromEmail, fromName},
+		Config: []Field{fromEmail, fromName,
+			{Name: "event_webhook_public_key", Type: TypeString, Description: "Event Webhook verification key (signed events); enables delivery receipts (ADR-015).", check: ECPublicKey}},
 		Secret: []Field{{Name: "api_key", Type: TypeString, Required: true, Description: "SendGrid API key (SG.…).", check: matches(sendgridKey, "SendGrid API key")}}},
 	{Channel: "email", Name: "smtp", Mode: "byo",
 		Config: []Field{
@@ -205,6 +318,7 @@ var Catalog = []Provider{
 			{Name: "region", Type: TypeEnum, Required: true, Values: sesRegions, Description: "SES region."},
 			{Name: "external_id", Type: TypeString, ReadOnly: true, Description: "Set by Notifex; use it in the role's trust policy."},
 			fromEmail, fromName,
+			{Name: "events_topic_arn", Type: TypeString, Description: "SNS topic your configuration set publishes events to; enables delivery receipts (ADR-015).", check: matches(snsTopicARN, "SNS topic ARN")},
 		}},
 	{Channel: "sms", Name: "platform", Mode: "platform"},
 	{Channel: "sms", Name: "twilio", Mode: "byo", HintField: "auth_token",
@@ -228,6 +342,36 @@ var Catalog = []Provider{
 	{Channel: "slack", Name: "bot_token", Mode: "byo", HintField: "bot_token",
 		Config: []Field{{Name: "default_channel", Type: TypeString, Description: "Channel name or id.", check: matches(slackChan, "Slack channel")}},
 		Secret: []Field{{Name: "bot_token", Type: TypeString, Required: true, Description: "Bot token (xoxb-…).", check: matches(slackBot, "Slack bot token")}}},
+	{Channel: "push", Name: "fcm", Mode: "byo",
+		Config: []Field{{Name: "project_id", Type: TypeString, Required: true, Description: "Firebase project id.", check: matches(gcpProject, "Firebase project id")}},
+		Secret: []Field{{Name: "service_account_json", Type: TypeString, Required: true, Description: "Service account key (JSON) with the Firebase Cloud Messaging role.", check: serviceAccountJSON}}},
+	{Channel: "push", Name: "apns", Mode: "byo",
+		Config: []Field{
+			{Name: "team_id", Type: TypeString, Required: true, Description: "Apple developer team id.", check: matches(appleTeam, "Apple team id")},
+			{Name: "key_id", Type: TypeString, Required: true, Description: "Auth key id.", check: matches(appleTeam, "APNs key id")},
+			{Name: "bundle_id", Type: TypeString, Required: true, Description: "App bundle id (the APNs topic).", check: matches(bundleID, "bundle id")},
+			{Name: "environment", Type: TypeEnum, Required: true, Values: []string{"production", "sandbox"}, Description: "APNs environment."},
+		},
+		Secret: []Field{{Name: "private_key", Type: TypeString, Required: true, Description: "Contents of the .p8 auth key.", check: apnsKey}}},
+	{Channel: "whatsapp", Name: "cloud_api", Mode: "byo", HintField: "access_token", GenerateField: "verify_token",
+		Config: []Field{
+			{Name: "phone_number_id", Type: TypeString, Required: true, Description: "WhatsApp Business phone number id.", check: matches(metaID, "phone number id")},
+			{Name: "waba_id", Type: TypeString, Required: true, Description: "WhatsApp Business account id.", check: matches(metaID, "WhatsApp Business account id")},
+		},
+		Secret: []Field{
+			{Name: "access_token", Type: TypeString, Required: true, Description: "System user access token with whatsapp_business_messaging.", check: maxLen(1024)},
+			{Name: "app_secret", Type: TypeString, Required: true, Description: "Meta app secret (verifies webhook signatures).", check: matches(metaAppSecret, "Meta app secret")},
+		}},
+	{Channel: "outlook", Name: "graph_app", Mode: "byo", HintField: "client_secret",
+		Config: []Field{
+			{Name: "entra_tenant_id", Type: TypeString, Required: true, Description: "Microsoft Entra tenant id (GUID).", check: matches(guidRE, "Entra tenant id")},
+			{Name: "client_id", Type: TypeString, Required: true, Description: "App registration (client) id with Mail.Send application permission.", check: matches(guidRE, "client id")},
+			{Name: "sender", Type: TypeString, Required: true, Description: "Mailbox that sends (restrict the app to it with an application access policy).", check: emailAddr},
+		},
+		Secret: []Field{{Name: "client_secret", Type: TypeString, Required: true, Description: "App registration client secret.", check: maxLen(512)}}},
+	{Channel: "outlook", Name: "teams_workflow", Mode: "byo", HintField: "webhook_url",
+		Config: []Field{{Name: "channel_label", Type: TypeString, Description: "Label for humans.", check: maxLen(80)}},
+		Secret: []Field{{Name: "webhook_url", Type: TypeString, Required: true, Description: "Teams Workflows webhook URL (\"Post to a channel when a webhook request is received\").", check: TeamsWorkflowURL}}},
 	{Channel: "webhook", Name: "signing", Mode: "byo", SecretGenerated: true, HintField: "secret",
 		Config: []Field{{Name: "url", Type: TypeString, Required: true, Description: "HTTPS endpoint that receives the signed POST (public host; port 443 or 1024-65535).", check: WebhookURL}}},
 }

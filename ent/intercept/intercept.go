@@ -33,6 +33,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/ent/schedulerlease"
+	"github.com/ticatwolves/notifex/ent/senderreputation"
 	"github.com/ticatwolves/notifex/ent/sendingpolicy"
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
@@ -40,6 +41,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
+	"github.com/ticatwolves/notifex/ent/vendorevent"
 	"github.com/ticatwolves/notifex/ent/workflow"
 )
 
@@ -747,6 +749,33 @@ func (f TraverseSchedulerLease) Traverse(ctx context.Context, q ent.Query) error
 	return fmt.Errorf("unexpected query type %T. expect *ent.SchedulerLeaseQuery", q)
 }
 
+// The SenderReputationFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SenderReputationFunc func(context.Context, *ent.SenderReputationQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SenderReputationFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SenderReputationQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SenderReputationQuery", q)
+}
+
+// The TraverseSenderReputation type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSenderReputation func(context.Context, *ent.SenderReputationQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSenderReputation) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSenderReputation) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SenderReputationQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SenderReputationQuery", q)
+}
+
 // The SendingPolicyFunc type is an adapter to allow the use of ordinary function as a Querier.
 type SendingPolicyFunc func(context.Context, *ent.SendingPolicyQuery) (ent.Value, error)
 
@@ -936,6 +965,33 @@ func (f TraverseUserIdentity) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.UserIdentityQuery", q)
 }
 
+// The VendorEventFunc type is an adapter to allow the use of ordinary function as a Querier.
+type VendorEventFunc func(context.Context, *ent.VendorEventQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f VendorEventFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.VendorEventQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.VendorEventQuery", q)
+}
+
+// The TraverseVendorEvent type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseVendorEvent func(context.Context, *ent.VendorEventQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseVendorEvent) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseVendorEvent) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.VendorEventQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.VendorEventQuery", q)
+}
+
 // The WorkflowFunc type is an adapter to allow the use of ordinary function as a Querier.
 type WorkflowFunc func(context.Context, *ent.WorkflowQuery) (ent.Value, error)
 
@@ -1014,6 +1070,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.ScheduledDispatchQuery, predicate.ScheduledDispatch, scheduleddispatch.OrderOption]{typ: ent.TypeScheduledDispatch, tq: q}, nil
 	case *ent.SchedulerLeaseQuery:
 		return &query[*ent.SchedulerLeaseQuery, predicate.SchedulerLease, schedulerlease.OrderOption]{typ: ent.TypeSchedulerLease, tq: q}, nil
+	case *ent.SenderReputationQuery:
+		return &query[*ent.SenderReputationQuery, predicate.SenderReputation, senderreputation.OrderOption]{typ: ent.TypeSenderReputation, tq: q}, nil
 	case *ent.SendingPolicyQuery:
 		return &query[*ent.SendingPolicyQuery, predicate.SendingPolicy, sendingpolicy.OrderOption]{typ: ent.TypeSendingPolicy, tq: q}, nil
 	case *ent.SessionQuery:
@@ -1028,6 +1086,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.UserQuery, predicate.User, user.OrderOption]{typ: ent.TypeUser, tq: q}, nil
 	case *ent.UserIdentityQuery:
 		return &query[*ent.UserIdentityQuery, predicate.UserIdentity, useridentity.OrderOption]{typ: ent.TypeUserIdentity, tq: q}, nil
+	case *ent.VendorEventQuery:
+		return &query[*ent.VendorEventQuery, predicate.VendorEvent, vendorevent.OrderOption]{typ: ent.TypeVendorEvent, tq: q}, nil
 	case *ent.WorkflowQuery:
 		return &query[*ent.WorkflowQuery, predicate.Workflow, workflow.OrderOption]{typ: ent.TypeWorkflow, tq: q}, nil
 	default:

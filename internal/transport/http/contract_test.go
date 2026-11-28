@@ -183,7 +183,7 @@ func TestSpecAndRouterDoNotDrift(t *testing.T) {
 	r := NewRouter(Deps{Service: "api", Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Metrics: prometheus.NewRegistry(), Health: health.NewRegistry(time.Second), APIKeys: unavailableAuth{},
 		Accounts: stubAccounts{}, Sessions: stubSessions{}, OAuth: stubOAuth{}, Tenants: stubTenants{},
-		Operators: stubOperators{}, Workflows: stubWorkflows{}, Credentials: stubCredentials{}, Triggers: stubTriggers{}})
+		Operators: stubOperators{}, Workflows: stubWorkflows{}, Credentials: stubCredentials{}, Triggers: stubTriggers{}, Callbacks: &fakeCallbacks{}})
 	param := regexp.MustCompile(`:([a-z_]+)`)
 	served := map[string]bool{}
 	for _, rt := range r.(*gin.Engine).Routes() {

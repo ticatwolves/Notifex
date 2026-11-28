@@ -66,6 +66,14 @@ func TestValidate(t *testing.T) {
 		{name: "unknown vendors", mutate: func(c *Config) { c.DispatchVendors = "fake" }, wantErr: "DISPATCH_VENDORS"},
 		{name: "bad platform from", mutate: func(c *Config) { c.PlatformEmailFrom = "Notifex <n@x.test>" }, wantErr: "PLATFORM_EMAIL_FROM"},
 		{name: "deployed dispatcher needs platform from", mutate: func(c *Config) { c.Env = EnvProd; c.Service = "dispatcher"; c.DispatchEnabled = true }, wantErr: "PLATFORM_EMAIL_FROM"},
+		{name: "callbacks need a public url", mutate: func(c *Config) { c.CallbacksEnabled = true }, wantErr: "PUBLIC_API_URL"},
+		{name: "public url with a path", mutate: func(c *Config) { c.CallbacksEnabled = true; c.PublicAPIURL = "https://api.x.test/v1" }, wantErr: "PUBLIC_API_URL"},
+		{name: "public url http when deployed", mutate: func(c *Config) {
+			c.Env = EnvProd
+			c.CallbacksEnabled = true
+			c.PublicAPIURL = "http://api.x.test"
+		}, wantErr: "https"},
+		{name: "callbacks locally ok", mutate: func(c *Config) { c.CallbacksEnabled = true; c.PublicAPIURL = "http://localhost:8080" }},
 		{name: "dispatch concurrency 0", mutate: func(c *Config) { c.DispatchConcurrency = 0 }, wantErr: "DISPATCH_CONCURRENCY"},
 		{name: "trigger rate 0", mutate: func(c *Config) { c.TriggerRatePerMinute = 0 }, wantErr: "TRIGGER_RATE_PER_MINUTE"},
 		{name: "negative sms cap", mutate: func(c *Config) { c.PlatformSMSDailyCap = -1 }, wantErr: "PLATFORM_SMS_DAILY_CAP"},

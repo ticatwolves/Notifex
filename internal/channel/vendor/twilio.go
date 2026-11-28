@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ticatwolves/notifex/internal/channel"
+	"github.com/ticatwolves/notifex/internal/ids"
 	"github.com/ticatwolves/notifex/internal/netguard"
 )
 
@@ -20,6 +21,10 @@ import (
 type Twilio struct {
 	Client *http.Client
 	Base   string // https://api.twilio.com (tests replace it)
+	// CallbackBase, when set (PUBLIC_API_URL with callbacks enabled), asks
+	// Twilio for status callbacks: <base>/v1/callbacks/twilio/<credential>?n=<notification>.
+	// Twilio signs that full URL (ADR-015 §3).
+	CallbackBase string
 }
 
 // NewTwilio returns a Twilio sender over a guarded client.
@@ -48,6 +53,9 @@ func (t *Twilio) Send(ctx context.Context, m channel.Message, c channel.Credenti
 		return channel.Result{}, channel.Permanent("credential_invalid", "the Twilio account SID is invalid")
 	}
 	form := url.Values{"To": {m.To}, "Body": {m.SMS.Text}}
+	if t.CallbackBase != "" && c.ID != nil {
+		form.Set("StatusCallback", t.CallbackBase+"/v1/callbacks/twilio/"+ids.Format(ids.Credential, *c.ID)+"?n="+m.NotificationID.String())
+	}
 	if ms := cfgStr(c.Config, "messaging_service_sid"); ms != "" {
 		form.Set("MessagingServiceSid", ms)
 	} else {

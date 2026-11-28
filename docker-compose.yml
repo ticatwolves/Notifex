@@ -25,6 +25,8 @@ x-core: &core
     AWS_ACCESS_KEY_ID: local       # ElasticMQ ignores credentials
     AWS_SECRET_ACCESS_KEY: local
     PLATFORM_SMS_DAILY_CAP: "1000000"  # local: room for repeated load smokes (mock vendor)
+    SWEEPER_ENFORCE: "true"            # local: receipt jobs change state (dry run elsewhere until enabled)
+    SUSPENSION_ENFORCE: "true"
     # API_KEY_PEPPER / NOTIFEX_LOCAL_MASTER_KEY default to public dev values
     # in local (internal/config); set them in .env to override.
   depends_on:
@@ -91,6 +93,7 @@ services:
       <<: *core-env  # a service-level environment replaces the anchor's map; merge it back
       DISPATCH_ENABLED: "true"
       DISPATCH_VENDORS: mock     # nothing leaves the machine locally
+      RECEIPTS_QUEUE: notifex-local-receipts-ses
 
   scheduler:
     <<: *core

@@ -96,3 +96,12 @@ Developers and above can list and read credential metadata (`credentials.view_me
 - **The ciphertext column is marked `Sensitive()`** in ent, so ent's printers never show it. Request bodies are never logged (the access log records route templates only), and the secret map is cleared after use in the handlers.
 - **Checked by tests:** a lifecycle test over HTTP searches every response body, the server log and the audit trail for each secret used (SendGrid key, rotated key, Twilio token, generated signing secret) and finds none. Config emails are masked in audit records. The BOLA sweep covers ids in the query string (`resolve`) and in the body (`create`).
 
+## Amendment (2026-11-28, Phase 4, ADR-015)
+- **New providers** (all BYO):
+  - push `fcm`: config `project_id`; secret `service_account_json`, whose `token_uri` must be `https://oauth2.googleapis.com/token`.
+  - push `apns`: config `team_id`, `key_id`, `bundle_id`, `environment` (`production`, `sandbox`); secret `private_key`, a PKCS#8 P-256 PEM.
+  - whatsapp `cloud_api`: config `phone_number_id`, `waba_id`; secret `access_token` and `app_secret` (32 hex), plus a generated `verify_token` (shown once, regenerated on rotation; callers can't set it).
+  - outlook `graph_app`: config `entra_tenant_id`, `client_id`, `sender`; secret `client_secret`.
+  - outlook `teams_workflow`: secret `webhook_url`, pinned to Microsoft's Workflows hosts (`*.logic.azure.com`, `*.api.powerplatform.com`, https on 443, a `/workflows/` path; the retired Office 365 connector URLs are refused).
+- **Receipt fields on existing providers:** `sendgrid` gains optional config `event_webhook_public_key` (the Event Webhook verification key, public); BYO `ses` gains optional config `events_topic_arn` (the SNS topic its configuration set publishes to). Without them, receipts from that credential are refused and its notifications stay `sent` → `sent_unconfirmed`.
+- **Platform Slack and platform Outlook move to Phase 6.** Their OAuth admin-consent install flows need the console's redirect UX; Phase 4 ships BYO Outlook and Teams only.

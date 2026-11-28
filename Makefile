@@ -6,6 +6,10 @@ SHELL := /bin/bash
 GOLANGCI_LINT_VERSION := v2.15.0
 GOVULNCHECK_VERSION   := v1.10.0
 BUF_VERSION           := v1.75.0
+# protoc plugins run locally, pinned (no remote BSR plugins, ADR-015 §8).
+# protoc-gen-go matches the google.golang.org/protobuf runtime in go.mod.
+PROTOC_GEN_GO_VERSION      := v1.36.12
+PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 SQUAWK_VERSION        := 2.74.0
 VACUUM_VERSION        := v0.43.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
@@ -20,6 +24,7 @@ SERVICES := api dispatcher scheduler migrate healthcheck seed operator
 GOLANGCI_LINT := $(BIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := $(BIN)/govulncheck-$(GOVULNCHECK_VERSION)
 BUF           := $(BIN)/buf-$(BUF_VERSION)
+PROTO_PLUGINS := $(BIN)/protoc-plugins-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)
 VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
 
 .PHONY: help
@@ -93,8 +98,16 @@ check: lint test vuln buf-lint api-lint migrate-check ## Everything CI runs on G
 
 ## ---- codegen / db ----
 .PHONY: generate
-generate: ## Run code generators (ent; protobuf from Phase 4)
+generate: proto ## Run code generators (ent, protobuf)
 	go generate ./...
+
+.PHONY: proto
+proto: $(BUF) $(PROTO_PLUGINS) ## Generate Go code from api/proto into api/gen (committed)
+	cd api/proto && PATH="$(PROTO_PLUGINS):$$PATH" $(BUF) generate
+
+.PHONY: buf-breaking
+buf-breaking: $(BUF) ## Fail on breaking proto changes against main (enforced once Phase 4 is on main)
+	cd api/proto && $(BUF) breaking --against '../../.git#branch=main,subdir=api/proto'
 
 .PHONY: migration
 migration: ## Generate a migration from ent/schema changes: make migration name=add_widgets
@@ -125,6 +138,7 @@ SMOKE_RPS ?= 50
 SMOKE_DURATION ?= 1m
 PSQL := docker compose exec -T postgres psql -U notifex -d notifex -X -q
 PENDING_SQL := SELECT count(*) FROM notifications n JOIN tenants t ON t.id = n.tenant_id WHERE t.slug = 'acme-dev' AND n.created_at >= :'since' AND n.status IN ('queued','sending','retrying','deferred')
+UNRECEIVED_SQL := SELECT count(*) FROM notifications n JOIN tenants t ON t.id = n.tenant_id WHERE t.slug = 'acme-dev' AND n.created_at >= :'since' AND n.channel = 'email' AND n.credential_mode = 'platform' AND n.status = 'sent'
 
 .PHONY: load-smoke
 load-smoke: ## k6 trigger smoke on the local stack (make dev), then verify every notification was sent and billed once
@@ -137,6 +151,13 @@ load-smoke: ## k6 trigger smoke on the local stack (make dev), then verify every
 	for i in $$(seq 1 60); do \
 		pending=$$(echo "$(PENDING_SQL)" | $(PSQL) -tA -v since="$$since"); \
 		[ "$$pending" = "0" ] && break; sleep 2; \
+	done; \
+	echo "replaying SES delivery receipts for platform email..."; \
+	$(LOCAL_ENV) SQS_ENDPOINT=http://localhost:9324 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local \
+		go run ./cmd/devreceipts -since "$$since"; \
+	for i in $$(seq 1 60); do \
+		unreceived=$$(echo "$(UNRECEIVED_SQL)" | $(PSQL) -tA -v since="$$since"); \
+		[ "$$unreceived" = "0" ] && break; sleep 2; \
 	done; \
 	$(PSQL) -v slug=acme-dev -v since="$$since" < k6/verify.sql
 
@@ -167,6 +188,11 @@ $(BUF):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 	mv $(BIN)/buf $@
+
+$(PROTO_PLUGINS):
+	@mkdir -p $@
+	GOBIN=$@ go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	GOBIN=$@ go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
 
 .PHONY: clean
 clean: ## Remove build output

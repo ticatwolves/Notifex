@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,7 +32,9 @@ import (
 
 // Limits (contract and ADR-006/014).
 const (
-	MaxRecipients   = 1000
+	MaxRecipients = 1000
+	// MaxPushTokens per recipient (ADR-015 §7).
+	MaxPushTokens   = 10
 	ScheduleHorizon = 7 * 24 * time.Hour
 	MaxSQSDelay     = 15 * time.Minute
 	IdempotencyTTL  = 24 * time.Hour
@@ -52,6 +55,9 @@ const (
 	CodeTemplateMissing       = "template_missing"
 	CodeCredentialUnavailable = "credential_unavailable" //nolint:gosec // G101 false positive: an error code, not a credential
 	CodePlatformSMSLimit      = "platform_sms_daily_limit"
+	// CodePlatformEmailSuspended: sender reputation suspended the tenant's
+	// platform email (ADR-015 §6); BYO email is unaffected.
+	CodePlatformEmailSuspended = "platform_email_suspended"
 )
 
 func fieldErr(field, format string, args ...any) error {
@@ -273,7 +279,7 @@ func (s *Service) Accept(ctx context.Context, p auth.Principal, req Request) (re
 	if req.ScheduleAt != nil {
 		due = req.ScheduleAt.UTC()
 	}
-	notifs, outcomes, err := s.buildNotifications(ctx, p, runID, req, plan, policy, brand, due, now)
+	notifs, outcomes, err := s.buildNotifications(ctx, p, runID, req, plan, policy, brand, ten.PlatformEmailSuspendedAt != nil, due, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -368,6 +374,16 @@ func validate(req *Request, now time.Time) error {
 		return fieldErr("recipients", "at least one recipient is required")
 	case len(req.Recipients) > MaxRecipients:
 		return fieldErr("recipients", "at most %d recipients", MaxRecipients)
+	}
+	for i, r := range req.Recipients {
+		if len(r.PushTokens) > MaxPushTokens {
+			return fieldErr(fmt.Sprintf("recipients[%d].push_tokens", i), "at most %d tokens", MaxPushTokens)
+		}
+		for _, t := range r.PushTokens {
+			if t == "" || len(t) > 4096 || strings.ContainsRune(t, ',') {
+				return fieldErr(fmt.Sprintf("recipients[%d].push_tokens", i), "each token is 1-4096 characters without commas")
+			}
+		}
 	}
 	seen := map[string]bool{}
 	for _, c := range req.Channels {
@@ -505,9 +521,10 @@ func (s *Service) plan(ctx context.Context, p auth.Principal, wf store.Workflow,
 	return rp, nil
 }
 
-// billingBasis is fixed at accept (ADR-007): platform SMS bills on sent.
+// billingBasis is fixed at accept (ADR-007): platform SMS bills on sent,
+// and so does push, which has no delivery receipt (ADR-015 §7).
 func billingBasis(channel, mode string) string {
-	if channel == "sms" && mode == "platform" {
+	if channel == "sms" && mode == "platform" || channel == "push" {
 		return "sent"
 	}
 	return "delivered"
@@ -517,7 +534,7 @@ func billingBasis(channel, mode string) string {
 // (ADR-014 §3) and encrypts recipients. SMS reservations happen later, in
 // the transaction.
 func (s *Service) buildNotifications(ctx context.Context, p auth.Principal, runID uuid.UUID, req Request, plan runPlan,
-	policy tenant.SendingPolicyView, brand tenant.BrandView, due, now time.Time,
+	policy tenant.SendingPolicyView, brand tenant.BrandView, emailSuspended bool, due, now time.Time,
 ) ([]store.Notification, []Outcome, error) {
 	allowed := map[string]bool{}
 	for _, c := range policy.AllowedChannels {
@@ -567,6 +584,8 @@ func (s *Service) buildNotifications(ctx context.Context, p auth.Principal, runI
 				code = CodeTemplateMissing
 			case ap.cred == nil:
 				code = CodeCredentialUnavailable
+			case emailSuspended && ch == "email" && ap.cred.Mode == "platform":
+				code = CodePlatformEmailSuspended
 			}
 			if code != "" {
 				n.Status, n.LastErrorCode, n.LastError = store.NotifFailed, code, message(code, ch)
@@ -602,6 +621,8 @@ func message(code, channel string) string {
 		return "no " + channel + " credential is available"
 	case CodePlatformSMSLimit:
 		return "the daily platform SMS limit is reached"
+	case CodePlatformEmailSuspended:
+		return "platform email is suspended for this tenant (bounce or complaint rate); use a BYO email credential or contact support"
 	}
 	return code
 }

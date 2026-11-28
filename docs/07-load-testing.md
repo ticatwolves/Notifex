@@ -32,7 +32,7 @@ Define from beta forecasts, then multiply:
 ## Scenarios
 | Scenario | Shape | Purpose | Pass criteria |
 |---|---|---|---|
-| **Smoke** | 50 triggers/s (arrival rate) for 1 min, local stack with the mock vendor: `make load-smoke` | Script sanity, end-to-end correctness, CI gate | 0 errors, accept p99 within SLO, every notification `sent`/`delivered`, every billable send has exactly one usage record (`k6/verify.sql`) |
+| **Smoke** | 50 triggers/s (arrival rate) for 1 min, local stack with the mock vendor, then SES delivery receipts replayed onto the receipts queue (`cmd/devreceipts`): `make load-smoke` | Script sanity, end-to-end correctness including receipts, CI gate | 0 errors, accept p99 within SLO, every notification `sent`/`delivered`, every platform email `delivered` by its receipt, every billable notification has exactly one usage record (`k6/verify.sql`) |
 | **Load** | ramp to expected peak, hold 30 min | Validate SLOs at normal peak | All SLOs met |
 | **Stress** | step up 25% every 10 min until failure | Find limits and failure mode | Degrades gracefully: 429s/backpressure, no data loss, no crash loops |
 | **Spike** | 0 → 10× in 30 s, hold 5 min, drop | Burst absorption and autoscale response | Accept errors < 0.1%; queue age returns to SLO within target time |

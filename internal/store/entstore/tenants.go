@@ -81,6 +81,14 @@ func (t tenants) Update(ctx context.Context, id store.TenantID, p store.TenantPa
 	if p.Sandbox != nil {
 		u.SetSandbox(*p.Sandbox)
 	}
+	switch {
+	case p.SuspendPlatformEmailAt != nil && p.LiftPlatformEmailSuspension:
+		return store.Tenant{}, fmt.Errorf("tenants.update: suspend and lift together: %w", store.ErrInvalid)
+	case p.SuspendPlatformEmailAt != nil:
+		u.SetPlatformEmailSuspendedAt(*p.SuspendPlatformEmailAt)
+	case p.LiftPlatformEmailSuspension:
+		u.ClearPlatformEmailSuspendedAt()
+	}
 	row, err := u.Save(ctx)
 	if err != nil {
 		return store.Tenant{}, fmt.Errorf("tenants.update: %w", mapErr(err, opWrite))
@@ -113,17 +121,18 @@ func (t tenants) ShredDEK(ctx context.Context, id store.TenantID) error {
 
 func toTenant(r *ent.Tenant) store.Tenant {
 	return store.Tenant{
-		ID:                    store.TenantID(r.ID),
-		Name:                  r.Name,
-		Slug:                  r.Slug,
-		Status:                store.TenantStatus(r.Status),
-		Plan:                  r.Plan,
-		Quotas:                r.Quotas,
-		PlatformSMSDailyLimit: r.PlatformSmsDailyLimit,
-		Sandbox:               r.Sandbox,
-		DEKShredded:           r.DekWrapped == nil || len(*r.DekWrapped) == 0,
-		CreatedAt:             r.CreatedAt,
-		UpdatedAt:             r.UpdatedAt,
+		ID:                       store.TenantID(r.ID),
+		Name:                     r.Name,
+		Slug:                     r.Slug,
+		Status:                   store.TenantStatus(r.Status),
+		Plan:                     r.Plan,
+		Quotas:                   r.Quotas,
+		PlatformSMSDailyLimit:    r.PlatformSmsDailyLimit,
+		Sandbox:                  r.Sandbox,
+		DEKShredded:              r.DekWrapped == nil || len(*r.DekWrapped) == 0,
+		PlatformEmailSuspendedAt: r.PlatformEmailSuspendedAt,
+		CreatedAt:                r.CreatedAt,
+		UpdatedAt:                r.UpdatedAt,
 	}
 }
 

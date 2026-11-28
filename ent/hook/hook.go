@@ -297,6 +297,18 @@ func (f SchedulerLeaseFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Val
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SchedulerLeaseMutation", m)
 }
 
+// The SenderReputationFunc type is an adapter to allow the use of ordinary
+// function as SenderReputation mutator.
+type SenderReputationFunc func(context.Context, *ent.SenderReputationMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SenderReputationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SenderReputationMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SenderReputationMutation", m)
+}
+
 // The SendingPolicyFunc type is an adapter to allow the use of ordinary
 // function as SendingPolicy mutator.
 type SendingPolicyFunc func(context.Context, *ent.SendingPolicyMutation) (ent.Value, error)
@@ -379,6 +391,18 @@ func (f UserIdentityFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UserIdentityMutation", m)
+}
+
+// The VendorEventFunc type is an adapter to allow the use of ordinary
+// function as VendorEvent mutator.
+type VendorEventFunc func(context.Context, *ent.VendorEventMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f VendorEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.VendorEventMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.VendorEventMutation", m)
 }
 
 // The WorkflowFunc type is an adapter to allow the use of ordinary

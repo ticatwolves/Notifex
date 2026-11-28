@@ -647,6 +647,34 @@ var (
 		Columns:    SchedulerLeasesColumns,
 		PrimaryKey: []*schema.Column{SchedulerLeasesColumns[0]},
 	}
+	// SenderReputationColumns holds the columns for the "sender_reputation" table.
+	SenderReputationColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "channel", Type: field.TypeEnum, Enums: []string{"email"}},
+		{Name: "hour", Type: field.TypeTime},
+		{Name: "sends", Type: field.TypeInt, Default: 0},
+		{Name: "bounces", Type: field.TypeInt, Default: 0},
+		{Name: "complaints", Type: field.TypeInt, Default: 0},
+	}
+	// SenderReputationTable holds the schema information for the "sender_reputation" table.
+	SenderReputationTable = &schema.Table{
+		Name:       "sender_reputation",
+		Columns:    SenderReputationColumns,
+		PrimaryKey: []*schema.Column{SenderReputationColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "senderreputation_tenant_id_channel_hour",
+				Unique:  true,
+				Columns: []*schema.Column{SenderReputationColumns[1], SenderReputationColumns[2], SenderReputationColumns[3]},
+			},
+			{
+				Name:    "senderreputation_hour",
+				Unique:  false,
+				Columns: []*schema.Column{SenderReputationColumns[3]},
+			},
+		},
+	}
 	// PoliciesColumns holds the columns for the "policies" table.
 	PoliciesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -751,6 +779,7 @@ var (
 		{Name: "quotas", Type: field.TypeJSON, Nullable: true},
 		{Name: "platform_sms_daily_limit", Type: field.TypeInt, Default: 0},
 		{Name: "sandbox", Type: field.TypeBool, Default: true},
+		{Name: "platform_email_suspended_at", Type: field.TypeTime, Nullable: true},
 		{Name: "dek_wrapped", Type: field.TypeBytes, Nullable: true},
 		{Name: "dek_key_id", Type: field.TypeString, Size: 256},
 		{Name: "dek_version", Type: field.TypeInt, Default: 1},
@@ -831,6 +860,47 @@ var (
 			},
 		},
 	}
+	// VendorEventsColumns holds the columns for the "vendor_events" table.
+	VendorEventsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "provider", Type: field.TypeEnum, Enums: []string{"ses", "sendgrid", "twilio", "whatsapp"}},
+		{Name: "vendor_event_id", Type: field.TypeString, Size: 256},
+		{Name: "notification_id", Type: field.TypeUUID},
+		{Name: "type", Type: field.TypeEnum, Enums: []string{"delivered", "bounced", "complained", "soft_bounced", "deferred", "sent", "opened", "read"}},
+		{Name: "code", Type: field.TypeString, Size: 64, Default: ""},
+		{Name: "occurred_at", Type: field.TypeTime},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"applied", "parked", "ignored", "dropped"}, Default: "parked"},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "received_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// VendorEventsTable holds the schema information for the "vendor_events" table.
+	VendorEventsTable = &schema.Table{
+		Name:       "vendor_events",
+		Columns:    VendorEventsColumns,
+		PrimaryKey: []*schema.Column{VendorEventsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "vendorevent_tenant_id_provider_vendor_event_id",
+				Unique:  true,
+				Columns: []*schema.Column{VendorEventsColumns[1], VendorEventsColumns[2], VendorEventsColumns[3]},
+			},
+			{
+				Name:    "vendor_events_parked",
+				Unique:  false,
+				Columns: []*schema.Column{VendorEventsColumns[10]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "state = 'parked'",
+				},
+			},
+			{
+				Name:    "vendor_events_received",
+				Unique:  false,
+				Columns: []*schema.Column{VendorEventsColumns[10]},
+			},
+		},
+	}
 	// WorkflowsColumns holds the columns for the "workflows" table.
 	WorkflowsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -886,6 +956,7 @@ var (
 		RunsTable,
 		ScheduledDispatchTable,
 		SchedulerLeasesTable,
+		SenderReputationTable,
 		PoliciesTable,
 		SessionsTable,
 		TemplatesTable,
@@ -893,6 +964,7 @@ var (
 		UsageRecordsTable,
 		UsersTable,
 		UserIdentitiesTable,
+		VendorEventsTable,
 		WorkflowsTable,
 	}
 )
@@ -929,6 +1001,12 @@ func init() {
 	ScheduledDispatchTable.Annotation = &entsql.Annotation{
 		Table: "scheduled_dispatch",
 	}
+	SenderReputationTable.Annotation = &entsql.Annotation{
+		Table: "sender_reputation",
+	}
+	SenderReputationTable.Annotation.Checks = map[string]string{
+		"sender_reputation_counts_nonneg": "sends >= 0 AND bounces >= 0 AND complaints >= 0",
+	}
 	PoliciesTable.Annotation = &entsql.Annotation{
 		Table: "policies",
 	}
@@ -945,5 +1023,8 @@ func init() {
 	TenantsTable.Annotation.Checks = map[string]string{
 		"tenants_dek_version_range":               "dek_version BETWEEN 1 AND 255",
 		"tenants_platform_sms_daily_limit_nonneg": "platform_sms_daily_limit >= 0",
+	}
+	VendorEventsTable.Annotation = &entsql.Annotation{
+		Table: "vendor_events",
 	}
 }

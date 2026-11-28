@@ -2,6 +2,8 @@ package entstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -63,6 +65,18 @@ func (s credentials) Get(ctx context.Context, tid store.TenantID, id uuid.UUID) 
 		return store.ChannelCredential{}, fmt.Errorf("credentials.get: %w", mapErr(err, opRead))
 	}
 	return toCredential(row), nil
+}
+
+func (s credentials) Lookup(ctx context.Context, id uuid.UUID) (store.ChannelCredential, error) {
+	var tid uuid.UUID
+	err := queryOne(ctx, s.c, &tid, `SELECT tenant_id FROM channel_credentials WHERE id = $1`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.ChannelCredential{}, fmt.Errorf("credentials.lookup: %w", store.ErrNotFound)
+	}
+	if err != nil {
+		return store.ChannelCredential{}, fmt.Errorf("credentials.lookup: %w", mapErr(err, opRead))
+	}
+	return s.Get(ctx, store.TenantID(tid), id)
 }
 
 func (s credentials) List(ctx context.Context, tid store.TenantID, channel *string, appID *uuid.UUID, p store.Page) ([]store.ChannelCredential, error) {

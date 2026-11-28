@@ -31,6 +31,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/ent/schedulerlease"
 	"github.com/ticatwolves/notifex/ent/schema"
+	"github.com/ticatwolves/notifex/ent/senderreputation"
 	"github.com/ticatwolves/notifex/ent/sendingpolicy"
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
@@ -38,6 +39,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
+	"github.com/ticatwolves/notifex/ent/vendorevent"
 	"github.com/ticatwolves/notifex/ent/workflow"
 )
 
@@ -982,6 +984,37 @@ func init() {
 	schedulerleaseDescID := schedulerleaseMixinFields0[0].Descriptor()
 	// schedulerlease.DefaultID holds the default value on creation for the id field.
 	schedulerlease.DefaultID = schedulerleaseDescID.Default.(func() uuid.UUID)
+	senderreputationMixin := schema.SenderReputation{}.Mixin()
+	senderreputationMixinHooks1 := senderreputationMixin[1].Hooks()
+	senderreputation.Hooks[0] = senderreputationMixinHooks1[0]
+	senderreputationMixinInters1 := senderreputationMixin[1].Interceptors()
+	senderreputation.Interceptors[0] = senderreputationMixinInters1[0]
+	senderreputationMixinFields0 := senderreputationMixin[0].Fields()
+	_ = senderreputationMixinFields0
+	senderreputationFields := schema.SenderReputation{}.Fields()
+	_ = senderreputationFields
+	// senderreputationDescSends is the schema descriptor for sends field.
+	senderreputationDescSends := senderreputationFields[2].Descriptor()
+	// senderreputation.DefaultSends holds the default value on creation for the sends field.
+	senderreputation.DefaultSends = senderreputationDescSends.Default.(int)
+	// senderreputation.SendsValidator is a validator for the "sends" field. It is called by the builders before save.
+	senderreputation.SendsValidator = senderreputationDescSends.Validators[0].(func(int) error)
+	// senderreputationDescBounces is the schema descriptor for bounces field.
+	senderreputationDescBounces := senderreputationFields[3].Descriptor()
+	// senderreputation.DefaultBounces holds the default value on creation for the bounces field.
+	senderreputation.DefaultBounces = senderreputationDescBounces.Default.(int)
+	// senderreputation.BouncesValidator is a validator for the "bounces" field. It is called by the builders before save.
+	senderreputation.BouncesValidator = senderreputationDescBounces.Validators[0].(func(int) error)
+	// senderreputationDescComplaints is the schema descriptor for complaints field.
+	senderreputationDescComplaints := senderreputationFields[4].Descriptor()
+	// senderreputation.DefaultComplaints holds the default value on creation for the complaints field.
+	senderreputation.DefaultComplaints = senderreputationDescComplaints.Default.(int)
+	// senderreputation.ComplaintsValidator is a validator for the "complaints" field. It is called by the builders before save.
+	senderreputation.ComplaintsValidator = senderreputationDescComplaints.Validators[0].(func(int) error)
+	// senderreputationDescID is the schema descriptor for id field.
+	senderreputationDescID := senderreputationMixinFields0[0].Descriptor()
+	// senderreputation.DefaultID holds the default value on creation for the id field.
+	senderreputation.DefaultID = senderreputationDescID.Default.(func() uuid.UUID)
 	sendingpolicyMixin := schema.SendingPolicy{}.Mixin()
 	sendingpolicyMixinHooks1 := sendingpolicyMixin[1].Hooks()
 	sendingpolicy.Hooks[0] = sendingpolicyMixinHooks1[0]
@@ -1153,7 +1186,7 @@ func init() {
 	// tenant.DefaultSandbox holds the default value on creation for the sandbox field.
 	tenant.DefaultSandbox = tenantDescSandbox.Default.(bool)
 	// tenantDescDekKeyID is the schema descriptor for dek_key_id field.
-	tenantDescDekKeyID := tenantFields[8].Descriptor()
+	tenantDescDekKeyID := tenantFields[9].Descriptor()
 	// tenant.DekKeyIDValidator is a validator for the "dek_key_id" field. It is called by the builders before save.
 	tenant.DekKeyIDValidator = func() func(string) error {
 		validators := tenantDescDekKeyID.Validators
@@ -1171,7 +1204,7 @@ func init() {
 		}
 	}()
 	// tenantDescDekVersion is the schema descriptor for dek_version field.
-	tenantDescDekVersion := tenantFields[9].Descriptor()
+	tenantDescDekVersion := tenantFields[10].Descriptor()
 	// tenant.DefaultDekVersion holds the default value on creation for the dek_version field.
 	tenant.DefaultDekVersion = tenantDescDekVersion.Default.(int)
 	// tenant.DekVersionValidator is a validator for the "dek_version" field. It is called by the builders before save.
@@ -1319,6 +1352,49 @@ func init() {
 	useridentityDescID := useridentityMixinFields0[0].Descriptor()
 	// useridentity.DefaultID holds the default value on creation for the id field.
 	useridentity.DefaultID = useridentityDescID.Default.(func() uuid.UUID)
+	vendoreventMixin := schema.VendorEvent{}.Mixin()
+	vendoreventMixinHooks1 := vendoreventMixin[1].Hooks()
+	vendorevent.Hooks[0] = vendoreventMixinHooks1[0]
+	vendoreventMixinInters1 := vendoreventMixin[1].Interceptors()
+	vendorevent.Interceptors[0] = vendoreventMixinInters1[0]
+	vendoreventMixinFields0 := vendoreventMixin[0].Fields()
+	_ = vendoreventMixinFields0
+	vendoreventFields := schema.VendorEvent{}.Fields()
+	_ = vendoreventFields
+	// vendoreventDescVendorEventID is the schema descriptor for vendor_event_id field.
+	vendoreventDescVendorEventID := vendoreventFields[1].Descriptor()
+	// vendorevent.VendorEventIDValidator is a validator for the "vendor_event_id" field. It is called by the builders before save.
+	vendorevent.VendorEventIDValidator = func() func(string) error {
+		validators := vendoreventDescVendorEventID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(vendor_event_id string) error {
+			for _, fn := range fns {
+				if err := fn(vendor_event_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// vendoreventDescCode is the schema descriptor for code field.
+	vendoreventDescCode := vendoreventFields[4].Descriptor()
+	// vendorevent.DefaultCode holds the default value on creation for the code field.
+	vendorevent.DefaultCode = vendoreventDescCode.Default.(string)
+	// vendorevent.CodeValidator is a validator for the "code" field. It is called by the builders before save.
+	vendorevent.CodeValidator = vendoreventDescCode.Validators[0].(func(string) error)
+	// vendoreventDescAttempts is the schema descriptor for attempts field.
+	vendoreventDescAttempts := vendoreventFields[7].Descriptor()
+	// vendorevent.DefaultAttempts holds the default value on creation for the attempts field.
+	vendorevent.DefaultAttempts = vendoreventDescAttempts.Default.(int)
+	// vendorevent.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	vendorevent.AttemptsValidator = vendoreventDescAttempts.Validators[0].(func(int) error)
+	// vendoreventDescID is the schema descriptor for id field.
+	vendoreventDescID := vendoreventMixinFields0[0].Descriptor()
+	// vendorevent.DefaultID holds the default value on creation for the id field.
+	vendorevent.DefaultID = vendoreventDescID.Default.(func() uuid.UUID)
 	workflowMixin := schema.Workflow{}.Mixin()
 	workflowMixinHooks1 := workflowMixin[1].Hooks()
 	workflow.Hooks[0] = workflowMixinHooks1[0]

@@ -333,6 +333,7 @@ func TestUpdateTenant(t *testing.T) {
 		{"negative sms limit", operator.TenantPatch{PlatformSMSDailyLimit: intp(-1), Reason: "x"}, store.ErrInvalid},
 		{"negative quota", operator.TenantPatch{Quotas: map[string]int64{"apps": -1}, Reason: "x"}, store.ErrInvalid},
 		{"empty plan", operator.TenantPatch{Plan: strp(" "), Reason: "x"}, store.ErrInvalid},
+		{"manual email suspension", operator.TenantPatch{PlatformEmailSuspended: boolp(true), Reason: "x"}, store.ErrInvalid},
 	}
 	for _, tc := range invalid {
 		_, err := e.svc.UpdateTenant(ctx, p, ten.ID, tc.patch)
@@ -358,6 +359,20 @@ func TestUpdateTenant(t *testing.T) {
 	assert.Contains(t, before, `"sandbox": true`)
 	assert.Contains(t, after, `"reason": "design partner onboarding"`)
 	assert.Contains(t, after, `"status": "suspended"`)
+
+	// A reputation suspension is lifted only by an operator, and audited.
+	at := time.Now()
+	_, err = e.st.Tenants().Update(ctx, ten.ID, store.TenantPatch{SuspendPlatformEmailAt: &at})
+	require.NoError(t, err)
+	got, err = e.svc.UpdateTenant(ctx, p, ten.ID, operator.TenantPatch{PlatformEmailSuspended: boolp(false), Reason: "bounce source fixed"})
+	require.NoError(t, err)
+	assert.Nil(t, got.PlatformEmailSuspendedAt)
+	var lifted int
+	require.NoError(t, e.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM audit_events WHERE action = 'operator.tenant.update' AND entity_id = $1
+		 AND before->>'platform_email_suspended' = 'true' AND after->'limits'->>'platform_email_suspended' = 'false'`,
+		ten.ID.String()).Scan(&lifted))
+	assert.Equal(t, 1, lifted)
 
 	// Deleted tenants can't be changed; unknown ones are 404.
 	require.NoError(t, e.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {

@@ -38,7 +38,8 @@ No `workflow_versions` or `template_versions`. Snapshots on `Run` provide histor
 ## Statuses
 - Run: `accepted → processing → completed | partially_failed | failed | canceled`
 - Notification: `queued → deferred? → sending → retrying? → sent → delivered`, terminal alternatives `sent_unconfirmed | failed | suppressed | canceled | expired`.
-  - `sent_unconfirmed`: async channel with no receipt 72 h after `sent` (not billed unless billing basis is `sent`).
+  - `sent_unconfirmed`: no receipt 72 h after `sent` for a notification billed on `delivered` (not billed). Notifications billed on `sent` (platform SMS, push) are never swept. A late `delivered` receipt still moves it to `delivered` and bills it (ADR-015 §1).
+  - Receipts (ADR-015) move `sent` → `delivered` or `failed` (`bounced`, `recipient_rejected`, …); complaints, opens and reads are timeline events only. Statuses never move backwards.
   - `suppressed`: policy deny. `expired`: exceeded 48 h retry/deferral window.
 - Billable when: `billing_basis = delivered` and status reaches `delivered`; or `billing_basis = sent` (platform SMS) and status reaches `sent`.
 
@@ -107,6 +108,7 @@ Response `202`:
 | 429 | `rate_limited` / `quota_exceeded` | with `Retry-After` |
 | per-notification | `credential_unavailable` | no BYO and platform not allowed |
 | per-notification (429 if all) | `platform_sms_daily_limit` | tenant's daily platform SMS limit reached |
+| per-notification | `platform_email_suspended` | platform email suspended by sender reputation (ADR-015 §6); BYO email unaffected |
 | 503 | `unavailable` | e.g. DB failover; retry with same idempotency key |
 
 ## API keys
@@ -131,15 +133,20 @@ Response `202`:
 ```proto
 service NotifexService {
   rpc Trigger(TriggerRequest) returns (TriggerResponse);
-  rpc TriggerBatch(TriggerBatchRequest) returns (TriggerBatchResponse);
+  rpc TriggerBatch(TriggerBatchRequest) returns (TriggerBatchResponse);   // ≤ 100 triggers
   rpc GetRun(GetRunRequest) returns (GetRunResponse);
   rpc GetNotification(GetNotificationRequest) returns (GetNotificationResponse);
-  rpc StreamNotificationEvents(StreamNotificationEventsRequest) returns (stream StreamNotificationEventsResponse);
+  // StreamNotificationEvents returns in Phase 5 with the timeline (ADR-015 §8).
 }
 ```
-- Auth via `authorization` metadata (API key). Idempotency key in request field. Error codes map to `google.rpc.ErrorInfo.reason` with the same strings as REST.
+- Auth via `authorization` metadata (API key). Idempotency key in request field. Error codes map to `google.rpc.ErrorInfo.reason` (domain `notifex`) with the same strings as REST; the status-code mapping is in ADR-015 §8. Deadlines are required. Rate-limited and unavailable responses carry `google.rpc.RetryInfo`.
+- `payload` and `context` are `google.protobuf.Struct`, whose numbers are doubles: integers beyond 2^53 lose precision. Send large ids as strings (REST keeps every digit).
+- `TriggerBatch` items share the per-key trigger rate limit; each item that is limited gets `rate_limited` in its own result.
 - Draft contract: `api/proto/notifex/v1/notifex.proto`. Every RPC has its own `<Rpc>Request`/`<Rpc>Response` (buf STANDARD lint), so fields can be added later without breaking changes.
 - Use `buf` for lint/breaking-change checks. Same service layer as REST; transports stay thin.
+
+## Vendor callbacks (ADR-015 §2, §3; Phase 4)
+`POST /v1/callbacks/{provider}/{credential_id}` (provider `sendgrid`, `twilio`, `ses`, `whatsapp`) and `GET /v1/callbacks/whatsapp/{credential_id}` (Meta verification). Authenticated only by the provider's signature; the tenant is the credential's tenant. Valid requests get `204`; invalid signatures `401` with no detail. Platform SES events never use this path (SNS → SQS internally).
 
 ## Webhook channel delivery (tenant-facing contract, ADR-014 slice 6)
 The webhook channel `POST`s the rendered JSON body to the `url` of the resolved `webhook/signing` credential (per environment, application or tenant). Headers, in the Standard Webhooks style:

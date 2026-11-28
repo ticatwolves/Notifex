@@ -76,6 +76,8 @@ type Store interface {
 	SMSLimits() SMSLimitStore
 	Usage() UsageStore
 	Leases() LeaseStore
+	VendorEvents() VendorEventStore
+	Reputation() ReputationStore
 	// WithTx runs fn in one transaction. The Store passed to fn is bound to it,
 	// so a mutation and its audit event commit or roll back together. fn's
 	// error rolls back; a panic rolls back and re-panics.
@@ -130,7 +132,10 @@ type Tenant struct {
 	PlatformSMSDailyLimit int
 	Sandbox               bool
 	DEKShredded           bool
-	CreatedAt, UpdatedAt  time.Time
+	// PlatformEmailSuspendedAt is set while sender reputation has suspended
+	// the tenant's platform email (ADR-015 §6).
+	PlatformEmailSuspendedAt *time.Time
+	CreatedAt, UpdatedAt     time.Time
 }
 
 // NewTenant is the input to TenantStore.Create. The caller generates the id
@@ -156,6 +161,10 @@ type TenantPatch struct {
 	Quotas                map[string]int64 // nil = unchanged; empty map clears
 	PlatformSMSDailyLimit *int
 	Sandbox               *bool
+	// SuspendPlatformEmailAt suspends platform email from that time;
+	// LiftPlatformEmailSuspension clears it. Setting both is invalid.
+	SuspendPlatformEmailAt      *time.Time
+	LiftPlatformEmailSuspension bool
 }
 
 // TenantStore manages tenants. These are platform-level operations: callers
@@ -877,6 +886,10 @@ type CredentialStore interface {
 	// ActiveForScope returns the non-disabled credentials for channel at the
 	// environment, application and tenant scopes of (appID, envID).
 	ActiveForScope(ctx context.Context, tid TenantID, channel string, appID, envID uuid.UUID) ([]ChannelCredential, error)
+	// Lookup finds a credential by id alone, across tenants. Only vendor
+	// callbacks use it (ADR-015 §2): the URL names the credential, and the
+	// provider's signature, checked with that credential, authenticates.
+	Lookup(ctx context.Context, id uuid.UUID) (ChannelCredential, error)
 }
 
 // ---- trigger and dispatch (Phase 3, ADR-004, ADR-014) ----
@@ -1011,6 +1024,10 @@ type NotificationChange struct {
 
 // NotificationStore persists notifications (partitioned by day).
 type NotificationStore interface {
+	// Unconfirmed lists notifications billed on delivery that are still
+	// `sent` with no update since sentBefore, created in [createdFrom,
+	// createdTo), across tenants (the sent_unconfirmed sweeper, ADR-015 §4).
+	Unconfirmed(ctx context.Context, createdFrom, createdTo, sentBefore time.Time, limit int) ([]NotificationKey, error)
 	// CreateBatch inserts notifications; ids must be UUIDv7 (created_at is
 	// derived from them).
 	CreateBatch(ctx context.Context, tid TenantID, ns []Notification) error
@@ -1149,4 +1166,94 @@ type LeaseStore interface {
 	// fails (false) while another holder's lease is unexpired.
 	Acquire(ctx context.Context, name, holder string, now time.Time, ttl time.Duration) (bool, error)
 	Release(ctx context.Context, name, holder string) error
+}
+
+// ---- delivery receipts (ADR-015)
+
+// Normalized receipt types (ADR-015 §1).
+const (
+	ReceiptDelivered   = "delivered"
+	ReceiptBounced     = "bounced"
+	ReceiptComplained  = "complained"
+	ReceiptSoftBounced = "soft_bounced"
+	ReceiptDeferred    = "deferred"
+	ReceiptSent        = "sent"
+	ReceiptOpened      = "opened"
+	ReceiptRead        = "read"
+)
+
+// Vendor event states.
+const (
+	VendorEventApplied = "applied"
+	VendorEventParked  = "parked"
+	VendorEventIgnored = "ignored"
+	VendorEventDropped = "dropped"
+)
+
+// VendorEvent is one normalized delivery receipt. It never holds the raw
+// vendor body.
+type VendorEvent struct {
+	ID             uuid.UUID
+	TenantID       TenantID
+	Provider       string // ses, sendgrid, twilio, whatsapp
+	VendorEventID  string
+	NotificationID uuid.UUID
+	Type           string
+	Code           string
+	OccurredAt     time.Time
+	State          string
+	Attempts       int
+	ReceivedAt     time.Time
+}
+
+// VendorEventStore dedupes and parks receipts.
+type VendorEventStore interface {
+	// Insert records a receipt; inserted is false when (tenant, provider,
+	// vendor_event_id) was seen before.
+	Insert(ctx context.Context, tid TenantID, e VendorEvent) (inserted bool, err error)
+	// LockParked locks the receipt for this transaction if it is still parked
+	// (FOR UPDATE SKIP LOCKED); false means another worker has it or it was
+	// already settled.
+	LockParked(ctx context.Context, tid TenantID, id uuid.UUID) (bool, error)
+	// SetState records the outcome of applying a receipt and counts the try.
+	SetState(ctx context.Context, tid TenantID, id uuid.UUID, state string, now time.Time) error
+	// Parked lists parked receipts received after since, across tenants
+	// (the scheduler's replay job), oldest first.
+	Parked(ctx context.Context, since time.Time, limit int) ([]VendorEvent, error)
+	// DropParkedBefore marks receipts parked since before t as dropped, across
+	// tenants; it returns how many.
+	DropParkedBefore(ctx context.Context, t, now time.Time, limit int) (int, error)
+	// DeleteBefore removes receipts received before t (metadata retention).
+	DeleteBefore(ctx context.Context, t time.Time, limit int) (int, error)
+}
+
+// ReputationCounts are sender-reputation totals.
+type ReputationCounts struct {
+	Sends, Bounces, Complaints int
+}
+
+// TenantReputation is one tenant's totals over a window.
+type TenantReputation struct {
+	TenantID TenantID
+	ReputationCounts
+}
+
+// ReputationStore keeps hourly platform sender counters (ADR-015 §6).
+type ReputationStore interface {
+	// Add increments the tenant's counters for the hour containing at.
+	Add(ctx context.Context, tid TenantID, channel string, at time.Time, c ReputationCounts) error
+	// Window sums a tenant's counters for hours in [from, to).
+	Window(ctx context.Context, tid TenantID, channel string, from, to time.Time) (ReputationCounts, error)
+	// Over lists tenants with at least minSends in [from, to), across
+	// tenants (the reputation job).
+	Over(ctx context.Context, channel string, from, to time.Time, minSends int) ([]TenantReputation, error)
+	// DeleteBefore removes hourly rows older than t.
+	DeleteBefore(ctx context.Context, t time.Time) (int, error)
+}
+
+// NotificationKey identifies a notification across tenants.
+type NotificationKey struct {
+	TenantID TenantID
+	ID       uuid.UUID
+	Channel  string
 }

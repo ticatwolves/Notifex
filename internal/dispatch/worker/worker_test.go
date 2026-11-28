@@ -3,7 +3,11 @@ package worker_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"log/slog"
@@ -262,6 +266,9 @@ func TestHappyPathAndBilling(t *testing.T) {
 	assert.NotNil(t, hook.TerminalAt, "delivered is terminal")
 	assert.Nil(t, sms.TerminalAt, "sent awaits a receipt")
 	assert.Equal(t, 1, x.smsUsed(), "a send that reached the vendor keeps its reservation")
+	rep, err := x.st.Reputation().Window(context.Background(), x.prod.TenantID, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, store.ReputationCounts{Sends: 1}, rep, "platform email sends count towards sender reputation (ADR-015 §6)")
 
 	// What the vendor saw, rendered from the snapshot.
 	byCh := map[string]vendor.Sent{}
@@ -658,4 +665,108 @@ func TestDispatcherOverElasticMQ(t *testing.T) {
 	for _, sent := range x.mock.Sent() {
 		assert.Equal(t, x.prod.TenantID.UUID(), sent.Message.TenantID)
 	}
+}
+
+func pemKey(t *testing.T, k any) string {
+	t.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// TestPushEndToEnd: a push action with an FCM credential; one notification
+// covers all of the recipient's tokens, stops at sent and bills on sent
+// (ADR-015 §7); a recipient with no tokens is refused at accept.
+func TestPushEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	sa, _ := json.Marshal(map[string]string{"type": "service_account", "client_email": "n@acme-app.iam.gserviceaccount.com",
+		"private_key": pemKey(t, k), "token_uri": credential.GoogleTokenURI})
+	_, _, err = x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "push", Provider: "fcm", Name: "FCM",
+		Config: map[string]any{"project_id": "acme-app"}, Secret: map[string]any{"service_account_json": string(sa)}})
+	require.NoError(t, err)
+	x.action("push", workflow.Content{Title: sp("Order {{payload.id}}"), Text: sp("Shipped"), Data: map[string]any{"order": "{{payload.id}}"}})
+	x.activate()
+
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "P9"},
+		Recipients: []trigger.Recipient{{ID: "r1", PushTokens: []string{"tok-a", "tok-bbbb"}}, {ID: "r2"}}})
+	require.NoError(t, err)
+	require.Len(t, res.Notifications, 2)
+	assert.Equal(t, store.NotifQueued, res.Notifications[0].Status)
+	assert.Equal(t, "recipient_missing", res.Notifications[1].ErrorCode, "push needs at least one token")
+
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, "sent", n.BillingBasis, "push bills on provider acceptance")
+	assert.Equal(t, "***ok-a (+1)", n.RecipientMasked, "last 4 of the first token, plus a count")
+
+	assert.Equal(t, 1, x.drain(x.w, "push"))
+	n = x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifSent, n.Status)
+	assert.Equal(t, 1, x.usage(n.ID), "billed at sent")
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, []string{"tok-a", "tok-bbbb"}, sent[0].Message.PushTokens, "one notification, every token")
+	assert.Equal(t, "Order P9", sent[0].Message.Push.Title)
+	assert.Equal(t, map[string]string{"order": "P9"}, sent[0].Message.Push.Data)
+
+	_, err = x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order",
+		Recipients: []trigger.Recipient{{PushTokens: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}}}})
+	require.ErrorIs(t, err, store.ErrInvalid, "at most 10 tokens")
+}
+
+// TestWhatsAppEndToEnd: a template message renders its parameters from the
+// payload, stops at sent and isn't billed until a delivered receipt.
+func TestWhatsAppEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	_, _, err := x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "whatsapp", Provider: "cloud_api", Name: "WA",
+		Config: map[string]any{"phone_number_id": "106540352242922", "waba_id": "102290129340398"},
+		Secret: map[string]any{"access_token": "test-access-token", "app_secret": strings.Repeat("ab", 16)}})
+	require.NoError(t, err)
+	x.action("whatsapp", workflow.Content{TemplateName: sp("order_shipped"), Language: sp("en_US"), Parameters: []string{"{{payload.id}}", "{{recipient.id}}"}})
+	x.activate()
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "W1"},
+		Recipients: []trigger.Recipient{{ID: "r1", WhatsApp: "+919876543210"}, {ID: "r2"}}})
+	require.NoError(t, err)
+	assert.Equal(t, store.NotifQueued, res.Notifications[0].Status)
+	assert.Equal(t, "recipient_missing", res.Notifications[1].ErrorCode)
+
+	assert.Equal(t, 1, x.drain(x.w, "whatsapp"))
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifSent, n.Status)
+	assert.Equal(t, "delivered", n.BillingBasis)
+	assert.Equal(t, 0, x.usage(n.ID), "billed on the delivered receipt, not on send")
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "+919876543210", sent[0].Message.To)
+	assert.Equal(t, []string{"W1", "r1"}, sent[0].Message.WhatsApp.Parameters)
+}
+
+// TestOutlookEndToEnd: Outlook mail renders like email, is delivered on
+// Graph's 202 and billed then (ADR-007: API success).
+func TestOutlookEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	_, _, err := x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "outlook", Provider: "graph_app", Name: "M365",
+		Config: map[string]any{"entra_tenant_id": "11111111-2222-3333-4444-555555555555", "client_id": "66666666-7777-8888-9999-000000000000", "sender": "orders@acme.test"},
+		Secret: map[string]any{"client_secret": "test-client-secret-value"}})
+	require.NoError(t, err)
+	x.action("outlook", workflow.Content{Subject: sp("Order {{payload.id}}"), Text: sp("Shipped")})
+	x.activate()
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "O1"},
+		Recipients: []trigger.Recipient{{ID: "r1", Email: "User@Example.com"}}})
+	require.NoError(t, err)
+	assert.Equal(t, 1, x.drain(x.w, "outlook"))
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifDelivered, n.Status)
+	assert.Equal(t, 1, x.usage(n.ID))
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "user@example.com", sent[0].Message.To)
+	assert.Equal(t, "Order O1", sent[0].Message.Email.Subject)
 }

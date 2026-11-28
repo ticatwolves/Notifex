@@ -39,6 +39,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/ent/schedulerlease"
+	"github.com/ticatwolves/notifex/ent/senderreputation"
 	"github.com/ticatwolves/notifex/ent/sendingpolicy"
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
@@ -46,6 +47,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
+	"github.com/ticatwolves/notifex/ent/vendorevent"
 	"github.com/ticatwolves/notifex/ent/workflow"
 
 	stdsql "database/sql"
@@ -104,6 +106,8 @@ type Client struct {
 	ScheduledDispatch *ScheduledDispatchClient
 	// SchedulerLease is the client for interacting with the SchedulerLease builders.
 	SchedulerLease *SchedulerLeaseClient
+	// SenderReputation is the client for interacting with the SenderReputation builders.
+	SenderReputation *SenderReputationClient
 	// SendingPolicy is the client for interacting with the SendingPolicy builders.
 	SendingPolicy *SendingPolicyClient
 	// Session is the client for interacting with the Session builders.
@@ -118,6 +122,8 @@ type Client struct {
 	User *UserClient
 	// UserIdentity is the client for interacting with the UserIdentity builders.
 	UserIdentity *UserIdentityClient
+	// VendorEvent is the client for interacting with the VendorEvent builders.
+	VendorEvent *VendorEventClient
 	// Workflow is the client for interacting with the Workflow builders.
 	Workflow *WorkflowClient
 }
@@ -155,6 +161,7 @@ func (c *Client) init() {
 	c.Run = NewRunClient(c.config)
 	c.ScheduledDispatch = NewScheduledDispatchClient(c.config)
 	c.SchedulerLease = NewSchedulerLeaseClient(c.config)
+	c.SenderReputation = NewSenderReputationClient(c.config)
 	c.SendingPolicy = NewSendingPolicyClient(c.config)
 	c.Session = NewSessionClient(c.config)
 	c.Template = NewTemplateClient(c.config)
@@ -162,6 +169,7 @@ func (c *Client) init() {
 	c.UsageRecord = NewUsageRecordClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserIdentity = NewUserIdentityClient(c.config)
+	c.VendorEvent = NewVendorEventClient(c.config)
 	c.Workflow = NewWorkflowClient(c.config)
 }
 
@@ -279,6 +287,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Run:               NewRunClient(cfg),
 		ScheduledDispatch: NewScheduledDispatchClient(cfg),
 		SchedulerLease:    NewSchedulerLeaseClient(cfg),
+		SenderReputation:  NewSenderReputationClient(cfg),
 		SendingPolicy:     NewSendingPolicyClient(cfg),
 		Session:           NewSessionClient(cfg),
 		Template:          NewTemplateClient(cfg),
@@ -286,6 +295,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		UsageRecord:       NewUsageRecordClient(cfg),
 		User:              NewUserClient(cfg),
 		UserIdentity:      NewUserIdentityClient(cfg),
+		VendorEvent:       NewVendorEventClient(cfg),
 		Workflow:          NewWorkflowClient(cfg),
 	}, nil
 }
@@ -330,6 +340,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Run:               NewRunClient(cfg),
 		ScheduledDispatch: NewScheduledDispatchClient(cfg),
 		SchedulerLease:    NewSchedulerLeaseClient(cfg),
+		SenderReputation:  NewSenderReputationClient(cfg),
 		SendingPolicy:     NewSendingPolicyClient(cfg),
 		Session:           NewSessionClient(cfg),
 		Template:          NewTemplateClient(cfg),
@@ -337,6 +348,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		UsageRecord:       NewUsageRecordClient(cfg),
 		User:              NewUserClient(cfg),
 		UserIdentity:      NewUserIdentityClient(cfg),
+		VendorEvent:       NewVendorEventClient(cfg),
 		Workflow:          NewWorkflowClient(cfg),
 	}, nil
 }
@@ -372,8 +384,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.Environment, c.IdempotencyRecord, c.Invitation, c.Membership, c.Notification,
 		c.NotificationEvent, c.OAuthState, c.Operator, c.OperatorSession,
 		c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run, c.ScheduledDispatch,
-		c.SchedulerLease, c.SendingPolicy, c.Session, c.Template, c.Tenant,
-		c.UsageRecord, c.User, c.UserIdentity, c.Workflow,
+		c.SchedulerLease, c.SenderReputation, c.SendingPolicy, c.Session, c.Template,
+		c.Tenant, c.UsageRecord, c.User, c.UserIdentity, c.VendorEvent, c.Workflow,
 	} {
 		n.Use(hooks...)
 	}
@@ -388,8 +400,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.Environment, c.IdempotencyRecord, c.Invitation, c.Membership, c.Notification,
 		c.NotificationEvent, c.OAuthState, c.Operator, c.OperatorSession,
 		c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run, c.ScheduledDispatch,
-		c.SchedulerLease, c.SendingPolicy, c.Session, c.Template, c.Tenant,
-		c.UsageRecord, c.User, c.UserIdentity, c.Workflow,
+		c.SchedulerLease, c.SenderReputation, c.SendingPolicy, c.Session, c.Template,
+		c.Tenant, c.UsageRecord, c.User, c.UserIdentity, c.VendorEvent, c.Workflow,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -446,6 +458,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ScheduledDispatch.mutate(ctx, m)
 	case *SchedulerLeaseMutation:
 		return c.SchedulerLease.mutate(ctx, m)
+	case *SenderReputationMutation:
+		return c.SenderReputation.mutate(ctx, m)
 	case *SendingPolicyMutation:
 		return c.SendingPolicy.mutate(ctx, m)
 	case *SessionMutation:
@@ -460,6 +474,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.User.mutate(ctx, m)
 	case *UserIdentityMutation:
 		return c.UserIdentity.mutate(ctx, m)
+	case *VendorEventMutation:
+		return c.VendorEvent.mutate(ctx, m)
 	case *WorkflowMutation:
 		return c.Workflow.mutate(ctx, m)
 	default:
@@ -3691,6 +3707,141 @@ func (c *SchedulerLeaseClient) mutate(ctx context.Context, m *SchedulerLeaseMuta
 	}
 }
 
+// SenderReputationClient is a client for the SenderReputation schema.
+type SenderReputationClient struct {
+	config
+}
+
+// NewSenderReputationClient returns a client for the SenderReputation from the given config.
+func NewSenderReputationClient(c config) *SenderReputationClient {
+	return &SenderReputationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `senderreputation.Hooks(f(g(h())))`.
+func (c *SenderReputationClient) Use(hooks ...Hook) {
+	c.hooks.SenderReputation = append(c.hooks.SenderReputation, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `senderreputation.Intercept(f(g(h())))`.
+func (c *SenderReputationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SenderReputation = append(c.inters.SenderReputation, interceptors...)
+}
+
+// Create returns a builder for creating a SenderReputation entity.
+func (c *SenderReputationClient) Create() *SenderReputationCreate {
+	mutation := newSenderReputationMutation(c.config, OpCreate)
+	return &SenderReputationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SenderReputation entities.
+func (c *SenderReputationClient) CreateBulk(builders ...*SenderReputationCreate) *SenderReputationCreateBulk {
+	return &SenderReputationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SenderReputationClient) MapCreateBulk(slice any, setFunc func(*SenderReputationCreate, int)) *SenderReputationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SenderReputationCreateBulk{err: fmt.Errorf("calling to SenderReputationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SenderReputationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SenderReputationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SenderReputation.
+func (c *SenderReputationClient) Update() *SenderReputationUpdate {
+	mutation := newSenderReputationMutation(c.config, OpUpdate)
+	return &SenderReputationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SenderReputationClient) UpdateOne(_m *SenderReputation) *SenderReputationUpdateOne {
+	mutation := newSenderReputationMutation(c.config, OpUpdateOne, withSenderReputation(_m))
+	return &SenderReputationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SenderReputationClient) UpdateOneID(id uuid.UUID) *SenderReputationUpdateOne {
+	mutation := newSenderReputationMutation(c.config, OpUpdateOne, withSenderReputationID(id))
+	return &SenderReputationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SenderReputation.
+func (c *SenderReputationClient) Delete() *SenderReputationDelete {
+	mutation := newSenderReputationMutation(c.config, OpDelete)
+	return &SenderReputationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SenderReputationClient) DeleteOne(_m *SenderReputation) *SenderReputationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SenderReputationClient) DeleteOneID(id uuid.UUID) *SenderReputationDeleteOne {
+	builder := c.Delete().Where(senderreputation.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SenderReputationDeleteOne{builder}
+}
+
+// Query returns a query builder for SenderReputation.
+func (c *SenderReputationClient) Query() *SenderReputationQuery {
+	return &SenderReputationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSenderReputation},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SenderReputation entity by its id.
+func (c *SenderReputationClient) Get(ctx context.Context, id uuid.UUID) (*SenderReputation, error) {
+	return c.Query().Where(senderreputation.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SenderReputationClient) GetX(ctx context.Context, id uuid.UUID) *SenderReputation {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SenderReputationClient) Hooks() []Hook {
+	hooks := c.hooks.SenderReputation
+	return append(hooks[:len(hooks):len(hooks)], senderreputation.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *SenderReputationClient) Interceptors() []Interceptor {
+	inters := c.inters.SenderReputation
+	return append(inters[:len(inters):len(inters)], senderreputation.Interceptors[:]...)
+}
+
+func (c *SenderReputationClient) mutate(ctx context.Context, m *SenderReputationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SenderReputationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SenderReputationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SenderReputationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SenderReputationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SenderReputation mutation op: %q", m.Op())
+	}
+}
+
 // SendingPolicyClient is a client for the SendingPolicy schema.
 type SendingPolicyClient struct {
 	config
@@ -4628,6 +4779,141 @@ func (c *UserIdentityClient) mutate(ctx context.Context, m *UserIdentityMutation
 	}
 }
 
+// VendorEventClient is a client for the VendorEvent schema.
+type VendorEventClient struct {
+	config
+}
+
+// NewVendorEventClient returns a client for the VendorEvent from the given config.
+func NewVendorEventClient(c config) *VendorEventClient {
+	return &VendorEventClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `vendorevent.Hooks(f(g(h())))`.
+func (c *VendorEventClient) Use(hooks ...Hook) {
+	c.hooks.VendorEvent = append(c.hooks.VendorEvent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `vendorevent.Intercept(f(g(h())))`.
+func (c *VendorEventClient) Intercept(interceptors ...Interceptor) {
+	c.inters.VendorEvent = append(c.inters.VendorEvent, interceptors...)
+}
+
+// Create returns a builder for creating a VendorEvent entity.
+func (c *VendorEventClient) Create() *VendorEventCreate {
+	mutation := newVendorEventMutation(c.config, OpCreate)
+	return &VendorEventCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of VendorEvent entities.
+func (c *VendorEventClient) CreateBulk(builders ...*VendorEventCreate) *VendorEventCreateBulk {
+	return &VendorEventCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *VendorEventClient) MapCreateBulk(slice any, setFunc func(*VendorEventCreate, int)) *VendorEventCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &VendorEventCreateBulk{err: fmt.Errorf("calling to VendorEventClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*VendorEventCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &VendorEventCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for VendorEvent.
+func (c *VendorEventClient) Update() *VendorEventUpdate {
+	mutation := newVendorEventMutation(c.config, OpUpdate)
+	return &VendorEventUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *VendorEventClient) UpdateOne(_m *VendorEvent) *VendorEventUpdateOne {
+	mutation := newVendorEventMutation(c.config, OpUpdateOne, withVendorEvent(_m))
+	return &VendorEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *VendorEventClient) UpdateOneID(id uuid.UUID) *VendorEventUpdateOne {
+	mutation := newVendorEventMutation(c.config, OpUpdateOne, withVendorEventID(id))
+	return &VendorEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for VendorEvent.
+func (c *VendorEventClient) Delete() *VendorEventDelete {
+	mutation := newVendorEventMutation(c.config, OpDelete)
+	return &VendorEventDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *VendorEventClient) DeleteOne(_m *VendorEvent) *VendorEventDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *VendorEventClient) DeleteOneID(id uuid.UUID) *VendorEventDeleteOne {
+	builder := c.Delete().Where(vendorevent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &VendorEventDeleteOne{builder}
+}
+
+// Query returns a query builder for VendorEvent.
+func (c *VendorEventClient) Query() *VendorEventQuery {
+	return &VendorEventQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeVendorEvent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a VendorEvent entity by its id.
+func (c *VendorEventClient) Get(ctx context.Context, id uuid.UUID) (*VendorEvent, error) {
+	return c.Query().Where(vendorevent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *VendorEventClient) GetX(ctx context.Context, id uuid.UUID) *VendorEvent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *VendorEventClient) Hooks() []Hook {
+	hooks := c.hooks.VendorEvent
+	return append(hooks[:len(hooks):len(hooks)], vendorevent.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *VendorEventClient) Interceptors() []Interceptor {
+	inters := c.inters.VendorEvent
+	return append(inters[:len(inters):len(inters)], vendorevent.Interceptors[:]...)
+}
+
+func (c *VendorEventClient) mutate(ctx context.Context, m *VendorEventMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&VendorEventCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&VendorEventUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&VendorEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&VendorEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown VendorEvent mutation op: %q", m.Op())
+	}
+}
+
 // WorkflowClient is a client for the Workflow schema.
 type WorkflowClient struct {
 	config
@@ -4770,16 +5056,18 @@ type (
 		ChannelCredential, ConfigSnapshot, DispatchOutbox, EmailToken, Environment,
 		IdempotencyRecord, Invitation, Membership, Notification, NotificationEvent,
 		OAuthState, Operator, OperatorSession, PlatformSMSTotal, PlatformSMSUsage, Run,
-		ScheduledDispatch, SchedulerLease, SendingPolicy, Session, Template, Tenant,
-		UsageRecord, User, UserIdentity, Workflow []ent.Hook
+		ScheduledDispatch, SchedulerLease, SenderReputation, SendingPolicy, Session,
+		Template, Tenant, UsageRecord, User, UserIdentity, VendorEvent,
+		Workflow []ent.Hook
 	}
 	inters struct {
 		APIKey, Action, Application, AuditEvent, AuthThrottle, BrandProfile,
 		ChannelCredential, ConfigSnapshot, DispatchOutbox, EmailToken, Environment,
 		IdempotencyRecord, Invitation, Membership, Notification, NotificationEvent,
 		OAuthState, Operator, OperatorSession, PlatformSMSTotal, PlatformSMSUsage, Run,
-		ScheduledDispatch, SchedulerLease, SendingPolicy, Session, Template, Tenant,
-		UsageRecord, User, UserIdentity, Workflow []ent.Interceptor
+		ScheduledDispatch, SchedulerLease, SenderReputation, SendingPolicy, Session,
+		Template, Tenant, UsageRecord, User, UserIdentity, VendorEvent,
+		Workflow []ent.Interceptor
 	}
 )
 

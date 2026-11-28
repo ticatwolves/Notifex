@@ -25,8 +25,8 @@ const (
 	MaxWorkflowsPerApp  = 500
 )
 
-// Channels that can have actions in Phase 2 (push, whatsapp, outlook: Phase 4).
-var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true}
+// Channels that can have actions (all seven, from Phase 4).
+var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true, "push": true, "whatsapp": true, "outlook": true}
 
 // RuleError is a request that conflicts with a workflow invariant (409).
 type RuleError struct{ Msg string }
@@ -422,6 +422,13 @@ type Content struct {
 	Layout  *string `json:"layout,omitempty"`
 	Blocks  []any   `json:"blocks,omitempty"`
 	Body    any     `json:"body,omitempty"`
+	// Push (ADR-012 Phase 4 rows).
+	Title *string        `json:"title,omitempty"`
+	Data  map[string]any `json:"data,omitempty"`
+	// WhatsApp (ADR-012 Phase 4 rows).
+	TemplateName *string  `json:"template_name,omitempty"`
+	Language     *string  `json:"language,omitempty"`
+	Parameters   []string `json:"parameters,omitempty"`
 }
 
 // TemplateView is a stored template.
@@ -444,30 +451,37 @@ func str(p *string) string {
 // validates the template with the renderer (syntax and structure).
 func ValidateContent(channel string, c Content) error {
 	allowed := map[string][]string{
-		"email": {"subject", "html", "text", "layout"}, "sms": {"text"},
-		"slack": {"text", "blocks"}, "webhook": {"body"},
+		"email": {"subject", "html", "text", "layout"}, "outlook": {"subject", "html", "text", "layout"}, "sms": {"text"},
+		"slack": {"text", "blocks"}, "webhook": {"body"}, "push": {"title", "text", "data"},
+		"whatsapp": {"template_name", "language", "parameters"},
 	}[channel]
 	if allowed == nil {
 		return fieldErr("channel", "unsupported channel %q", truncate(channel, 20))
 	}
 	set := map[string]bool{"subject": c.Subject != nil, "html": c.HTML != nil, "text": c.Text != nil,
-		"layout": c.Layout != nil, "blocks": c.Blocks != nil, "body": c.Body != nil}
+		"layout": c.Layout != nil, "blocks": c.Blocks != nil, "body": c.Body != nil,
+		"title": c.Title != nil, "data": c.Data != nil,
+		"template_name": c.TemplateName != nil, "language": c.Language != nil, "parameters": c.Parameters != nil}
 	ok := map[string]bool{}
 	for _, f := range allowed {
 		ok[f] = true
 	}
-	for _, f := range []string{"subject", "html", "text", "layout", "blocks", "body"} {
+	for _, f := range []string{"subject", "html", "text", "layout", "blocks", "body", "title", "data", "template_name", "language", "parameters"} {
 		if set[f] && !ok[f] {
 			return fieldErr(f, "is not used by %s templates (use %s)", channel, strings.Join(allowed, ", "))
 		}
 	}
 	switch channel {
-	case "email":
+	case "email", "outlook":
 		return render.ValidateEmail(render.EmailTemplate{Subject: str(c.Subject), HTML: str(c.HTML), Text: str(c.Text), Layout: str(c.Layout)})
 	case "sms":
 		return render.ValidateSMS(str(c.Text))
 	case "slack":
 		return render.ValidateSlack(render.SlackTemplate{Text: str(c.Text), Blocks: c.Blocks})
+	case "push":
+		return render.ValidatePush(render.PushTemplate{Title: str(c.Title), Text: str(c.Text), Data: c.Data})
+	case "whatsapp":
+		return render.ValidateWhatsApp(render.WhatsAppTemplate{Name: str(c.TemplateName), Language: str(c.Language), Parameters: c.Parameters})
 	default:
 		return render.ValidateWebhook(c.Body)
 	}

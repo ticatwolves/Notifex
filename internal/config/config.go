@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/mail"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -111,6 +112,23 @@ type Config struct {
 	SESConfigurationSet string `env:"SES_CONFIGURATION_SET"`
 	// SMTPEHLOName is the EHLO name for tenant SMTP servers.
 	SMTPEHLOName string `env:"SMTP_EHLO_NAME" envDefault:"notifex"`
+	// CallbacksEnabled serves /v1/callbacks for BYO vendor receipts
+	// (ADR-015 §2) and has the Twilio adapter request status callbacks.
+	CallbacksEnabled bool `env:"CALLBACKS_ENABLED" envDefault:"false"`
+	// PublicAPIURL is the API's public base URL (https://api.example.com).
+	// Callback URLs are built from it, never from the request's Host header
+	// (Twilio signs the URL). Required when callbacks are enabled.
+	PublicAPIURL string `env:"PUBLIC_API_URL"`
+	// ReceiptsQueue is the SQS queue that platform SES events arrive on
+	// (configuration set → SNS → SQS, ADR-015 §2). Empty disables the
+	// dispatcher's receipts consumer.
+	ReceiptsQueue string `env:"RECEIPTS_QUEUE"`
+	// SweeperEnforce lets the scheduler move unconfirmed notifications to
+	// sent_unconfirmed; false is a dry run that only counts (ADR-015 §4).
+	SweeperEnforce bool `env:"SWEEPER_ENFORCE" envDefault:"false"`
+	// SuspensionEnforce lets the reputation job suspend platform email;
+	// false only logs tenants over the thresholds (ADR-015 §6).
+	SuspensionEnforce bool `env:"SUSPENSION_ENFORCE" envDefault:"false"`
 	// DispatchConcurrency is the in-flight handlers per channel per task.
 	DispatchConcurrency int `env:"DISPATCH_CONCURRENCY" envDefault:"10"`
 
@@ -196,6 +214,15 @@ func (c Config) Validate() error {
 	}
 	if c.DispatchConcurrency < 1 || c.DispatchConcurrency > 500 {
 		errs = append(errs, fmt.Errorf("DISPATCH_CONCURRENCY %d: must be within [1, 500]", c.DispatchConcurrency))
+	}
+	if c.CallbacksEnabled {
+		u, err := url.Parse(c.PublicAPIURL)
+		switch {
+		case c.PublicAPIURL == "" || err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.User != nil:
+			errs = append(errs, errors.New("PUBLIC_API_URL must be a base URL such as https://api.example.com when CALLBACKS_ENABLED"))
+		case c.Deployed() && u.Scheme != "https":
+			errs = append(errs, errors.New("PUBLIC_API_URL must be https outside local"))
+		}
 	}
 	switch c.DispatchVendors {
 	case "", "live":

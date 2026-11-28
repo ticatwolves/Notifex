@@ -33,6 +33,8 @@ const (
 	FieldPlatformSmsDailyLimit = "platform_sms_daily_limit"
 	// FieldSandbox holds the string denoting the sandbox field in the database.
 	FieldSandbox = "sandbox"
+	// FieldPlatformEmailSuspendedAt holds the string denoting the platform_email_suspended_at field in the database.
+	FieldPlatformEmailSuspendedAt = "platform_email_suspended_at"
 	// FieldDekWrapped holds the string denoting the dek_wrapped field in the database.
 	FieldDekWrapped = "dek_wrapped"
 	// FieldDekKeyID holds the string denoting the dek_key_id field in the database.
@@ -55,6 +57,7 @@ var Columns = []string{
 	FieldQuotas,
 	FieldPlatformSmsDailyLimit,
 	FieldSandbox,
+	FieldPlatformEmailSuspendedAt,
 	FieldDekWrapped,
 	FieldDekKeyID,
 	FieldDekVersion,
@@ -174,6 +177,11 @@ func ByPlatformSmsDailyLimit(opts ...sql.OrderTermOption) OrderOption {
 // BySandbox orders the results by the sandbox field.
 func BySandbox(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSandbox, opts...).ToFunc()
+}
+
+// ByPlatformEmailSuspendedAt orders the results by the platform_email_suspended_at field.
+func ByPlatformEmailSuspendedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPlatformEmailSuspendedAt, opts...).ToFunc()
 }
 
 // ByDekKeyID orders the results by the dek_key_id field.

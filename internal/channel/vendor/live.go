@@ -1,6 +1,8 @@
 package vendor
 
 import (
+	"strings"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
@@ -15,6 +17,9 @@ type LiveConfig struct {
 	PlatformFrom     string     // platform email sender; empty disables platform email
 	ConfigurationSet string     // optional SES configuration set
 	EHLOName         string     // SMTP EHLO name
+	// CallbackBase is PUBLIC_API_URL when callbacks are enabled (Twilio
+	// status callbacks); empty asks for none.
+	CallbackBase string
 }
 
 // RegisterLive registers a real sender for every (channel, provider) in
@@ -33,8 +38,15 @@ func RegisterLive(r *channel.Registry, c LiveConfig) {
 	r.Register("email", "sendgrid", NewSendGrid(g))
 	r.Register("email", "smtp", NewSMTP(g, c.EHLOName))
 	r.Register("sms", "platform", &SNS{API: sns.NewFromConfig(c.AWS)})
-	r.Register("sms", "twilio", NewTwilio(g))
+	tw := NewTwilio(g)
+	tw.CallbackBase = strings.TrimRight(c.CallbackBase, "/")
+	r.Register("sms", "twilio", tw)
 	r.Register("slack", "incoming_webhook", slack.IncomingWebhook())
 	r.Register("slack", "bot_token", slack.Bot())
 	r.Register("webhook", "signing", NewWebhook(g))
+	r.Register("push", "fcm", NewFCM(g))
+	r.Register("push", "apns", NewAPNs(g))
+	r.Register("whatsapp", "cloud_api", NewWhatsApp(g))
+	r.Register("outlook", "graph_app", NewOutlook(g))
+	r.Register("outlook", "teams_workflow", NewTeams(g))
 }

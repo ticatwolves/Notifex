@@ -1,14 +1,16 @@
 # Threat Model v1 (STRIDE)
 
-- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, and for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28.
+- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, and for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28.
 - **Method:** STRIDE per trust boundary, following docs/06 §1. Update on every new surface: Phase 1 (console, OAuth), Phase 3 (trigger and dispatch), Phase 4 (gRPC, vendor callbacks), and the MCP, Terraform and inbound-webhook work (doc 12).
 - **How to read the tables:** "Built" names the code or test that enforces a mitigation today. "Planned" names the phase that delivers it. A mitigation without one of those is a gap and appears under §6, Residual risks.
 
 ## 1. Scope
 
-| Built (Phases 0–2) | Designed but not built (modelled from docs/02, 03, 12) |
+| Built (Phases 0–4) | Designed but not built (modelled from docs/02, 03, 12) |
 |---|---|
-| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC health; ops port | Vendor callbacks and delivery receipts (Phase 4) |
+| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC `NotifexService` and health; ops port | gRPC streaming of timeline events (Phase 5) |
+| Vendor callbacks (`/v1/callbacks`, signed per provider) and platform SES events over SNS → SQS; receipt state machine, sweeper, reputation suspension (Phase 4) | Platform Slack and Outlook install flows (Phase 6) |
+| Push (FCM, APNs), WhatsApp Cloud API, Outlook (Graph) and Teams (Workflows) adapters (Phase 4) | SNS SMS delivery-log ingestion (Phase 8) |
 | API key issue, authentication and lifecycle | Egress allowlist proxy behind `netguard` (Phase 8) |
 | Trigger intake (`POST /v1/trigger`, run and notification reads), outbox relay, scheduler, SQS dispatch, dispatcher, channel adapters with the `netguard` SSRF guard (Phase 3) | Push, Outlook, WhatsApp adapters (Phase 4) |
 | Console API: signup, login, sessions, OAuth, tenants, members, invitations, RBAC, audit log (Phase 1) | Console UI (Next.js, Phase 6) |
@@ -66,6 +68,7 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | **I** | Secrets or PII in logs | Logger redacts `authorization`, `api_key`, `token`, `payload`, `recipient`, … at any depth. Access logs record route templates, never raw paths or queries. Tests assert the key secret never appears in logs (`whoami_test.go`) | PII-grep test over captured logs from the full E2E suite (docs/05) |
 | **D**enial of service | Flood or slowloris | Server timeouts. Malformed keys rejected by checksum without a DB query. Metric labels kept low-cardinality (unknown methods map to `OTHER`). **Trigger limits (Phase 3):** per-key token bucket (per task, `TRIGGER_RATE_PER_MINUTE`, 429 + Retry-After), at most 1,000 recipients per trigger (and the 1 MiB body cap), atomic per-tenant and platform-wide daily platform-SMS caps at accept | A per-trigger payload size limit below the 1 MiB body cap (payloads are encrypted and stored per run); WAF rate limiting; shared counters if load tests show per-task limits are too loose; autoscaling (doc 10) |
 | **D** | DB outage turns every client away for good | Auth returns 503 + `Retry-After`, never 401, so clients retry. Liveness stays 200, so ECS doesn't kill every task on a DB blip (verified live) | — |
+| **S/D** | gRPC as a side door | **Built (Phase 4 slice 7):** the gRPC service uses the same API-key authenticator, scopes, per-key trigger limit and per-peer failed-auth limit as REST; every call needs a deadline; 1 MiB messages; reflection only outside deployed environments; health is the only unauthenticated service. A parity test pins REST and gRPC to the same outcomes and error codes | — |
 | **E**levation | Key used for control-plane actions | API keys authorize only the data plane (`/v1/whoami`, `/v1/trigger`, `/v1/runs/{id}`, `/v1/notifications/{id}`); console sessions are rejected there and keys are rejected on `/v1/admin` | — |
 | **T** | Replayed or concurrent duplicate triggers | Optional `Idempotency-Key` (24 h): the record is inserted inside the accept transaction, so concurrent duplicates produce one run; a different body under the same key is `409` (Phase 3 slice 3, tested) | — |
 | **I** | One tenant reads another's runs or notifications by id | Run and notification reads are tenant-scoped through the store (404 across tenants, tested); the dispatcher ignores an envelope whose tenant doesn't own the notification (`TestForgedEnvelopeTenant`) | Extend `TestBOLASweep` to data-plane routes |
@@ -114,6 +117,7 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | SSRF or file read through payload schemas | JSON Schema compiler with a loader that refuses every external `$ref` (remote and `file://`), tested; 64 KiB cap (Phase 2 slice 4) |
 | Vendor secret disclosure (API, logs, audit, backups) | Write-only secrets: accepted on create and rotate only; responses carry `has_secret` and a 4-character hint; never in audit events or logs (asserted by grep over responses, server log and audit trail); AES-256-GCM under the tenant DEK with AAD bound to the credential row (copied ciphertext fails); crypto-shred makes them unreadable (Phase 2 slice 5, ADR-013) |
 | SSRF through tenant SMTP hosts and Slack URLs | SMTP host must be a public IP or a qualified public name (private, loopback, link-local, CGNAT, metadata, NAT64, numeric-trick and internal-TLD names rejected, tested); Slack webhook pinned to `https://hooks.slack.com/services/`; dialer-level check on resolved addresses in Phase 3 (DNS rebinding) |
+| Push credentials pointing the dispatcher elsewhere | **Built (Phase 4 slice 4):** an FCM service account must name `https://oauth2.googleapis.com/token` as its `token_uri` (checked on save and at send); the JWT bearer exchange and FCM/APNs calls go through `netguard`; APNs device tokens must be hex (no path injection); keys are validated (RSA for FCM, P-256 for APNs) and never echoed in errors |
 | Confused deputy with BYO SES | Cross-account role with a per-credential, Notifex-generated `external_id`; no static AWS keys stored. **Built (slice 6):** the dispatcher never assumes a role without the external id, and the send is signed with the assumed role's short-lived (15 min) keys, tested on the wire against a fake STS/SES |
 | **Header injection** | CRLF rejection in subject, sender and recipient fields (Phase 2). **Built (slice 6):** SMTP refuses any header value with CR, LF or NUL before dialing; display names and subjects are RFC 2047-encoded for SMTP and SES |
 | **Downgrade to plaintext SMTP** | TLS is mandatory: implicit TLS or STARTTLS, and a server that doesn't offer STARTTLS fails the send (`tls_unavailable`) instead of sending in the clear; certificates are verified against the configured host (slice 6, tested) |
@@ -122,7 +126,14 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 
 | Threat | Mitigation (planned) |
 |---|---|
-| Forged delivery status (false "delivered", billing manipulation) | Signature verification per provider (SNS message signing, Twilio, SES via SNS), replay window, idempotent on `notification_id`; `usage_records` unique per notification (ADR-007) |
+| Forged delivery status (false "delivered", billing manipulation) | **Built (Phase 4 slice 3, `internal/callback`):** signature verification per provider (SendGrid ECDSA, Twilio HMAC-SHA1 over `PUBLIC_API_URL`, SNS signature v2 with the cert host pinned and the topic matched, WhatsApp HMAC-SHA256), 5-minute replay window where the vendor signs a timestamp, dedupe on vendor event ids, idempotent on `notification_id`; `usage_records` unique per notification (ADR-007, ADR-015 §3) |
+| Cross-tenant receipt (tenant A's credential reporting on tenant B's notification) | The tenant comes from the callback's credential (or the platform SES `tenant_id` tag), never the body; a notification the tenant doesn't own is dropped and counted (ADR-015 §1) |
+| Callback flood (DoS on a public, session-less endpoint) | 1 MiB body cap, per-credential rate limit, signature check before any database write, quick `204`; WAF later; off unless `CALLBACKS_ENABLED` |
+| Microsoft 365 credentials reaching other hosts | **Built (Phase 4 slice 6):** the Entra token and Graph calls go only to `login.microsoftonline.com` / `graph.microsoft.com` (public cloud) through `netguard`; tenant and client ids must be GUIDs (no path injection), the sender is path-escaped; Teams webhook URLs must be on Microsoft workflow hosts, checked on save and at send. Tenants should restrict the app to the sender mailbox with an Exchange application access policy (documented, not enforceable by us) |
+| Reflected content through the WhatsApp verification echo | **Built (Phase 4 slice 5):** the challenge is echoed only for the right verify token (constant-time compare), only if it is a plain token (`[A-Za-z0-9_-]{1,256}`), as `text/plain` with `nosniff` |
+| Cross-number receipts on a shared Meta app | **Built (slice 5):** WhatsApp statuses are applied only when the webhook's `phone_number_id` is the credential's, and only to notifications the credential's tenant owns |
+| SSRF through SNS `SubscribeURL` / `SigningCertURL` | Fetched only from `https://sns.<region>.amazonaws.com/` through `netguard`, and only for the credential's configured topic |
+| PII in stored receipts | Only normalized fields are kept (type, code, vendor timestamp); raw bodies are never stored |
 | Callback flood | Per-provider rate limit, cheap signature check before any DB work |
 
 ### B6: platform operator → tenant data (Phase 1+)
@@ -162,6 +173,9 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | R11 | ~~SMTP host checked at save time only~~ **Mitigated (Phase 3 slice 6):** the SMTP adapter dials through `netguard`, which checks every resolved address before connecting | — | — | — |
 | R14 | **A slow or hostile webhook endpoint ties up dispatcher handlers** (15 s each) and retries | M | M | Per-tenant webhook rate limits in the policy; per-endpoint circuit breaking after load tests (slice 7) |
 | R12 | **Credentials are unverified until the dispatcher exists;** a typo surfaces on first send, not on save | M | L | Accepted (ADR-013 §6); asynchronous verification in Phase 3/4 |
+| R15 | **BYO SES receipts need SNS `SignatureVersion=2`** (AWS defaults to 1); until a tenant changes it, its receipts are refused and its emails go `sent_unconfirmed` (unbilled) | M | L | Phase 6 onboarding docs and a console check; accepting v1 (SHA1) is a deliberate non-goal |
+| R16 | **Graph `Mail.Send` (application) can send as any mailbox** in the tenant's organisation unless they add an Exchange application access policy | M | M | Documented on the credential; Phase 6 onboarding shows the policy command; can't be enforced from our side |
+| R17 | **Signature verifiers are security-critical code we own** (SendGrid ECDSA, Twilio HMAC, SNS RSA, Meta HMAC) | L | H | Mutation-checked (Phase 4); pen-test scope (R10); Twilio checked against its documented vector |
 | R13 | **Renderer is security-critical code we own** (template injection, resource exhaustion) | L | H | Fuzzed and mutation-checked (Phase 2 slice 2); run fuzz targets in CI nightly; pen-test scope (R10) |
 
 ## 7. Review triggers

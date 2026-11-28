@@ -90,6 +90,11 @@ func Sandbox(v bool) predicate.Tenant {
 	return predicate.Tenant(sql.FieldEQ(FieldSandbox, v))
 }
 
+// PlatformEmailSuspendedAt applies equality check predicate on the "platform_email_suspended_at" field. It's identical to PlatformEmailSuspendedAtEQ.
+func PlatformEmailSuspendedAt(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldEQ(FieldPlatformEmailSuspendedAt, v))
+}
+
 // DekWrapped applies equality check predicate on the "dek_wrapped" field. It's identical to DekWrappedEQ.
 func DekWrapped(v []byte) predicate.Tenant {
 	return predicate.Tenant(sql.FieldEQ(FieldDekWrapped, v))
@@ -458,6 +463,56 @@ func SandboxEQ(v bool) predicate.Tenant {
 // SandboxNEQ applies the NEQ predicate on the "sandbox" field.
 func SandboxNEQ(v bool) predicate.Tenant {
 	return predicate.Tenant(sql.FieldNEQ(FieldSandbox, v))
+}
+
+// PlatformEmailSuspendedAtEQ applies the EQ predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtEQ(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldEQ(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtNEQ applies the NEQ predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtNEQ(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldNEQ(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtIn applies the In predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtIn(vs ...time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldIn(FieldPlatformEmailSuspendedAt, vs...))
+}
+
+// PlatformEmailSuspendedAtNotIn applies the NotIn predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtNotIn(vs ...time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldNotIn(FieldPlatformEmailSuspendedAt, vs...))
+}
+
+// PlatformEmailSuspendedAtGT applies the GT predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtGT(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldGT(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtGTE applies the GTE predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtGTE(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldGTE(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtLT applies the LT predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtLT(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldLT(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtLTE applies the LTE predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtLTE(v time.Time) predicate.Tenant {
+	return predicate.Tenant(sql.FieldLTE(FieldPlatformEmailSuspendedAt, v))
+}
+
+// PlatformEmailSuspendedAtIsNil applies the IsNil predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtIsNil() predicate.Tenant {
+	return predicate.Tenant(sql.FieldIsNull(FieldPlatformEmailSuspendedAt))
+}
+
+// PlatformEmailSuspendedAtNotNil applies the NotNil predicate on the "platform_email_suspended_at" field.
+func PlatformEmailSuspendedAtNotNil() predicate.Tenant {
+	return predicate.Tenant(sql.FieldNotNull(FieldPlatformEmailSuspendedAt))
 }
 
 // DekWrappedEQ applies the EQ predicate on the "dek_wrapped" field.

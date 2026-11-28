@@ -23,6 +23,7 @@ import (
 
 	"github.com/ticatwolves/notifex/internal/channel"
 	"github.com/ticatwolves/notifex/internal/channel/vendor"
+	"github.com/ticatwolves/notifex/internal/ids"
 	"github.com/ticatwolves/notifex/internal/netguard"
 	"github.com/ticatwolves/notifex/internal/workflow/render"
 )
@@ -343,6 +344,22 @@ func TestTwilio(t *testing.T) {
 		assert.Equal(t, c.retryable, se.Retryable, name)
 		assert.NotContains(t, se.Message, "+91", "%s: vendor text (which may hold the number) is not kept", name)
 	}
+	assert.Empty(t, form.Get("StatusCallback"), "no callbacks unless enabled")
+
+	// With callbacks enabled, Twilio is asked to call back with a URL naming
+	// the credential and the notification (both covered by its signature).
+	tw.CallbackBase = "https://api.notifex.test"
+	credID := uuid.Must(uuid.NewV7())
+	m := msg("sms")
+	cred.ID = &credID
+	rc.respond = body(201, `{"sid":"SM2"}`)
+	_, err = tw.Send(context.Background(), m, cred)
+	require.NoError(t, err)
+	_, b = rc.last()
+	form, err = url.ParseQuery(string(b))
+	require.NoError(t, err)
+	assert.Equal(t, "https://api.notifex.test/v1/callbacks/twilio/"+ids.Format(ids.Credential, credID)+"?n="+m.NotificationID.String(), form.Get("StatusCallback"))
+
 	_, err = tw.Send(context.Background(), msg("sms"), channel.Credential{Config: map[string]any{"account_sid": "AC/../x"}})
 	assert.Equal(t, "credential_invalid", classify(t, err).Code, "no path injection through the SID")
 }

@@ -1,19 +1,23 @@
 // Command scheduler is the leader-elected background service (ADR-014 §7):
 // outbox relay, scheduled_dispatch mover, partition maintenance and cleanup.
 // Run two or more tasks for availability; one holds the lease at a time.
-// Payload purge and rollups arrive in Phase 5.
+// Also the receipt jobs (ADR-015): parked-receipt replay, the
+// sent_unconfirmed sweeper and the sender-reputation check. Payload purge
+// and rollups arrive in Phase 5.
 package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 
 	"github.com/ticatwolves/notifex/internal/app"
 	"github.com/ticatwolves/notifex/internal/db"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
+	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
@@ -40,5 +44,13 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	})
 	host, _ := os.Hostname()
 	holder := fmt.Sprintf("%s/%d", host, os.Getpid())
-	return []lifecycle.Component{scheduler.New(entstore.New(sqlDB), sqlDB, q, holder, rt.Logger, rt.Metrics)}, nil
+	st := entstore.New(sqlDB)
+	receipts := receipt.New(st, rt.Logger, rt.Metrics)
+	if !rt.Config.SweeperEnforce || !rt.Config.SuspensionEnforce {
+		rt.Logger.Warn("receipt jobs in dry run (they count and log, change nothing)",
+			slog.Bool("sweeper_enforce", rt.Config.SweeperEnforce), slog.Bool("suspension_enforce", rt.Config.SuspensionEnforce))
+	}
+	s := scheduler.New(st, sqlDB, q, holder, rt.Logger, rt.Metrics).
+		WithReceipts(receipts, rt.Config.SweeperEnforce, rt.Config.SuspensionEnforce)
+	return []lifecycle.Component{s}, nil
 }

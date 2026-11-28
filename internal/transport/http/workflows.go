@@ -400,6 +400,14 @@ func previewJSON(r workflow.PreviewResult) gin.H {
 	if r.Body != nil {
 		out["body"] = r.Body
 	}
+	set("title", r.Title)
+	set("template_name", r.TemplateName)
+	if r.Parameters != nil {
+		out["parameters"] = r.Parameters
+	}
+	if r.Data != nil {
+		out["data"] = r.Data
+	}
 	if r.SMS != nil {
 		sms := gin.H{"encoding": string(r.SMS.Encoding), "segments": r.SMS.Segments, "units": r.SMS.Units}
 		if len(r.SMS.UCS2) > 0 {

@@ -310,15 +310,22 @@ type TenantPatch struct {
 	Sandbox               *bool
 	PlatformSMSDailyLimit *int
 	Quotas                map[string]int64
-	Reason                string
+	// PlatformEmailSuspended=false lifts a reputation suspension of platform
+	// email (ADR-015 §6). Suspending is automatic, never an operator action.
+	PlatformEmailSuspended *bool
+	Reason                 string
 }
 
 // UpdateTenant applies an operator change. Deletion is not an operator
 // action (owner-only crypto-shred), and deleted tenants can't be changed.
 func (s *Service) UpdateTenant(ctx context.Context, p Principal, tid store.TenantID, patch TenantPatch) (store.Tenant, error) {
 	patch.Reason = strings.TrimSpace(patch.Reason)
-	if patch.Status == nil && patch.Plan == nil && patch.Sandbox == nil && patch.PlatformSMSDailyLimit == nil && patch.Quotas == nil {
+	if patch.Status == nil && patch.Plan == nil && patch.Sandbox == nil && patch.PlatformSMSDailyLimit == nil && patch.Quotas == nil &&
+		patch.PlatformEmailSuspended == nil {
 		return store.Tenant{}, ErrNothingToUpdate
+	}
+	if patch.PlatformEmailSuspended != nil && *patch.PlatformEmailSuspended {
+		return store.Tenant{}, fmt.Errorf("%w: platform_email_suspended can only be set to false (suspension is automatic)", store.ErrInvalid)
 	}
 	if patch.Reason == "" || len(patch.Reason) > 500 {
 		return store.Tenant{}, ErrReasonRequired
@@ -349,6 +356,7 @@ func (s *Service) UpdateTenant(ctx context.Context, p Principal, tid store.Tenan
 		t, err = tx.Tenants().Update(ctx, tid, store.TenantPatch{
 			Status: patch.Status, Plan: patch.Plan, Sandbox: patch.Sandbox,
 			PlatformSMSDailyLimit: patch.PlatformSMSDailyLimit, Quotas: patch.Quotas,
+			LiftPlatformEmailSuspension: patch.PlatformEmailSuspended != nil,
 		})
 		if err != nil {
 			return err
@@ -368,6 +376,7 @@ func limitsOf(t store.Tenant) map[string]any {
 	return map[string]any{
 		"status": string(t.Status), "plan": t.Plan, "sandbox": t.Sandbox,
 		"platform_sms_daily_limit": t.PlatformSMSDailyLimit, "quotas": t.Quotas,
+		"platform_email_suspended": t.PlatformEmailSuspendedAt != nil,
 	}
 }
 

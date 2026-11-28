@@ -34,3 +34,9 @@ Tenants are charged **per notification delivered**. One notification = one actio
 ## Consequences / follow-ups
 - Delivery-receipt callbacks are billing-critical: signed, idempotent, replay-safe (docs/06).
 - docs/08 launch plan and docs/09 pricing comparison to be updated.
+
+## Amendment (2026-11-28, Phase 4, ADR-015)
+- **Push** is billed on provider acceptance, as the table above already says. As built: status `sent`, billing basis `sent`, and the 72 h sweeper never touches it. One push notification covers all of a recipient's tokens and is one billable unit.
+- **Platform SMS** stays at `sent` (its billing point) and is also exempt from the sweeper until SNS delivery logs are ingested (Phase 8).
+- **Late receipts:** a `delivered` receipt for a `sent_unconfirmed` notification moves it to `delivered` and bills it; `sent_unconfirmed` means "no evidence yet", not "failed".
+- **Outlook (Graph) and Teams:** API success (`202` / `2xx`) is delivery, per the table.

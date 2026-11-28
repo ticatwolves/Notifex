@@ -3,6 +3,7 @@ package trigger
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"fmt"
 	"strings"
 
 	"github.com/ticatwolves/notifex/internal/observability"
@@ -31,8 +32,21 @@ func (r Recipient) address(channel string) (addr string, required bool) {
 		return strings.TrimSpace(r.Phone), true
 	case "whatsapp":
 		return strings.TrimSpace(r.WhatsApp), true
+	case "push":
+		// One notification covers all of a recipient's tokens (ADR-015 §7).
+		toks := make([]string, 0, len(r.PushTokens))
+		for _, t := range r.PushTokens {
+			if t = strings.TrimSpace(t); t != "" {
+				toks = append(toks, t)
+			}
+		}
+		return strings.Join(toks, ","), true
 	case "slack":
 		return strings.TrimSpace(r.SlackUser), false
+	case "outlook":
+		// Outlook mail needs an email address; a Teams post doesn't, so the
+		// adapter checks it (recipient_missing), not accept.
+		return strings.ToLower(strings.TrimSpace(r.Email)), false
 	default:
 		return "", false
 	}
@@ -43,10 +57,20 @@ func mask(channel, addr string) string {
 	switch {
 	case addr == "":
 		return ""
-	case channel == "email":
+	case channel == "email" || channel == "outlook":
 		return observability.MaskEmail(addr)
 	case channel == "sms" || channel == "whatsapp":
 		return observability.MaskPhone(addr)
+	case channel == "push":
+		toks := strings.Split(addr, ",")
+		last := toks[0]
+		if len(last) > 4 {
+			last = last[len(last)-4:]
+		}
+		if len(toks) > 1 {
+			return fmt.Sprintf("***%s (+%d)", last, len(toks)-1)
+		}
+		return "***" + last
 	case len(addr) <= 3:
 		return "***"
 	default:

@@ -23,14 +23,15 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/worker"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
+	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
 
 func main() { os.Exit(app.Main("dispatcher", build)) }
 
 func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) {
-	if !rt.Config.DispatchEnabled {
-		rt.Logger.Warn("DISPATCH_ENABLED is false: no channel consumers running")
+	if !rt.Config.DispatchEnabled && rt.Config.ReceiptsQueue == "" {
+		rt.Logger.Warn("DISPATCH_ENABLED is false and RECEIPTS_QUEUE is empty: nothing to run")
 		return nil, nil
 	}
 	if rt.Config.DatabaseURL == "" {
@@ -43,6 +44,21 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	rt.OnShutdown(sqlDB.Close)
 	rt.Health.Register("postgres", sqlDB.PingContext)
 	st := entstore.New(sqlDB)
+	client, err := sqsqueue.NewClient(ctx, rt.Config.AWSRegion, rt.Config.SQSEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	var comps []lifecycle.Component
+	if rt.Config.ReceiptsQueue != "" {
+		// Platform SES events (ADR-015 §2). Independent of DISPATCH_ENABLED.
+		comps = append(comps, receipt.NewSESConsumer(
+			sqsqueue.NewRawConsumer(client, rt.Config.ReceiptsQueue, sqsqueue.RawOptions{Log: rt.Logger}),
+			receipt.New(st, rt.Logger, rt.Metrics), rt.Logger))
+	}
+	if !rt.Config.DispatchEnabled {
+		rt.Logger.Warn("DISPATCH_ENABLED is false: no channel consumers running")
+		return comps, nil
+	}
 
 	keys, err := app.KeyProvider(rt)
 	if err != nil {
@@ -62,20 +78,17 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		vendor.RegisterLive(reg, vendor.LiveConfig{
 			AWS: awsCfg, PlatformFrom: rt.Config.PlatformEmailFrom,
 			ConfigurationSet: rt.Config.SESConfigurationSet, EHLOName: rt.Config.SMTPEHLOName,
+			CallbackBase: map[bool]string{true: rt.Config.PublicAPIURL}[rt.Config.CallbacksEnabled],
 		})
 		if rt.Config.PlatformEmailFrom == "" {
 			rt.Logger.Warn("PLATFORM_EMAIL_FROM not set: platform email sends will retry until it is configured")
 		}
 	}
 
-	client, err := sqsqueue.NewClient(ctx, rt.Config.AWSRegion, rt.Config.SQSEndpoint)
-	if err != nil {
-		return nil, err
-	}
 	q := sqsqueue.New(client, sqsqueue.Options{
 		Prefix: rt.Config.QueuePrefix, FairQueues: rt.Config.SQSFairQueues, Visibility: worker.DefaultConfig.Lease,
 		Concurrency: rt.Config.DispatchConcurrency, Log: rt.Logger, Metrics: rt.Metrics,
 	})
 	w := worker.New(st, cipher, credential.NewService(st, cipher), reg, worker.DefaultConfig, rt.Logger, rt.Metrics)
-	return []lifecycle.Component{worker.NewDispatcher(q, w, dispatch.Channels)}, nil
+	return append(comps, worker.NewDispatcher(q, w, dispatch.Channels)), nil
 }

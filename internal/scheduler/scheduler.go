@@ -16,6 +16,7 @@ import (
 
 	"github.com/ticatwolves/notifex/internal/db/partition"
 	"github.com/ticatwolves/notifex/internal/dispatch"
+	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
@@ -29,7 +30,21 @@ const (
 	BatchSize        = 100
 	PartitionsAhead  = 14
 	PublishedKeepFor = 24 * time.Hour
+	ReplayEvery      = time.Minute
+	SweepEvery       = time.Hour
+	ReputationEvery  = time.Hour
+	// VendorEventsKeepFor matches notification metadata retention (ADR-006);
+	// ReputationKeepFor is a week of hourly counters.
+	VendorEventsKeepFor = 90 * 24 * time.Hour
+	ReputationKeepFor   = 7 * 24 * time.Hour
 )
+
+// Receipts is the receipt service's job surface (ADR-015 §1, §4, §6).
+type Receipts interface {
+	ReplayParked(ctx context.Context, limit int) (applied, dropped int, err error)
+	Sweep(ctx context.Context, enforce bool) (receipt.SweepResult, error)
+	CheckReputation(ctx context.Context, enforce bool) ([]receipt.Suspension, error)
+}
 
 // PartitionedTables are kept PartitionsAhead days ahead.
 var PartitionedTables = []string{"notifications", "notification_events"}
@@ -43,9 +58,16 @@ type Scheduler struct {
 	log    *slog.Logger
 	now    func() time.Time
 
-	leader       bool
-	lastRenew    time.Time
-	lastMaintain time.Time
+	leader         bool
+	lastRenew      time.Time
+	lastMaintain   time.Time
+	lastReplay     time.Time
+	lastSweep      time.Time
+	lastReputation time.Time
+
+	receipts       Receipts
+	sweepEnforce   bool
+	suspendEnforce bool
 
 	mLeader   prometheus.Gauge
 	mLag      prometheus.Gauge
@@ -70,6 +92,15 @@ func New(st store.Store, db *sql.DB, q dispatch.JobQueue, holder string, log *sl
 	if reg != nil {
 		reg.MustRegister(s.mLeader, s.mLag, s.mRelayed, s.mMoved, s.mFailures)
 	}
+	return s
+}
+
+// WithReceipts enables the receipt jobs: parked-receipt replay, the
+// sent_unconfirmed sweeper and the reputation check. The enforce flags turn
+// the last two from dry runs into changes (SWEEPER_ENFORCE,
+// SUSPENSION_ENFORCE).
+func (s *Scheduler) WithReceipts(r Receipts, sweepEnforce, suspendEnforce bool) *Scheduler {
+	s.receipts, s.sweepEnforce, s.suspendEnforce = r, sweepEnforce, suspendEnforce
 	return s
 }
 
@@ -149,11 +180,43 @@ func (s *Scheduler) Step(ctx context.Context) {
 		}
 		s.mLag.Set(lag)
 	}
+	s.receiptJobs(ctx, now)
 	if now.Sub(s.lastMaintain) >= MaintainEvery {
 		if err := s.Maintain(ctx); err != nil {
 			s.fail(ctx, "maintain", err)
 		} else {
 			s.lastMaintain = now
+		}
+	}
+}
+
+func (s *Scheduler) receiptJobs(ctx context.Context, now time.Time) {
+	if s.receipts == nil {
+		return
+	}
+	if now.Sub(s.lastReplay) >= ReplayEvery {
+		if _, _, err := s.receipts.ReplayParked(ctx, BatchSize*10); err != nil {
+			s.fail(ctx, "receipt_replay", err)
+		} else {
+			s.lastReplay = now
+		}
+	}
+	if now.Sub(s.lastSweep) >= SweepEvery {
+		if res, err := s.receipts.Sweep(ctx, s.sweepEnforce); err != nil {
+			s.fail(ctx, "sweeper", err)
+		} else {
+			s.lastSweep = now
+			if res.Candidates > 0 {
+				s.log.InfoContext(ctx, "sent_unconfirmed sweep", slog.Int("candidates", res.Candidates),
+					slog.Int("changed", res.Changed), slog.Bool("enforce", s.sweepEnforce))
+			}
+		}
+	}
+	if now.Sub(s.lastReputation) >= ReputationEvery {
+		if _, err := s.receipts.CheckReputation(ctx, s.suspendEnforce); err != nil {
+			s.fail(ctx, "reputation", err)
+		} else {
+			s.lastReputation = now
 		}
 	}
 }
@@ -247,6 +310,12 @@ func (s *Scheduler) Maintain(ctx context.Context) error {
 	}
 	if _, err := s.st.Idempotency().DeleteExpired(ctx, now, 10_000); err != nil {
 		return fmt.Errorf("scheduler: idempotency cleanup: %w", err)
+	}
+	if _, err := s.st.VendorEvents().DeleteBefore(ctx, now.Add(-VendorEventsKeepFor), 10_000); err != nil {
+		return fmt.Errorf("scheduler: vendor events cleanup: %w", err)
+	}
+	if _, err := s.st.Reputation().DeleteBefore(ctx, now.Add(-ReputationKeepFor)); err != nil {
+		return fmt.Errorf("scheduler: reputation cleanup: %w", err)
 	}
 	return nil
 }

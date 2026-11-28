@@ -22,6 +22,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/inmem"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue/sqstest"
+	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
@@ -275,4 +276,68 @@ func TestRelayToSQS(t *testing.T) {
 	for _, id := range ids {
 		assert.True(t, got[id], "relayed %s", id)
 	}
+}
+
+type fakeReceipts struct {
+	mu                        sync.Mutex
+	replays, sweeps, checks   int
+	sweepEnforce, suspendEnfc []bool
+}
+
+func (f *fakeReceipts) ReplayParked(context.Context, int) (int, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replays++
+	return 0, 0, nil
+}
+
+func (f *fakeReceipts) Sweep(_ context.Context, enforce bool) (receipt.SweepResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sweeps++
+	f.sweepEnforce = append(f.sweepEnforce, enforce)
+	return receipt.SweepResult{}, nil
+}
+
+func (f *fakeReceipts) CheckReputation(_ context.Context, enforce bool) ([]receipt.Suspension, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checks++
+	f.suspendEnfc = append(f.suspendEnfc, enforce)
+	return nil, nil
+}
+
+// TestReceiptJobsCadence: the leader replays parked receipts every minute
+// and runs the sweeper and reputation check hourly, passing the enforce
+// flags through; a stand-by runs nothing.
+func TestReceiptJobsCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(2 * time.Hour) // past any lease earlier tests left
+	now := func() time.Time { return clock }
+	f := &fakeReceipts{}
+	s := scheduler.New(st, nil, inmem.New(), "r-"+uuid.NewString(), quiet, nil).WithReceipts(f, true, false)
+	s.SetClock(now)
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.replays, f.sweeps, f.checks})
+	clock = clock.Add(30 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.replays, f.sweeps, f.checks})
+	clock = clock.Add(31 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{2, 1, 1}, [3]int{f.replays, f.sweeps, f.checks}, "replay every minute")
+	clock = clock.Add(time.Hour)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{3, 2, 2}, [3]int{f.replays, f.sweeps, f.checks}, "sweep and reputation hourly")
+	assert.Equal(t, []bool{true, true}, f.sweepEnforce)
+	assert.Equal(t, []bool{false, false}, f.suspendEnfc)
+
+	standby := &fakeReceipts{}
+	b := scheduler.New(st, nil, inmem.New(), "rb-"+uuid.NewString(), quiet, nil).WithReceipts(standby, true, true)
+	b.SetClock(now)
+	b.Step(ctx)
+	assert.False(t, b.IsLeader())
+	assert.Equal(t, 0, standby.replays+standby.sweeps+standby.checks)
+	require.NoError(t, s.Stop(ctx))
 }

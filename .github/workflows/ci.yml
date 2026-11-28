@@ -80,9 +80,12 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make buf-lint
+      - name: protobuf generated code is up to date
+        run: make proto && git diff --exit-code -- api/gen/
       # OpenAPI lint; response conformance and spec/router drift run in `make test`.
       - run: make api-lint
-      # `buf breaking --against '.git#branch=main'` is enabled once the API is served (Phase 4).
+      # `make buf-breaking` (against main) joins this job once Phase 4 is on main:
+      # Phase 4 deliberately removes the never-served draft StreamNotificationEvents RPC.
 
   secrets:
     runs-on: ubuntu-24.04

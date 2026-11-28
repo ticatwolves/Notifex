@@ -30,6 +30,12 @@ type Message struct {
 	SMS     *render.SMSOutput
 	Slack   *render.SlackOutput
 	Webhook json.RawMessage
+	Push    *render.PushOutput
+	// WhatsApp is the rendered template message (To is the E.164 number).
+	WhatsApp *render.WhatsAppOutput
+	// PushTokens are the recipient's device tokens (push only; one
+	// notification covers all of them, ADR-015 §7).
+	PushTokens []string
 	// FromName and ReplyTo come from the effective brand (email).
 	FromName string
 	ReplyTo  string
@@ -54,6 +60,9 @@ type Result struct {
 	// Delivered is true for synchronous channels where acceptance is
 	// delivery (Slack, webhook 2xx; ADR-007).
 	Delivered bool
+	// Detail goes into the timeline event (push: per-token outcomes with
+	// masked tokens). Never addresses or content.
+	Detail map[string]any
 }
 
 // SendError is a vendor failure, classified (ADR-014 §5).

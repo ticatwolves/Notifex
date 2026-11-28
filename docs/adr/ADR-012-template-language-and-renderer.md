@@ -49,7 +49,16 @@ Escaping depends on where the value lands, not on the tenant:
 | Slack `text`, `blocks` | `text` escaped for Slack mrkdwn (`&`, `<`, `>`). `blocks` is a JSON array: each **string leaf** is rendered separately as text, then the document is re-encoded | 40 KiB, 50 blocks | Block types limited to `section`, `header`, `divider`, `context`, `actions`, `image` |
 | Webhook `body` | JSON value; each string leaf rendered separately, then re-encoded | 256 KiB | Valid JSON |
 
-Rendering string leaves of a parsed JSON document (instead of rendering JSON text) means a payload value can never break out of a string and add keys or blocks. Push, WhatsApp and Outlook join in Phase 4 with their own rows here.
+Rendering string leaves of a parsed JSON document (instead of rendering JSON text) means a payload value can never break out of a string and add keys or blocks.
+
+Phase 4 rows (ADR-015 §7):
+
+| Channel / field | Escaping | Output limit | Validation |
+|---|---|---|---|
+| Push `title`, `text` | Plain text; control characters replaced by spaces | Rendered APNs/FCM payload ≤ 4 KiB in total | `title` or `text` required |
+| Push `data` | JSON object; string leaves rendered separately, then re-encoded (like webhook) | (within the 4 KiB) | Keys `[A-Za-z0-9_.-]`, no reserved FCM/APNs keys (`aps`, `from`, `google.*`, `gcm.*`) |
+| WhatsApp `parameters` | Plain text per parameter; newlines and tabs removed, at most 4 consecutive spaces (Meta's parameter rules) | 1,024 characters each, 20 parameters | `template_name` `^[a-z0-9_]{1,512}$` and `language` required; the parameter count must match the approved template, which is checked by Meta at send time (`template_mismatch`, permanent) |
+| Outlook `subject`, `html`, `text` | As email (same sanitizer and brand layout) | As email | `subject` required |
 
 ### 4. Brand
 `brand` in the context is the **effective** brand: the tenant's brand profile with the application's override applied field by field (a field set on the application wins). The email layout puts the logo, colours, footer and legal text around the body. Brand fields are data and are escaped like any other value.
