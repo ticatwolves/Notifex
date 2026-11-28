@@ -181,8 +181,24 @@ func prepareSecret(p Provider, given map[string]any) (map[string]any, string, er
 			return nil, "", fieldErr("secret", "larger than %d KiB", MaxSecretBytes>>10)
 		}
 		m, err := validateFields("secret", p.Secret, given)
-		return m, "", err
+		if err != nil || p.GenerateField == "" {
+			return m, "", err
+		}
+		g, err := generateToken("nfxv_")
+		if err != nil {
+			return nil, "", err
+		}
+		m[p.GenerateField] = g
+		return m, g, nil
 	}
+}
+
+func generateToken(prefix string) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate token: %w", err)
+	}
+	return prefix + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func validateConfig(p Provider, cfg map[string]any) (map[string]any, error) {

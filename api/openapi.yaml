@@ -1863,20 +1863,22 @@ paths:
       summary: Meta webhook verification handshake (ADR-015 §3)
       description: Echoes `hub.challenge` when `hub.mode` is `subscribe` and `hub.verify_token` matches the credential's generated verify token.
       security: []
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 4
       parameters:
         - { name: hub.mode, in: query, required: true, schema: { type: string } }
         - { name: hub.verify_token, in: query, required: true, schema: { type: string, maxLength: 256 } }
-        - { name: hub.challenge, in: query, required: true, schema: { type: string, maxLength: 256 } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string, maxLength: 256, pattern: "^[A-Za-z0-9_-]+$" } }
       responses:
         "200":
           description: The challenge, verbatim.
           content:
             text/plain:
               schema: { type: string }
-        "401": { description: "Wrong verify token." }
+        "401": { description: "Wrong verify token, or a challenge that isn't a plain token." }
         "404": { description: "Unknown credential." }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/operator/auth/login:
     post:
       operationId: operatorLogin
@@ -3042,6 +3044,8 @@ components:
         body: { type: [object, array, string, number, boolean, "null"] }
         title: { type: string, description: "Push only." }
         data: { type: object, additionalProperties: { type: string }, description: "Push only: rendered data (string values)." }
+        template_name: { type: string, description: "WhatsApp only." }
+        parameters: { type: array, items: { type: string }, description: "WhatsApp only: rendered body parameters." }
         sms:
           type: object
           additionalProperties: false

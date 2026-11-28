@@ -414,3 +414,112 @@ func TestSignTwilioKnownVector(t *testing.T) {
 	form := url.Values{"CallSid": {"CA1234567890ABCDE"}, "Caller": {"+12349013030"}, "Digits": {"1234"}, "From": {"+12349013030"}, "To": {"+18005551212"}}
 	assert.Equal(t, "0/KCTR6DLpKmkAf8muzZqo1nDgQ=", callback.SignTwilio("12345", "https://mycompany.com/myapp.php?foo=1&bar=2", form))
 }
+
+// ---- WhatsApp
+
+// A fake 32-hex Meta app secret, built at run time (no key-shaped literals in tests).
+var waAppSecret = strings.Repeat("ab", 16)
+
+func waHook(phoneID string, statuses ...map[string]any) []byte {
+	b, _ := json.Marshal(map[string]any{"object": "whatsapp_business_account", "entry": []any{map[string]any{
+		"id": "102290129340398", "changes": []any{map[string]any{"field": "messages", "value": map[string]any{
+			"messaging_product": "whatsapp", "metadata": map[string]any{"display_phone_number": "15550783881", "phone_number_id": phoneID},
+			"statuses": statuses,
+		}}},
+	}}})
+	return b
+}
+
+func waStatus(id, status string, nid uuid.UUID, extra map[string]any) map[string]any {
+	m := map[string]any{"id": id, "status": status, "timestamp": strconv.FormatInt(time.Now().Unix(), 10), "recipient_id": "919876543210",
+		"biz_opaque_callback_data": nid.String()}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+func TestWhatsAppCallbacks(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	a, other := e.actor(t), e.actor(t)
+	c, verifyToken, err := e.creds.Create(ctx, a, credential.CreateInput{Channel: "whatsapp", Provider: "cloud_api", Name: "WA",
+		Config: map[string]any{"phone_number_id": "106540352242922", "waba_id": "102290129340398"},
+		Secret: map[string]any{"access_token": "test-access-token", "app_secret": waAppSecret}})
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(verifyToken, "nfxv_"), "the verify token is generated and shown once")
+
+	// Meta's verification handshake.
+	got, err := e.svc.VerifyWhatsApp(ctx, c.ID, "subscribe", verifyToken, "1158201444")
+	require.NoError(t, err)
+	assert.Equal(t, "1158201444", got)
+	for name, args := range map[string][3]string{
+		"wrong token":       {"subscribe", "nfxv_wrong", "1"},
+		"wrong mode":        {"unsubscribe", verifyToken, "1"},
+		"html in challenge": {"subscribe", verifyToken, "<script>alert(1)</script>"},
+	} {
+		_, err := e.svc.VerifyWhatsApp(ctx, c.ID, args[0], args[1], args[2])
+		assert.ErrorIs(t, err, callback.ErrUnauthorized, name)
+	}
+	_, err = e.svc.VerifyWhatsApp(ctx, uuid.Must(uuid.NewV7()), "subscribe", verifyToken, "1")
+	assert.ErrorIs(t, err, callback.ErrNotFound)
+
+	delivered, failed, read := e.notif(t, a.TenantID, "whatsapp", store.NotifSent), e.notif(t, a.TenantID, "whatsapp", store.NotifSent), e.notif(t, a.TenantID, "whatsapp", store.NotifDelivered)
+	foreign := e.notif(t, other.TenantID, "whatsapp", store.NotifSent)
+	body := waHook("106540352242922",
+		waStatus("wamid.1", "sent", delivered.ID, nil),
+		waStatus("wamid.1", "delivered", delivered.ID, nil),
+		waStatus("wamid.2", "failed", failed.ID, map[string]any{"errors": []any{map[string]any{"code": 131026, "title": "Message undeliverable"}}}),
+		waStatus("wamid.3", "read", read.ID, nil),
+		waStatus("wamid.4", "delivered", foreign.ID, nil),
+	)
+	req := func(b []byte, secret string) callback.Request {
+		h := http.Header{}
+		h.Set("X-Hub-Signature-256", callback.SignWhatsApp(secret, b))
+		return callback.Request{Provider: "whatsapp", CredentialID: c.ID, RequestURI: "/v1/callbacks/whatsapp/" + ids.Format(ids.Credential, c.ID), Header: h, Body: b}
+	}
+	require.NoError(t, e.svc.Handle(ctx, req(body, waAppSecret)))
+	assert.Equal(t, store.NotifDelivered, e.status(t, a.TenantID, delivered.ID))
+	assert.Equal(t, 1, e.usage(t, delivered.ID), "BYO WhatsApp bills on delivery")
+	assert.Equal(t, store.NotifFailed, e.status(t, a.TenantID, failed.ID))
+	n, err := e.st.Notifications().Get(ctx, a.TenantID, failed.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "recipient_unreachable", n.LastErrorCode)
+	assert.Equal(t, store.NotifDelivered, e.status(t, a.TenantID, read.ID), "read is timeline only")
+	assert.Equal(t, store.NotifSent, e.status(t, other.TenantID, foreign.ID))
+
+	// Meta retries: applied once.
+	require.NoError(t, e.svc.Handle(ctx, req(body, waAppSecret)))
+	assert.Equal(t, 1, e.usage(t, delivered.ID))
+
+	// Another phone number on the same Meta app isn't this credential's.
+	n2 := e.notif(t, a.TenantID, "whatsapp", store.NotifSent)
+	require.NoError(t, e.svc.Handle(ctx, req(waHook("999999999999", waStatus("wamid.5", "delivered", n2.ID, nil)), waAppSecret)))
+	assert.Equal(t, store.NotifSent, e.status(t, a.TenantID, n2.ID))
+
+	ok := req(waHook("106540352242922", waStatus("wamid.6", "delivered", n2.ID, nil)), waAppSecret)
+	tampered := ok
+	tampered.Body = []byte(strings.Replace(string(ok.Body), "delivered", "read", 1))
+	for name, r := range map[string]callback.Request{
+		"another app secret": req(ok.Body, strings.Repeat("f", 32)),
+		"tampered body":      tampered,
+		"no signature":       {Provider: "whatsapp", CredentialID: c.ID, Header: http.Header{}, Body: ok.Body},
+	} {
+		assert.ErrorIs(t, e.svc.Handle(ctx, r), callback.ErrUnauthorized, name)
+	}
+	assert.Equal(t, store.NotifSent, e.status(t, a.TenantID, n2.ID))
+
+	// Rotation regenerates the verify token: the old one stops working.
+	_, newToken, err := e.creds.Rotate(ctx, a, c.ID, map[string]any{"access_token": "rotated-token", "app_secret": waAppSecret})
+	require.NoError(t, err)
+	assert.NotEqual(t, verifyToken, newToken)
+	_, err = e.svc.VerifyWhatsApp(ctx, c.ID, "subscribe", verifyToken, "1")
+	assert.ErrorIs(t, err, callback.ErrUnauthorized)
+
+	// Callers can't choose the verify token.
+	_, _, err = e.creds.Create(ctx, other, credential.CreateInput{Channel: "whatsapp", Provider: "cloud_api", Name: "WA",
+		Config: map[string]any{"phone_number_id": "106540352242922", "waba_id": "102290129340398"},
+		Secret: map[string]any{"access_token": "t", "app_secret": waAppSecret, "verify_token": "mine"}})
+	require.ErrorIs(t, err, store.ErrInvalid)
+}

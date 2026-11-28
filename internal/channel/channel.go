@@ -31,6 +31,8 @@ type Message struct {
 	Slack   *render.SlackOutput
 	Webhook json.RawMessage
 	Push    *render.PushOutput
+	// WhatsApp is the rendered template message (To is the E.164 number).
+	WhatsApp *render.WhatsAppOutput
 	// PushTokens are the recipient's device tokens (push only; one
 	// notification covers all of them, ADR-015 §7).
 	PushTokens []string

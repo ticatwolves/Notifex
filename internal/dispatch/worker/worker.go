@@ -516,7 +516,7 @@ func (w *Worker) decryptJSON(ctx context.Context, tid store.TenantID, row uuid.U
 }
 
 func (w *Worker) encryptRendered(ctx context.Context, tid store.TenantID, id uuid.UUID, m channel.Message) ([]byte, error) {
-	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook, "push": m.Push})
+	raw, err := json.Marshal(map[string]any{"email": m.Email, "sms": m.SMS, "slack": m.Slack, "webhook": m.Webhook, "push": m.Push, "whatsapp": m.WhatsApp})
 	if err != nil {
 		return nil, fmt.Errorf("encode rendered: %w", err)
 	}
@@ -640,6 +640,12 @@ func (w *Worker) render(ctx context.Context, n store.Notification, cfg snapshotC
 			return channel.Message{}, err
 		}
 		m.Webhook = out
+	case "whatsapp":
+		out, err := render.WhatsApp(ctx, render.WhatsAppTemplate{Name: s(c.TemplateName), Language: s(c.Language), Parameters: c.Parameters}, in)
+		if err != nil {
+			return channel.Message{}, err
+		}
+		m.WhatsApp, m.To = &out, str(recipient, "whatsapp")
 	case "push":
 		out, err := render.Push(ctx, render.PushTemplate{Title: s(c.Title), Text: s(c.Text), Data: c.Data}, in)
 		if err != nil {

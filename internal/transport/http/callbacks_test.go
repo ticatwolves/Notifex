@@ -30,6 +30,13 @@ type fakeCallbacks struct {
 	resp error
 }
 
+func (f *fakeCallbacks) VerifyWhatsApp(_ context.Context, _ uuid.UUID, mode, token, challenge string) (string, error) {
+	if mode == "subscribe" && token == "right" {
+		return challenge, nil
+	}
+	return "", callback.ErrUnauthorized
+}
+
 func (f *fakeCallbacks) Handle(_ context.Context, r callback.Request) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -95,6 +102,19 @@ func TestCallbackRoute(t *testing.T) {
 		codes = append(codes, post("/v1/callbacks/sendgrid/"+limited, "[]").Code)
 	}
 	assert.Contains(t, codes, http.StatusTooManyRequests)
+
+	// WhatsApp handshake: the challenge is echoed as plain text only for
+	// the right token.
+	get := func(q string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/callbacks/whatsapp/"+ids.Format(ids.Credential, uuid.Must(uuid.NewV7()))+"?"+q, nil))
+		return rec
+	}
+	rec = get("hub.mode=subscribe&hub.verify_token=right&hub.challenge=1158201444")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "1158201444", rec.Body.String())
+	assert.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
+	assert.Equal(t, http.StatusUnauthorized, get("hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1").Code)
 
 	// Off unless enabled: no Callbacks, no route.
 	off := NewRouter(Deps{Service: "api", Metrics: prometheus.NewRegistry(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Health: health.NewRegistry(time.Second)})

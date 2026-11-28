@@ -80,6 +80,7 @@ func (m *MockVendorClient) RegisterAll(r *channel.Registry) {
 		{"slack", "incoming_webhook"}, {"slack", "bot_token"},
 		{"webhook", "signing"},
 		{"push", "fcm"}, {"push", "apns"},
+		{"whatsapp", "cloud_api"},
 	} {
 		r.Register(cp[0], cp[1], m)
 	}

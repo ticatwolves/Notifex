@@ -46,4 +46,5 @@ func RegisterLive(r *channel.Registry, c LiveConfig) {
 	r.Register("webhook", "signing", NewWebhook(g))
 	r.Register("push", "fcm", NewFCM(g))
 	r.Register("push", "apns", NewAPNs(g))
+	r.Register("whatsapp", "cloud_api", NewWhatsApp(g))
 }

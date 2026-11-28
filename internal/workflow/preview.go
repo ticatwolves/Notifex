@@ -34,16 +34,19 @@ type Warning struct {
 
 // PreviewResult is the rendered output for one channel.
 type PreviewResult struct {
-	Channel  string
-	Subject  *string
-	HTML     *string
-	Text     *string
-	Blocks   []any
-	Body     json.RawMessage
-	SMS      *render.SMSInfo
-	Title    *string
-	Data     map[string]string
-	Warnings []Warning
+	Channel string
+	Subject *string
+	HTML    *string
+	Text    *string
+	Blocks  []any
+	Body    json.RawMessage
+	SMS     *render.SMSInfo
+	Title   *string
+	Data    map[string]string
+	// WhatsApp: the template and its rendered parameters.
+	TemplateName *string
+	Parameters   []string
+	Warnings     []Warning
 }
 
 func toMap(v any) (map[string]any, error) {
@@ -155,6 +158,12 @@ func (s *Service) Preview(ctx context.Context, a tenant.Actor, appID uuid.UUID, 
 			res.Text = &out.Body
 		}
 		res.Data = out.Data
+	case "whatsapp":
+		out, err := render.WhatsApp(ctx, render.WhatsAppTemplate{Name: str(t.TemplateName), Language: str(t.Language), Parameters: t.Parameters}, input)
+		if err != nil {
+			return PreviewResult{}, err
+		}
+		res.TemplateName, res.Parameters = &out.Name, out.Parameters
 	}
 	return res, nil
 }
@@ -191,6 +200,9 @@ func schemaWarnings(c Content, sch *PayloadSchema) []Warning {
 	}
 	walkStrings(c.Blocks, "blocks", check)
 	walkStrings(c.Body, "body", check)
+	for i, p := range c.Parameters {
+		check(fmt.Sprintf("parameters[%d]", i), p)
+	}
 	if c.Data != nil {
 		walkStrings(c.Data, "data", check)
 	}

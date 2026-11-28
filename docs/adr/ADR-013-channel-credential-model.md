@@ -100,7 +100,7 @@ Developers and above can list and read credential metadata (`credentials.view_me
 - **New providers** (all BYO):
   - push `fcm`: config `project_id`; secret `service_account_json`, whose `token_uri` must be `https://oauth2.googleapis.com/token`.
   - push `apns`: config `team_id`, `key_id`, `bundle_id`, `environment` (`production`, `sandbox`); secret `private_key`, a PKCS#8 P-256 PEM.
-  - whatsapp `cloud_api`: config `phone_number_id`, `waba_id`; secret `access_token` and `app_secret`, plus a generated `verify_token`.
+  - whatsapp `cloud_api`: config `phone_number_id`, `waba_id`; secret `access_token` and `app_secret` (32 hex), plus a generated `verify_token` (shown once, regenerated on rotation; callers can't set it).
   - outlook `graph_app`: config `entra_tenant_id`, `client_id`, `sender`; secret `client_secret`.
   - outlook `teams_workflow`: secret `webhook_url`, pinned to Microsoft's Workflows hosts.
 - **Receipt fields on existing providers:** `sendgrid` gains optional config `event_webhook_public_key` (the Event Webhook verification key, public); BYO `ses` gains optional config `events_topic_arn` (the SNS topic its configuration set publishes to). Without them, receipts from that credential are refused and its notifications stay `sent` → `sent_unconfirmed`.

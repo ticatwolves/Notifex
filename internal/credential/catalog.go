@@ -49,8 +49,12 @@ type Provider struct {
 	Mode            string // "platform" or "byo"
 	Config          []Field
 	Secret          []Field
-	SecretGenerated bool   // Notifex generates the secret (webhook signing)
-	HintField       string // secret field whose last 4 characters are the hint
+	SecretGenerated bool // Notifex generates the secret (webhook signing)
+	// GenerateField is a secret field Notifex generates next to the fields
+	// the caller supplies (WhatsApp verify_token); shown once, like a
+	// generated secret, and regenerated on rotation.
+	GenerateField string
+	HintField     string // secret field whose last 4 characters are the hint
 	// cross checks fields together (twilio: exactly one sender).
 	cross func(cfg map[string]any) error
 }
@@ -62,19 +66,21 @@ func (p Provider) HasSecret() bool { return len(p.Secret) > 0 || p.SecretGenerat
 const MaxSecretBytes = 16 << 10
 
 var (
-	twilioSID   = regexp.MustCompile(`^AC[0-9a-f]{32}$`)
-	twilioMSID  = regexp.MustCompile(`^MG[0-9a-f]{32}$`)
-	twilioToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	e164        = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
-	sendgridKey = regexp.MustCompile(`^SG\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$`)
-	slackBot    = regexp.MustCompile(`^xoxb-[A-Za-z0-9-]{10,}$`)
-	slackChan   = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
-	roleARN     = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
-	snsTopicARN = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
-	gcpProject  = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
-	appleTeam   = regexp.MustCompile(`^[A-Z0-9]{10}$`)
-	bundleID    = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
-	hostLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	twilioSID     = regexp.MustCompile(`^AC[0-9a-f]{32}$`)
+	twilioMSID    = regexp.MustCompile(`^MG[0-9a-f]{32}$`)
+	twilioToken   = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	e164          = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+	sendgridKey   = regexp.MustCompile(`^SG\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$`)
+	slackBot      = regexp.MustCompile(`^xoxb-[A-Za-z0-9-]{10,}$`)
+	slackChan     = regexp.MustCompile(`^(#?[a-z0-9._-]{1,80}|[CGD][A-Z0-9]{8,})$`)
+	roleARN       = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
+	snsTopicARN   = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
+	gcpProject    = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	metaID        = regexp.MustCompile(`^[0-9]{5,25}$`)
+	metaAppSecret = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	appleTeam     = regexp.MustCompile(`^[A-Z0-9]{10}$`)
+	bundleID      = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+	hostLabel     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
 // sesRegions are the regions BYO SES may use.
@@ -330,6 +336,15 @@ var Catalog = []Provider{
 			{Name: "environment", Type: TypeEnum, Required: true, Values: []string{"production", "sandbox"}, Description: "APNs environment."},
 		},
 		Secret: []Field{{Name: "private_key", Type: TypeString, Required: true, Description: "Contents of the .p8 auth key.", check: apnsKey}}},
+	{Channel: "whatsapp", Name: "cloud_api", Mode: "byo", HintField: "access_token", GenerateField: "verify_token",
+		Config: []Field{
+			{Name: "phone_number_id", Type: TypeString, Required: true, Description: "WhatsApp Business phone number id.", check: matches(metaID, "phone number id")},
+			{Name: "waba_id", Type: TypeString, Required: true, Description: "WhatsApp Business account id.", check: matches(metaID, "WhatsApp Business account id")},
+		},
+		Secret: []Field{
+			{Name: "access_token", Type: TypeString, Required: true, Description: "System user access token with whatsapp_business_messaging.", check: maxLen(1024)},
+			{Name: "app_secret", Type: TypeString, Required: true, Description: "Meta app secret (verifies webhook signatures).", check: matches(metaAppSecret, "Meta app secret")},
+		}},
 	{Channel: "webhook", Name: "signing", Mode: "byo", SecretGenerated: true, HintField: "secret",
 		Config: []Field{{Name: "url", Type: TypeString, Required: true, Description: "HTTPS endpoint that receives the signed POST (public host; port 443 or 1024-65535).", check: WebhookURL}}},
 }

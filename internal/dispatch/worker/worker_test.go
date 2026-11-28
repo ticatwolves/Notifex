@@ -716,3 +716,32 @@ func TestPushEndToEnd(t *testing.T) {
 		Recipients: []trigger.Recipient{{PushTokens: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}}}})
 	require.ErrorIs(t, err, store.ErrInvalid, "at most 10 tokens")
 }
+
+// TestWhatsAppEndToEnd: a template message renders its parameters from the
+// payload, stops at sent and isn't billed until a delivered receipt.
+func TestWhatsAppEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	_, _, err := x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "whatsapp", Provider: "cloud_api", Name: "WA",
+		Config: map[string]any{"phone_number_id": "106540352242922", "waba_id": "102290129340398"},
+		Secret: map[string]any{"access_token": "test-access-token", "app_secret": strings.Repeat("ab", 16)}})
+	require.NoError(t, err)
+	x.action("whatsapp", workflow.Content{TemplateName: sp("order_shipped"), Language: sp("en_US"), Parameters: []string{"{{payload.id}}", "{{recipient.id}}"}})
+	x.activate()
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "W1"},
+		Recipients: []trigger.Recipient{{ID: "r1", WhatsApp: "+919876543210"}, {ID: "r2"}}})
+	require.NoError(t, err)
+	assert.Equal(t, store.NotifQueued, res.Notifications[0].Status)
+	assert.Equal(t, "recipient_missing", res.Notifications[1].ErrorCode)
+
+	assert.Equal(t, 1, x.drain(x.w, "whatsapp"))
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifSent, n.Status)
+	assert.Equal(t, "delivered", n.BillingBasis)
+	assert.Equal(t, 0, x.usage(n.ID), "billed on the delivered receipt, not on send")
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "+919876543210", sent[0].Message.To)
+	assert.Equal(t, []string{"W1", "r1"}, sent[0].Message.WhatsApp.Parameters)
+}

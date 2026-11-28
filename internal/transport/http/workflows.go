@@ -401,6 +401,10 @@ func previewJSON(r workflow.PreviewResult) gin.H {
 		out["body"] = r.Body
 	}
 	set("title", r.Title)
+	set("template_name", r.TemplateName)
+	if r.Parameters != nil {
+		out["parameters"] = r.Parameters
+	}
 	if r.Data != nil {
 		out["data"] = r.Data
 	}

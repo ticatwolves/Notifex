@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -56,6 +57,7 @@ var providers = map[string][2]string{
 	"sendgrid": {"email", "sendgrid"},
 	"twilio":   {"sms", "twilio"},
 	"ses":      {"email", "ses"},
+	"whatsapp": {"whatsapp", "cloud_api"},
 }
 
 // Request is one inbound callback, as the transport saw it.
@@ -135,28 +137,174 @@ func (s *Service) Handle(ctx context.Context, r Request) error {
 }
 
 func (s *Service) handle(ctx context.Context, r Request) error {
-	want, ok := providers[r.Provider]
-	if !ok {
-		return ErrNotFound
-	}
-	c, err := s.st.Credentials().Lookup(ctx, r.CredentialID)
-	if errors.Is(err, store.ErrNotFound) {
-		return ErrNotFound
-	}
+	c, err := s.credential(ctx, r.Provider, r.CredentialID)
 	if err != nil {
-		return fmt.Errorf("callback: credential: %w", err)
-	}
-	if c.Channel != want[0] || c.Provider != want[1] || c.Mode != "byo" || c.Status == store.CredentialDisabled {
-		return ErrNotFound
+		return err
 	}
 	switch r.Provider {
 	case "sendgrid":
 		return s.sendgrid(ctx, c, r)
 	case "twilio":
 		return s.twilio(ctx, c, r)
+	case "whatsapp":
+		return s.whatsapp(ctx, c, r)
 	default:
 		return s.ses(ctx, c, r)
 	}
+}
+
+func (s *Service) credential(ctx context.Context, provider string, id uuid.UUID) (store.ChannelCredential, error) {
+	want, ok := providers[provider]
+	if !ok {
+		return store.ChannelCredential{}, ErrNotFound
+	}
+	c, err := s.st.Credentials().Lookup(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return c, ErrNotFound
+	}
+	if err != nil {
+		return c, fmt.Errorf("callback: credential: %w", err)
+	}
+	if c.Channel != want[0] || c.Provider != want[1] || c.Mode != "byo" || c.Status == store.CredentialDisabled {
+		return c, ErrNotFound
+	}
+	return c, nil
+}
+
+// ---- WhatsApp: X-Hub-Signature-256 (HMAC-SHA256 with the app secret)
+
+var challengeRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+
+// VerifyWhatsApp answers Meta's webhook verification handshake: it returns
+// the challenge to echo when mode is subscribe and the verify token matches
+// the credential's generated one.
+func (s *Service) VerifyWhatsApp(ctx context.Context, credID uuid.UUID, mode, token, challenge string) (string, error) {
+	c, err := s.credential(ctx, "whatsapp", credID)
+	if err != nil {
+		s.mResults.WithLabelValues("whatsapp", "verify_not_found").Inc()
+		return "", err
+	}
+	sec, err := s.secrets.Secret(ctx, c.TenantID, c.ID)
+	if err != nil {
+		return "", fmt.Errorf("callback: whatsapp secret: %w", err)
+	}
+	want, _ := sec["verify_token"].(string)
+	clear(sec)
+	// Echo only a plain token, never arbitrary text (no reflected content).
+	if mode != "subscribe" || want == "" || !hmac.Equal([]byte(token), []byte(want)) || !challengeRE.MatchString(challenge) {
+		s.mResults.WithLabelValues("whatsapp", "verify_unauthorized").Inc()
+		return "", ErrUnauthorized
+	}
+	s.mResults.WithLabelValues("whatsapp", "verified").Inc()
+	return challenge, nil
+}
+
+// SignWhatsApp computes X-Hub-Signature-256 for body.
+func SignWhatsApp(appSecret string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(appSecret))
+	mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+type waWebhook struct {
+	Entry []struct {
+		Changes []struct {
+			Field string `json:"field"`
+			Value struct {
+				Metadata struct {
+					PhoneNumberID string `json:"phone_number_id"`
+				} `json:"metadata"`
+				Statuses []struct {
+					ID        string `json:"id"`
+					Status    string `json:"status"`
+					Timestamp string `json:"timestamp"`
+					Opaque    string `json:"biz_opaque_callback_data"`
+					Errors    []struct {
+						Code int `json:"code"`
+					} `json:"errors"`
+				} `json:"statuses"`
+			} `json:"value"`
+		} `json:"changes"`
+	} `json:"entry"`
+}
+
+func (s *Service) whatsapp(ctx context.Context, c store.ChannelCredential, r Request) error {
+	sig := r.Header.Get("X-Hub-Signature-256")
+	sec, err := s.secrets.Secret(ctx, c.TenantID, c.ID)
+	if err != nil {
+		return fmt.Errorf("callback: whatsapp secret: %w", err)
+	}
+	appSecret, _ := sec["app_secret"].(string)
+	clear(sec)
+	if sig == "" || appSecret == "" || !hmac.Equal([]byte(sig), []byte(SignWhatsApp(appSecret, r.Body))) {
+		return ErrUnauthorized
+	}
+	var hook waWebhook
+	if err := json.Unmarshal(r.Body, &hook); err != nil {
+		s.mResults.WithLabelValues("whatsapp", "malformed").Inc()
+		return nil
+	}
+	phoneID := cfg(c, "phone_number_id")
+	n := 0
+	for _, en := range hook.Entry {
+		for _, ch := range en.Changes {
+			if ch.Field != "messages" || ch.Value.Metadata.PhoneNumberID != phoneID {
+				continue // another number on the same app: not this credential's
+			}
+			for _, st := range ch.Value.Statuses {
+				if n++; n > MaxEvents {
+					return nil
+				}
+				e, ok := mapWhatsApp(st.ID, st.Status, st.Timestamp, st.Opaque, firstCode(st.Errors))
+				if !ok {
+					continue
+				}
+				if err := s.ingest(ctx, c.TenantID, e); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func firstCode(errs []struct {
+	Code int `json:"code"`
+},
+) int {
+	if len(errs) == 0 {
+		return 0
+	}
+	return errs[0].Code
+}
+
+func mapWhatsApp(id, status, ts, opaque string, errCode int) (receipt.Event, bool) {
+	nid, err := uuid.Parse(opaque)
+	if err != nil || id == "" || len(id) > 200 {
+		return receipt.Event{}, false
+	}
+	e := receipt.Event{Provider: "whatsapp", VendorEventID: id + ":" + status, NotificationID: nid}
+	if sec, err := strconv.ParseInt(ts, 10, 64); err == nil {
+		e.OccurredAt = time.Unix(sec, 0).UTC()
+	}
+	switch status {
+	case "delivered":
+		e.Type = store.ReceiptDelivered
+	case "read":
+		e.Type = store.ReceiptRead
+	case "sent":
+		e.Type = store.ReceiptSent
+	case "failed":
+		e.Type, e.Code = store.ReceiptBounced, "whatsapp_failed"
+		if errCode == 131026 {
+			e.Code = "recipient_unreachable"
+		} else if errCode != 0 {
+			e.Code = "whatsapp_" + strconv.Itoa(errCode)
+		}
+	default:
+		return receipt.Event{}, false
+	}
+	return e, true
 }
 
 func cfg(c store.ChannelCredential, k string) string {
