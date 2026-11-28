@@ -111,6 +111,16 @@ type Config struct {
 	SESConfigurationSet string `env:"SES_CONFIGURATION_SET"`
 	// SMTPEHLOName is the EHLO name for tenant SMTP servers.
 	SMTPEHLOName string `env:"SMTP_EHLO_NAME" envDefault:"notifex"`
+	// ReceiptsQueue is the SQS queue that platform SES events arrive on
+	// (configuration set → SNS → SQS, ADR-015 §2). Empty disables the
+	// dispatcher's receipts consumer.
+	ReceiptsQueue string `env:"RECEIPTS_QUEUE"`
+	// SweeperEnforce lets the scheduler move unconfirmed notifications to
+	// sent_unconfirmed; false is a dry run that only counts (ADR-015 §4).
+	SweeperEnforce bool `env:"SWEEPER_ENFORCE" envDefault:"false"`
+	// SuspensionEnforce lets the reputation job suspend platform email;
+	// false only logs tenants over the thresholds (ADR-015 §6).
+	SuspensionEnforce bool `env:"SUSPENSION_ENFORCE" envDefault:"false"`
 	// DispatchConcurrency is the in-flight handlers per channel per task.
 	DispatchConcurrency int `env:"DISPATCH_CONCURRENCY" envDefault:"10"`
 

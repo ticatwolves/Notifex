@@ -78,6 +78,9 @@ type ScheduledDispatch func(*sql.Selector)
 // SchedulerLease is the predicate function for schedulerlease builders.
 type SchedulerLease func(*sql.Selector)
 
+// SenderReputation is the predicate function for senderreputation builders.
+type SenderReputation func(*sql.Selector)
+
 // SendingPolicy is the predicate function for sendingpolicy builders.
 type SendingPolicy func(*sql.Selector)
 
@@ -98,6 +101,9 @@ type User func(*sql.Selector)
 
 // UserIdentity is the predicate function for useridentity builders.
 type UserIdentity func(*sql.Selector)
+
+// VendorEvent is the predicate function for vendorevent builders.
+type VendorEvent func(*sql.Selector)
 
 // Workflow is the predicate function for workflow builders.
 type Workflow func(*sql.Selector)

@@ -123,6 +123,26 @@ func (_u *TenantUpdate) SetNillableSandbox(v *bool) *TenantUpdate {
 	return _u
 }
 
+// SetPlatformEmailSuspendedAt sets the "platform_email_suspended_at" field.
+func (_u *TenantUpdate) SetPlatformEmailSuspendedAt(v time.Time) *TenantUpdate {
+	_u.mutation.SetPlatformEmailSuspendedAt(v)
+	return _u
+}
+
+// SetNillablePlatformEmailSuspendedAt sets the "platform_email_suspended_at" field if the given value is not nil.
+func (_u *TenantUpdate) SetNillablePlatformEmailSuspendedAt(v *time.Time) *TenantUpdate {
+	if v != nil {
+		_u.SetPlatformEmailSuspendedAt(*v)
+	}
+	return _u
+}
+
+// ClearPlatformEmailSuspendedAt clears the value of the "platform_email_suspended_at" field.
+func (_u *TenantUpdate) ClearPlatformEmailSuspendedAt() *TenantUpdate {
+	_u.mutation.ClearPlatformEmailSuspendedAt()
+	return _u
+}
+
 // SetDekWrapped sets the "dek_wrapped" field.
 func (_u *TenantUpdate) SetDekWrapped(v []byte) *TenantUpdate {
 	_u.mutation.SetDekWrapped(v)
@@ -285,6 +305,12 @@ func (_u *TenantUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Sandbox(); ok {
 		_spec.SetField(tenant.FieldSandbox, field.TypeBool, value)
 	}
+	if value, ok := _u.mutation.PlatformEmailSuspendedAt(); ok {
+		_spec.SetField(tenant.FieldPlatformEmailSuspendedAt, field.TypeTime, value)
+	}
+	if _u.mutation.PlatformEmailSuspendedAtCleared() {
+		_spec.ClearField(tenant.FieldPlatformEmailSuspendedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.DekWrapped(); ok {
 		_spec.SetField(tenant.FieldDekWrapped, field.TypeBytes, value)
 	}
@@ -412,6 +438,26 @@ func (_u *TenantUpdateOne) SetNillableSandbox(v *bool) *TenantUpdateOne {
 	if v != nil {
 		_u.SetSandbox(*v)
 	}
+	return _u
+}
+
+// SetPlatformEmailSuspendedAt sets the "platform_email_suspended_at" field.
+func (_u *TenantUpdateOne) SetPlatformEmailSuspendedAt(v time.Time) *TenantUpdateOne {
+	_u.mutation.SetPlatformEmailSuspendedAt(v)
+	return _u
+}
+
+// SetNillablePlatformEmailSuspendedAt sets the "platform_email_suspended_at" field if the given value is not nil.
+func (_u *TenantUpdateOne) SetNillablePlatformEmailSuspendedAt(v *time.Time) *TenantUpdateOne {
+	if v != nil {
+		_u.SetPlatformEmailSuspendedAt(*v)
+	}
+	return _u
+}
+
+// ClearPlatformEmailSuspendedAt clears the value of the "platform_email_suspended_at" field.
+func (_u *TenantUpdateOne) ClearPlatformEmailSuspendedAt() *TenantUpdateOne {
+	_u.mutation.ClearPlatformEmailSuspendedAt()
 	return _u
 }
 
@@ -606,6 +652,12 @@ func (_u *TenantUpdateOne) sqlSave(ctx context.Context) (_node *Tenant, err erro
 	}
 	if value, ok := _u.mutation.Sandbox(); ok {
 		_spec.SetField(tenant.FieldSandbox, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.PlatformEmailSuspendedAt(); ok {
+		_spec.SetField(tenant.FieldPlatformEmailSuspendedAt, field.TypeTime, value)
+	}
+	if _u.mutation.PlatformEmailSuspendedAtCleared() {
+		_spec.ClearField(tenant.FieldPlatformEmailSuspendedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.DekWrapped(); ok {
 		_spec.SetField(tenant.FieldDekWrapped, field.TypeBytes, value)

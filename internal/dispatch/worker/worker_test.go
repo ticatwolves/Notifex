@@ -262,6 +262,9 @@ func TestHappyPathAndBilling(t *testing.T) {
 	assert.NotNil(t, hook.TerminalAt, "delivered is terminal")
 	assert.Nil(t, sms.TerminalAt, "sent awaits a receipt")
 	assert.Equal(t, 1, x.smsUsed(), "a send that reached the vendor keeps its reservation")
+	rep, err := x.st.Reputation().Window(context.Background(), x.prod.TenantID, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, store.ReputationCounts{Sends: 1}, rep, "platform email sends count towards sender reputation (ADR-015 §6)")
 
 	// What the vendor saw, rendered from the snapshot.
 	byCh := map[string]vendor.Sent{}

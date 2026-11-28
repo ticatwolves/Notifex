@@ -55,6 +55,12 @@ func TestTenantIsolation(t *testing.T) {
 	ok, err := f.s.SMSLimits().Reserve(ctx, a.tenant.ID, time.Now(), 3, 10)
 	require.NoError(t, err)
 	require.True(t, ok)
+	veA := store.VendorEvent{ID: uuid.Must(uuid.NewV7()), Provider: "sendgrid", VendorEventID: "iso-" + uuid.NewString(), NotificationID: notifA.ID,
+		Type: store.ReceiptDelivered, OccurredAt: time.Now(), ReceivedAt: time.Now()}
+	ins, err := f.s.VendorEvents().Insert(ctx, a.tenant.ID, veA)
+	require.NoError(t, err)
+	require.True(t, ins)
+	require.NoError(t, f.s.Reputation().Add(ctx, a.tenant.ID, "email", time.Now(), store.ReputationCounts{Sends: 5, Bounces: 1}))
 
 	notFound := []struct {
 		name string
@@ -156,6 +162,9 @@ func TestTenantIsolation(t *testing.T) {
 		}},
 		{"notifications.get", func() error { _, err := f.s.Notifications().Get(ctx, B, notifA.ID); return err }},
 		{"idempotency.get", func() error { _, err := f.s.Idempotency().Get(ctx, B, idemA.Key, time.Now()); return err }},
+		{"vendor_events.set_state of A's", func() error {
+			return f.s.VendorEvents().SetState(ctx, B, veA.ID, store.VendorEventApplied, time.Now())
+		}},
 	}
 	for _, tt := range notFound {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,6 +214,36 @@ func TestTenantIsolation(t *testing.T) {
 		{"events.list of A's notification", func() (int, error) { l, err := f.s.Events().List(ctx, B, notifA.ID); return len(l), err }},
 		{"usage.count", func() (int, error) { return f.s.Usage().Count(ctx, B) }},
 		{"sms.count", func() (int, error) { return f.s.SMSLimits().Count(ctx, B, time.Now()) }},
+		{"vendor_events.lock_parked of A's", func() (int, error) {
+			var n int
+			err := f.s.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
+				ok, err := tx.VendorEvents().LockParked(ctx, B, veA.ID)
+				if ok {
+					n = 1
+				}
+				return err
+			})
+			return n, err
+		}},
+		{"reputation.window", func() (int, error) {
+			c, err := f.s.Reputation().Window(ctx, B, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+			return c.Sends + c.Bounces + c.Complaints, err
+		}},
+		{"vendor_events.insert with A's vendor id is B's own (A's row untouched)", func() (int, error) {
+			ins, err := f.s.VendorEvents().Insert(ctx, B, store.VendorEvent{Provider: veA.Provider, VendorEventID: veA.VendorEventID,
+				NotificationID: notifA.ID, Type: store.ReceiptBounced, OccurredAt: time.Now(), ReceivedAt: time.Now()})
+			if err != nil || !ins {
+				return 1, err
+			}
+			parked, err := f.s.VendorEvents().Parked(ctx, time.Now().Add(-time.Hour), 1000)
+			n := 0
+			for _, e := range parked {
+				if e.TenantID == a.tenant.ID && e.ID == veA.ID && e.Type != store.ReceiptDelivered {
+					n++
+				}
+			}
+			return n, err
+		}},
 		{"notifications.claim of A's (ok=false)", func() (int, error) {
 			_, ok, err := f.s.Notifications().Claim(ctx, B, notifA.ID, time.Now(), time.Minute)
 			if ok {

@@ -112,6 +112,12 @@ func (s *Store) SMSLimits() store.SMSLimitStore { return smsLimits{s.client} }
 // Usage implements store.Store.
 func (s *Store) Usage() store.UsageStore { return usage{s.client} }
 
+// VendorEvents implements store.Store.
+func (s *Store) VendorEvents() store.VendorEventStore { return vendorEvents{s.client} }
+
+// Reputation implements store.Store.
+func (s *Store) Reputation() store.ReputationStore { return reputation{s.client} }
+
 // Leases implements store.Store.
 func (s *Store) Leases() store.LeaseStore { return leases{s.client} }
 

@@ -36,6 +36,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/ent/schedulerlease"
+	"github.com/ticatwolves/notifex/ent/senderreputation"
 	"github.com/ticatwolves/notifex/ent/sendingpolicy"
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
@@ -43,6 +44,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
+	"github.com/ticatwolves/notifex/ent/vendorevent"
 	"github.com/ticatwolves/notifex/ent/workflow"
 )
 
@@ -128,6 +130,7 @@ func checkColumn(t, c string) error {
 			run.Table:               run.ValidColumn,
 			scheduleddispatch.Table: scheduleddispatch.ValidColumn,
 			schedulerlease.Table:    schedulerlease.ValidColumn,
+			senderreputation.Table:  senderreputation.ValidColumn,
 			sendingpolicy.Table:     sendingpolicy.ValidColumn,
 			session.Table:           session.ValidColumn,
 			template.Table:          template.ValidColumn,
@@ -135,6 +138,7 @@ func checkColumn(t, c string) error {
 			usagerecord.Table:       usagerecord.ValidColumn,
 			user.Table:              user.ValidColumn,
 			useridentity.Table:      useridentity.ValidColumn,
+			vendorevent.Table:       vendorevent.ValidColumn,
 			workflow.Table:          workflow.ValidColumn,
 		})
 	})

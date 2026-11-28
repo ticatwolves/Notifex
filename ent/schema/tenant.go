@@ -24,6 +24,9 @@ func (Tenant) Fields() []ent.Field {
 		field.JSON("quotas", map[string]int64{}).Optional(),
 		field.Int("platform_sms_daily_limit").Default(0).NonNegative(),
 		field.Bool("sandbox").Default(true),
+		// Set by the sender-reputation job; platform email is refused while set
+		// (ADR-015 §6). Only an operator clears it.
+		field.Time("platform_email_suspended_at").Optional().Nillable(),
 		// Tenant DEK wrapped by the KeyProvider (ADR-006). NULL after crypto-shred.
 		field.Bytes("dek_wrapped").Optional().Nillable().Sensitive(),
 		field.String("dek_key_id").NotEmpty().MaxLen(256),

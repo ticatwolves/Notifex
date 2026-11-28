@@ -37,6 +37,8 @@ type Tenant struct {
 	PlatformSmsDailyLimit int `json:"platform_sms_daily_limit,omitempty"`
 	// Sandbox holds the value of the "sandbox" field.
 	Sandbox bool `json:"sandbox,omitempty"`
+	// PlatformEmailSuspendedAt holds the value of the "platform_email_suspended_at" field.
+	PlatformEmailSuspendedAt *time.Time `json:"platform_email_suspended_at,omitempty"`
 	// DekWrapped holds the value of the "dek_wrapped" field.
 	DekWrapped *[]byte `json:"-"`
 	// DekKeyID holds the value of the "dek_key_id" field.
@@ -59,7 +61,7 @@ func (*Tenant) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case tenant.FieldName, tenant.FieldSlug, tenant.FieldStatus, tenant.FieldPlan, tenant.FieldDekKeyID:
 			values[i] = new(sql.NullString)
-		case tenant.FieldCreatedAt, tenant.FieldUpdatedAt:
+		case tenant.FieldCreatedAt, tenant.FieldUpdatedAt, tenant.FieldPlatformEmailSuspendedAt:
 			values[i] = new(sql.NullTime)
 		case tenant.FieldID:
 			values[i] = new(uuid.UUID)
@@ -139,6 +141,13 @@ func (_m *Tenant) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field sandbox", values[i])
 			} else if value.Valid {
 				_m.Sandbox = value.Bool
+			}
+		case tenant.FieldPlatformEmailSuspendedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field platform_email_suspended_at", values[i])
+			} else if value.Valid {
+				_m.PlatformEmailSuspendedAt = new(time.Time)
+				*_m.PlatformEmailSuspendedAt = value.Time
 			}
 		case tenant.FieldDekWrapped:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -220,6 +229,11 @@ func (_m *Tenant) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("sandbox=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Sandbox))
+	builder.WriteString(", ")
+	if v := _m.PlatformEmailSuspendedAt; v != nil {
+		builder.WriteString("platform_email_suspended_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("dek_wrapped=<sensitive>")
 	builder.WriteString(", ")

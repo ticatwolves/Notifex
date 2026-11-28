@@ -123,6 +123,20 @@ func (_c *TenantCreate) SetNillableSandbox(v *bool) *TenantCreate {
 	return _c
 }
 
+// SetPlatformEmailSuspendedAt sets the "platform_email_suspended_at" field.
+func (_c *TenantCreate) SetPlatformEmailSuspendedAt(v time.Time) *TenantCreate {
+	_c.mutation.SetPlatformEmailSuspendedAt(v)
+	return _c
+}
+
+// SetNillablePlatformEmailSuspendedAt sets the "platform_email_suspended_at" field if the given value is not nil.
+func (_c *TenantCreate) SetNillablePlatformEmailSuspendedAt(v *time.Time) *TenantCreate {
+	if v != nil {
+		_c.SetPlatformEmailSuspendedAt(*v)
+	}
+	return _c
+}
+
 // SetDekWrapped sets the "dek_wrapped" field.
 func (_c *TenantCreate) SetDekWrapped(v []byte) *TenantCreate {
 	_c.mutation.SetDekWrapped(v)
@@ -369,6 +383,10 @@ func (_c *TenantCreate) createSpec() (*Tenant, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Sandbox(); ok {
 		_spec.SetField(tenant.FieldSandbox, field.TypeBool, value)
 		_node.Sandbox = value
+	}
+	if value, ok := _c.mutation.PlatformEmailSuspendedAt(); ok {
+		_spec.SetField(tenant.FieldPlatformEmailSuspendedAt, field.TypeTime, value)
+		_node.PlatformEmailSuspendedAt = &value
 	}
 	if value, ok := _c.mutation.DekWrapped(); ok {
 		_spec.SetField(tenant.FieldDekWrapped, field.TypeBytes, value)

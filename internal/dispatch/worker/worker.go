@@ -132,6 +132,8 @@ type outcome struct {
 	outbox     *store.OutboxMessage
 	scheduled  *store.ScheduledMessage
 	releaseSMS bool
+	// countSend adds a platform-email send to sender reputation (ADR-015 §6).
+	countSend bool
 }
 
 func (w *Worker) handle(ctx context.Context, d dispatch.Delivery, env dispatch.Envelope) error {
@@ -374,6 +376,7 @@ func (w *Worker) success(ctx context.Context, tid store.TenantID, n store.Notifi
 		o.usage = &store.UsageRecord{NotificationID: n.ID, Channel: n.Channel, CredentialMode: n.CredentialMode,
 			BillingBasis: n.BillingBasis, BillableAt: now}
 	}
+	o.countSend = n.Channel == "email" && n.CredentialMode == "platform"
 	return o
 }
 
@@ -422,6 +425,11 @@ func (w *Worker) finish(ctx context.Context, d dispatch.Delivery, n store.Notifi
 		if o.scheduled != nil {
 			o.scheduled.TraceParent = dispatch.TraceParent(ctx)
 			if err := tx.Scheduled().Add(ctx, tid, []store.ScheduledMessage{*o.scheduled}, now); err != nil {
+				return err
+			}
+		}
+		if o.countSend {
+			if err := tx.Reputation().Add(ctx, tid, "email", now, store.ReputationCounts{Sends: 1}); err != nil {
 				return err
 			}
 		}

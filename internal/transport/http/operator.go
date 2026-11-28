@@ -115,12 +115,13 @@ func registerOperator(r *gin.Engine, d Deps) {
 			return
 		}
 		var in struct {
-			Status                *store.TenantStatus `json:"status"`
-			Plan                  *string             `json:"plan"`
-			Sandbox               *bool               `json:"sandbox"`
-			PlatformSMSDailyLimit *int                `json:"platform_sms_daily_limit"`
-			Quotas                map[string]int64    `json:"quotas"`
-			Reason                string              `json:"reason"`
+			Status                 *store.TenantStatus `json:"status"`
+			Plan                   *string             `json:"plan"`
+			Sandbox                *bool               `json:"sandbox"`
+			PlatformSMSDailyLimit  *int                `json:"platform_sms_daily_limit"`
+			Quotas                 map[string]int64    `json:"quotas"`
+			PlatformEmailSuspended *bool               `json:"platform_email_suspended"`
+			Reason                 string              `json:"reason"`
 		}
 		if !bindJSON(c, &in) {
 			return
@@ -128,6 +129,7 @@ func registerOperator(r *gin.Engine, d Deps) {
 		t, err := o.UpdateTenant(c.Request.Context(), operatorPrincipal(c), store.TenantID(id), operator.TenantPatch{
 			Status: in.Status, Plan: in.Plan, Sandbox: in.Sandbox,
 			PlatformSMSDailyLimit: in.PlatformSMSDailyLimit, Quotas: in.Quotas, Reason: in.Reason,
+			PlatformEmailSuspended: in.PlatformEmailSuspended,
 		})
 		if err != nil {
 			operatorError(c, err)
@@ -193,5 +195,6 @@ func operatorTenantJSON(t store.Tenant) gin.H {
 		"id": ids.Format(ids.Tenant, t.ID.UUID()), "name": t.Name, "slug": t.Slug, "status": string(t.Status),
 		"plan": t.Plan, "sandbox": t.Sandbox, "platform_sms_daily_limit": t.PlatformSMSDailyLimit,
 		"quotas": quotas, "dek_shredded": t.DEKShredded, "created_at": t.CreatedAt.UTC(),
+		"platform_email_suspended_at": t.PlatformEmailSuspendedAt,
 	}
 }

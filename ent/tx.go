@@ -62,6 +62,8 @@ type Tx struct {
 	ScheduledDispatch *ScheduledDispatchClient
 	// SchedulerLease is the client for interacting with the SchedulerLease builders.
 	SchedulerLease *SchedulerLeaseClient
+	// SenderReputation is the client for interacting with the SenderReputation builders.
+	SenderReputation *SenderReputationClient
 	// SendingPolicy is the client for interacting with the SendingPolicy builders.
 	SendingPolicy *SendingPolicyClient
 	// Session is the client for interacting with the Session builders.
@@ -76,6 +78,8 @@ type Tx struct {
 	User *UserClient
 	// UserIdentity is the client for interacting with the UserIdentity builders.
 	UserIdentity *UserIdentityClient
+	// VendorEvent is the client for interacting with the VendorEvent builders.
+	VendorEvent *VendorEventClient
 	// Workflow is the client for interacting with the Workflow builders.
 	Workflow *WorkflowClient
 
@@ -233,6 +237,7 @@ func (tx *Tx) init() {
 	tx.Run = NewRunClient(tx.config)
 	tx.ScheduledDispatch = NewScheduledDispatchClient(tx.config)
 	tx.SchedulerLease = NewSchedulerLeaseClient(tx.config)
+	tx.SenderReputation = NewSenderReputationClient(tx.config)
 	tx.SendingPolicy = NewSendingPolicyClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.Template = NewTemplateClient(tx.config)
@@ -240,6 +245,7 @@ func (tx *Tx) init() {
 	tx.UsageRecord = NewUsageRecordClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserIdentity = NewUserIdentityClient(tx.config)
+	tx.VendorEvent = NewVendorEventClient(tx.config)
 	tx.Workflow = NewWorkflowClient(tx.config)
 }
 

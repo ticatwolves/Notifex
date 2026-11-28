@@ -422,3 +422,25 @@ func TestReadsAreScoped(t *testing.T) {
 	_, err = e.svc.Accept(ctx, other.prod, trigger.Request{Workflow: "order", Recipients: recipients(1), IdempotencyKey: "cross-" + uuid.NewString()})
 	require.NoError(t, err, "same workflow key in another tenant is that tenant's own workflow")
 }
+
+// TestPlatformEmailSuspended: a reputation suspension refuses platform
+// email per notification at accept; other channels are unaffected.
+func TestPlatformEmailSuspended(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	w := e.world(t)
+	at := time.Now()
+	_, err := e.st.Tenants().Update(ctx, w.prod.TenantID, store.TenantPatch{SuspendPlatformEmailAt: &at})
+	require.NoError(t, err)
+	res, err := e.svc.Accept(ctx, w.prod, trigger.Request{Workflow: "order", Recipients: recipients(1), Payload: map[string]any{"id": "S1"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"failed/platform_email_suspended": 1, "queued/": 1}, byStatus(res.Notifications))
+	assert.Equal(t, store.RunAccepted, res.Run.Status, "the SMS was still accepted")
+
+	_, err = e.st.Tenants().Update(ctx, w.prod.TenantID, store.TenantPatch{LiftPlatformEmailSuspension: true})
+	require.NoError(t, err)
+	res, err = e.svc.Accept(ctx, w.prod, trigger.Request{Workflow: "order", Recipients: recipients(1), Payload: map[string]any{"id": "S2"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"queued/": 2}, byStatus(res.Notifications))
+}
