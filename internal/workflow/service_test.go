@@ -101,8 +101,8 @@ func TestWorkflowLifecycle(t *testing.T) {
 	_, err = e.svc.Create(ctx, a, app.ID, workflow.CreateInput{Key: "order_shipped", Name: "dup"})
 	require.ErrorIs(t, err, store.ErrConflict)
 
-	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "outlook", true)
-	require.ErrorIs(t, err, store.ErrInvalid, "a channel not enabled yet")
+	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "fax", true)
+	require.ErrorIs(t, err, store.ErrInvalid, "not a channel")
 	email, err := e.svc.CreateAction(ctx, a, app.ID, wf.ID, "email", true)
 	require.NoError(t, err)
 	_, err = e.svc.CreateAction(ctx, a, app.ID, wf.ID, "email", true)
@@ -341,7 +341,7 @@ func TestPreview(t *testing.T) {
 	require.ErrorIs(t, err, render.ErrInvalid)
 	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "sms", Template: workflow.Content{Text: sp("{{payload.big}}")}, Payload: map[string]any{"big": strings.Repeat("x", 500)}})
 	require.ErrorIs(t, err, render.ErrInvalid, "over 3 segments")
-	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "outlook", Template: workflow.Content{Text: sp("x")}})
+	_, err = e.svc.Preview(ctx, a, app.ID, workflow.PreviewInput{Channel: "fax", Template: workflow.Content{Text: sp("x")}})
 	require.ErrorIs(t, err, store.ErrInvalid)
 
 	// Push (ADR-015 §7): title, text and data; email fields refused.

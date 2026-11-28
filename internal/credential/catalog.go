@@ -77,6 +77,7 @@ var (
 	snsTopicARN   = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]{1,32}:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
 	gcpProject    = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	metaID        = regexp.MustCompile(`^[0-9]{5,25}$`)
+	guidRE        = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	metaAppSecret = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	appleTeam     = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 	bundleID      = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
@@ -262,6 +263,22 @@ func ParseAPNsKey(s string) (*ecdsa.PrivateKey, error) {
 
 func apnsKey(s string) error { _, err := ParseAPNsKey(s); return err }
 
+// TeamsWorkflowURL is the rule for Teams Workflows (Power Automate) webhook
+// URLs: https on a Microsoft workflows host, port 443, a workflow trigger
+// path. The URL is a secret (its query carries the signature).
+func TeamsWorkflowURL(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || len(s) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" ||
+		(u.Port() != "" && u.Port() != "443") || !strings.Contains(u.Path, "/workflows/") {
+		return fmt.Errorf("must be a Teams Workflows https://… URL")
+	}
+	h := u.Hostname()
+	if !strings.HasSuffix(h, ".logic.azure.com") && !strings.HasSuffix(h, ".api.powerplatform.com") {
+		return fmt.Errorf("must be on a Microsoft workflows host (*.logic.azure.com or *.api.powerplatform.com)")
+	}
+	return nil
+}
+
 func slackWebhook(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
@@ -345,6 +362,16 @@ var Catalog = []Provider{
 			{Name: "access_token", Type: TypeString, Required: true, Description: "System user access token with whatsapp_business_messaging.", check: maxLen(1024)},
 			{Name: "app_secret", Type: TypeString, Required: true, Description: "Meta app secret (verifies webhook signatures).", check: matches(metaAppSecret, "Meta app secret")},
 		}},
+	{Channel: "outlook", Name: "graph_app", Mode: "byo", HintField: "client_secret",
+		Config: []Field{
+			{Name: "entra_tenant_id", Type: TypeString, Required: true, Description: "Microsoft Entra tenant id (GUID).", check: matches(guidRE, "Entra tenant id")},
+			{Name: "client_id", Type: TypeString, Required: true, Description: "App registration (client) id with Mail.Send application permission.", check: matches(guidRE, "client id")},
+			{Name: "sender", Type: TypeString, Required: true, Description: "Mailbox that sends (restrict the app to it with an application access policy).", check: emailAddr},
+		},
+		Secret: []Field{{Name: "client_secret", Type: TypeString, Required: true, Description: "App registration client secret.", check: maxLen(512)}}},
+	{Channel: "outlook", Name: "teams_workflow", Mode: "byo", HintField: "webhook_url",
+		Config: []Field{{Name: "channel_label", Type: TypeString, Description: "Label for humans.", check: maxLen(80)}},
+		Secret: []Field{{Name: "webhook_url", Type: TypeString, Required: true, Description: "Teams Workflows webhook URL (\"Post to a channel when a webhook request is received\").", check: TeamsWorkflowURL}}},
 	{Channel: "webhook", Name: "signing", Mode: "byo", SecretGenerated: true, HintField: "secret",
 		Config: []Field{{Name: "url", Type: TypeString, Required: true, Description: "HTTPS endpoint that receives the signed POST (public host; port 443 or 1024-65535).", check: WebhookURL}}},
 }

@@ -102,6 +102,6 @@ Developers and above can list and read credential metadata (`credentials.view_me
   - push `apns`: config `team_id`, `key_id`, `bundle_id`, `environment` (`production`, `sandbox`); secret `private_key`, a PKCS#8 P-256 PEM.
   - whatsapp `cloud_api`: config `phone_number_id`, `waba_id`; secret `access_token` and `app_secret` (32 hex), plus a generated `verify_token` (shown once, regenerated on rotation; callers can't set it).
   - outlook `graph_app`: config `entra_tenant_id`, `client_id`, `sender`; secret `client_secret`.
-  - outlook `teams_workflow`: secret `webhook_url`, pinned to Microsoft's Workflows hosts.
+  - outlook `teams_workflow`: secret `webhook_url`, pinned to Microsoft's Workflows hosts (`*.logic.azure.com`, `*.api.powerplatform.com`, https on 443, a `/workflows/` path; the retired Office 365 connector URLs are refused).
 - **Receipt fields on existing providers:** `sendgrid` gains optional config `event_webhook_public_key` (the Event Webhook verification key, public); BYO `ses` gains optional config `events_topic_arn` (the SNS topic its configuration set publishes to). Without them, receipts from that credential are refused and its notifications stay `sent` → `sent_unconfirmed`.
 - **Platform Slack and platform Outlook move to Phase 6.** Their OAuth admin-consent install flows need the console's redirect UX; Phase 4 ships BYO Outlook and Teams only.

@@ -55,7 +55,7 @@ func (m *MockVendorClient) Send(ctx context.Context, msg channel.Message, c chan
 		return out(msg, n)
 	}
 	return channel.Result{VendorMessageID: fmt.Sprintf("mock-%s-%d", msg.NotificationID, n),
-		Delivered: msg.Channel == "slack" || msg.Channel == "webhook"}, nil
+		Delivered: msg.Channel == "slack" || msg.Channel == "webhook" || msg.Channel == "outlook"}, nil
 }
 
 // Sent returns every recorded send.
@@ -81,6 +81,7 @@ func (m *MockVendorClient) RegisterAll(r *channel.Registry) {
 		{"webhook", "signing"},
 		{"push", "fcm"}, {"push", "apns"},
 		{"whatsapp", "cloud_api"},
+		{"outlook", "graph_app"}, {"outlook", "teams_workflow"},
 	} {
 		r.Register(cp[0], cp[1], m)
 	}

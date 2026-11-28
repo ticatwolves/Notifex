@@ -116,7 +116,7 @@ func (s *Service) Preview(ctx context.Context, a tenant.Actor, appID uuid.UUID, 
 	defer cancel()
 	t := in.Template
 	switch in.Channel {
-	case "email":
+	case "email", "outlook":
 		out, err := render.Email(ctx, render.EmailTemplate{Subject: str(t.Subject), HTML: str(t.HTML), Text: str(t.Text), Layout: str(t.Layout)}, input)
 		if err != nil {
 			return PreviewResult{}, err

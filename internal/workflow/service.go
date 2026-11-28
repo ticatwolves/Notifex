@@ -25,8 +25,8 @@ const (
 	MaxWorkflowsPerApp  = 500
 )
 
-// Channels that can have actions (whatsapp and outlook join later in Phase 4).
-var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true, "push": true, "whatsapp": true}
+// Channels that can have actions (all seven, from Phase 4).
+var Channels = map[string]bool{"email": true, "sms": true, "slack": true, "webhook": true, "push": true, "whatsapp": true, "outlook": true}
 
 // RuleError is a request that conflicts with a workflow invariant (409).
 type RuleError struct{ Msg string }
@@ -451,7 +451,7 @@ func str(p *string) string {
 // validates the template with the renderer (syntax and structure).
 func ValidateContent(channel string, c Content) error {
 	allowed := map[string][]string{
-		"email": {"subject", "html", "text", "layout"}, "sms": {"text"},
+		"email": {"subject", "html", "text", "layout"}, "outlook": {"subject", "html", "text", "layout"}, "sms": {"text"},
 		"slack": {"text", "blocks"}, "webhook": {"body"}, "push": {"title", "text", "data"},
 		"whatsapp": {"template_name", "language", "parameters"},
 	}[channel]
@@ -472,7 +472,7 @@ func ValidateContent(channel string, c Content) error {
 		}
 	}
 	switch channel {
-	case "email":
+	case "email", "outlook":
 		return render.ValidateEmail(render.EmailTemplate{Subject: str(c.Subject), HTML: str(c.HTML), Text: str(c.Text), Layout: str(c.Layout)})
 	case "sms":
 		return render.ValidateSMS(str(c.Text))

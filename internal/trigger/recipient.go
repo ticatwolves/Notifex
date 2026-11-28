@@ -43,6 +43,10 @@ func (r Recipient) address(channel string) (addr string, required bool) {
 		return strings.Join(toks, ","), true
 	case "slack":
 		return strings.TrimSpace(r.SlackUser), false
+	case "outlook":
+		// Outlook mail needs an email address; a Teams post doesn't, so the
+		// adapter checks it (recipient_missing), not accept.
+		return strings.ToLower(strings.TrimSpace(r.Email)), false
 	default:
 		return "", false
 	}
@@ -53,7 +57,7 @@ func mask(channel, addr string) string {
 	switch {
 	case addr == "":
 		return ""
-	case channel == "email":
+	case channel == "email" || channel == "outlook":
 		return observability.MaskEmail(addr)
 	case channel == "sms" || channel == "whatsapp":
 		return observability.MaskPhone(addr)

@@ -745,3 +745,28 @@ func TestWhatsAppEndToEnd(t *testing.T) {
 	assert.Equal(t, "+919876543210", sent[0].Message.To)
 	assert.Equal(t, []string{"W1", "r1"}, sent[0].Message.WhatsApp.Parameters)
 }
+
+// TestOutlookEndToEnd: Outlook mail renders like email, is delivered on
+// Graph's 202 and billed then (ADR-007: API success).
+func TestOutlookEndToEnd(t *testing.T) {
+	t.Parallel()
+	x := newH(t)
+	ctx := context.Background()
+	_, _, err := x.creds.Create(ctx, x.owner, credential.CreateInput{Channel: "outlook", Provider: "graph_app", Name: "M365",
+		Config: map[string]any{"entra_tenant_id": "11111111-2222-3333-4444-555555555555", "client_id": "66666666-7777-8888-9999-000000000000", "sender": "orders@acme.test"},
+		Secret: map[string]any{"client_secret": "test-client-secret-value"}})
+	require.NoError(t, err)
+	x.action("outlook", workflow.Content{Subject: sp("Order {{payload.id}}"), Text: sp("Shipped")})
+	x.activate()
+	res, err := x.svc.Accept(ctx, x.prod, trigger.Request{Workflow: "order", Payload: map[string]any{"id": "O1"},
+		Recipients: []trigger.Recipient{{ID: "r1", Email: "User@Example.com"}}})
+	require.NoError(t, err)
+	assert.Equal(t, 1, x.drain(x.w, "outlook"))
+	n := x.get(res.Notifications[0].ID)
+	assert.Equal(t, store.NotifDelivered, n.Status)
+	assert.Equal(t, 1, x.usage(n.ID))
+	sent := x.mock.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "user@example.com", sent[0].Message.To)
+	assert.Equal(t, "Order O1", sent[0].Message.Email.Subject)
+}

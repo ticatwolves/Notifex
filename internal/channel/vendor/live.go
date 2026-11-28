@@ -47,4 +47,6 @@ func RegisterLive(r *channel.Registry, c LiveConfig) {
 	r.Register("push", "fcm", NewFCM(g))
 	r.Register("push", "apns", NewAPNs(g))
 	r.Register("whatsapp", "cloud_api", NewWhatsApp(g))
+	r.Register("outlook", "graph_app", NewOutlook(g))
+	r.Register("outlook", "teams_workflow", NewTeams(g))
 }

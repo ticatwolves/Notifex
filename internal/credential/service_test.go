@@ -463,3 +463,47 @@ func TestPushCredentials(t *testing.T) {
 	_, _, err = e.svc.Create(ctx, w.a, apnsIn(pem8(t, ek), nil))
 	require.NoError(t, err)
 }
+
+func TestTeamsWorkflowURLRules(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []string{
+		"https://prod-12.westus.logic.azure.com:443/workflows/0a1b/triggers/manual/paths/invoke?api-version=2016-06-01&sp=x&sig=y",
+		"https://default1234.ab.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/0a1b/triggers/manual/paths/invoke?api-version=1&sig=y",
+	} {
+		assert.NoError(t, credential.TeamsWorkflowURL(ok), ok)
+	}
+	for _, bad := range []string{
+		"http://prod-12.westus.logic.azure.com/workflows/x",
+		"https://evil.test/workflows/x",
+		"https://prod-12.westus.logic.azure.com.attacker.test/workflows/x",
+		"https://logic.azure.com.evil/workflows/x",
+		"https://prod-12.westus.logic.azure.com:8443/workflows/x",
+		"https://u:p@prod-12.westus.logic.azure.com/workflows/x",
+		"https://prod-12.westus.logic.azure.com/other/x",
+		"https://outlook.office.com/webhook/x", // retired Office 365 connectors
+	} {
+		assert.Error(t, credential.TeamsWorkflowURL(bad), bad)
+	}
+}
+
+func TestOutlookCredentials(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	w := e.world(t)
+	good := map[string]any{"entra_tenant_id": "11111111-2222-3333-4444-555555555555", "client_id": "66666666-7777-8888-9999-000000000000", "sender": "orders@acme.test"}
+	for name, cfg := range map[string]map[string]any{
+		"tenant not a GUID": {"entra_tenant_id": "acme.onmicrosoft.com", "client_id": good["client_id"], "sender": good["sender"]},
+		"sender not email":  {"entra_tenant_id": good["entra_tenant_id"], "client_id": good["client_id"], "sender": "orders"},
+	} {
+		_, _, err := e.svc.Create(ctx, w.a, credential.CreateInput{Channel: "outlook", Provider: "graph_app", Name: "M365", Config: cfg,
+			Secret: map[string]any{"client_secret": "s"}})
+		require.ErrorIs(t, err, store.ErrInvalid, name)
+	}
+	_, _, err := e.svc.Create(ctx, w.a, credential.CreateInput{Channel: "outlook", Provider: "graph_app", Name: "M365", Config: good,
+		Secret: map[string]any{"client_secret": "test-client-secret-value"}})
+	require.NoError(t, err)
+	_, _, err = e.svc.Create(ctx, w.a, credential.CreateInput{Channel: "outlook", Provider: "teams_workflow", Name: "Teams", ApplicationID: &w.app.ID,
+		Secret: map[string]any{"webhook_url": "https://evil.test/workflows/x"}})
+	require.ErrorIs(t, err, store.ErrInvalid)
+}

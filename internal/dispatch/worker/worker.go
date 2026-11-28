@@ -613,7 +613,7 @@ func (w *Worker) render(ctx context.Context, n store.Notification, cfg snapshotC
 		return *p
 	}
 	switch n.Channel {
-	case "email":
+	case "email", "outlook": // Outlook mail and Teams posts use the email template (ADR-012)
 		out, err := render.Email(ctx, render.EmailTemplate{Subject: s(c.Subject), HTML: s(c.HTML), Text: s(c.Text), Layout: s(c.Layout)}, in)
 		if err != nil {
 			return channel.Message{}, err
