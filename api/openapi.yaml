@@ -64,6 +64,8 @@ tags:
     description: Channel credentials, platform and BYO (ADR-005, ADR-013). Secrets are write-only.
   - name: operator
     description: Platform operator realm (separate accounts, TOTP, fully audited).
+  - name: callbacks
+    description: Vendor delivery receipts (ADR-015). Authenticated by each provider's signature, not by API key or session.
 
 paths:
   /healthz:
@@ -1812,6 +1814,68 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
 
   # ---------------------------------------------------------------- Phase 1: operator realm (ADR-011 §5)
+  /v1/callbacks/{provider}/{credential_id}:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        description: The vendor that signs the request.
+        schema: { type: string, enum: [sendgrid, twilio, ses, whatsapp] }
+      - $ref: "#/components/parameters/CredentialIDPath"
+    post:
+      operationId: receiveVendorCallback
+      tags: [callbacks]
+      summary: Receive delivery receipts from a BYO vendor (ADR-015 §2, §3)
+      description: |
+        Configure this URL in the vendor's console for the credential (SendGrid Event Webhook,
+        SNS topic HTTPS subscription for BYO SES, WhatsApp webhook). Twilio receives it per message
+        as the status callback. The provider's signature authenticates the request: SendGrid ECDSA,
+        Twilio `X-Twilio-Signature`, SNS message signature (topic must match the credential's
+        `events_topic_arn`), WhatsApp `X-Hub-Signature-256`. Valid requests get `204` even when they
+        name an unknown notification, so vendors don't retry. Off unless the deployment enables
+        callbacks.
+      security: []
+      x-notifex-status: draft
+      x-notifex-phase: 4
+      requestBody:
+        required: true
+        description: The vendor's own format (JSON, or form fields for Twilio). At most 1 MiB.
+        content:
+          application/json:
+            schema: { description: Vendor-defined. }
+          text/plain:
+            schema: { type: string, description: "SNS sends JSON with this content type." }
+          application/x-www-form-urlencoded:
+            schema: { type: object, description: Twilio status callback fields. }
+      responses:
+        "204": { description: "Accepted (applied, deduplicated or ignored)." }
+        "401": { description: "Missing or invalid signature, or a stale timestamp. No detail is returned." }
+        "404": { description: "Unknown or disabled credential, or callbacks are off for this provider." }
+        "413": { description: "Body larger than 1 MiB." }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/callbacks/whatsapp/{credential_id}:
+    parameters:
+      - $ref: "#/components/parameters/CredentialIDPath"
+    get:
+      operationId: verifyWhatsAppWebhook
+      tags: [callbacks]
+      summary: Meta webhook verification handshake (ADR-015 §3)
+      description: Echoes `hub.challenge` when `hub.mode` is `subscribe` and `hub.verify_token` matches the credential's generated verify token.
+      security: []
+      x-notifex-status: draft
+      x-notifex-phase: 4
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string, maxLength: 256 } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string, maxLength: 256 } }
+      responses:
+        "200":
+          description: The challenge, verbatim.
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { description: "Wrong verify token." }
+        "404": { description: "Unknown credential." }
   /v1/operator/auth/login:
     post:
       operationId: operatorLogin
@@ -2155,6 +2219,7 @@ components:
         - quota_exceeded
         - credential_unavailable
         - platform_sms_daily_limit
+        - platform_email_suspended
         - internal
         - unavailable
 
@@ -2191,7 +2256,7 @@ components:
         id: { type: string, maxLength: 128, description: "Caller reference, echoed as recipient_ref." }
         email: { type: string, format: email, maxLength: 320 }
         phone: { type: string, pattern: "^\\+[1-9][0-9]{6,14}$", description: E.164 }
-        push_tokens: { type: array, maxItems: 20, items: { type: string, maxLength: 4096 } }
+        push_tokens: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4096 }, description: "Push: one notification covers all of a recipient's tokens (ADR-015 §7)." }
         slack_user: { type: string, maxLength: 64 }
         whatsapp: { type: string, pattern: "^\\+[1-9][0-9]{6,14}$" }
         locale: { type: string, maxLength: 35 }
@@ -2673,6 +2738,7 @@ components:
         platform_sms_daily_limit: { type: integer, minimum: 0 }
         quotas: { type: object, additionalProperties: { type: integer, minimum: 0 } }
         dek_shredded: { type: boolean }
+        platform_email_suspended_at: { type: [string, "null"], format: date-time, description: "Set when sender reputation suspended platform email (ADR-015 §6, Phase 4)." }
         created_at: { type: string, format: date-time }
     OperatorTenantPatch:
       type: object
@@ -2686,6 +2752,7 @@ components:
         sandbox: { type: boolean }
         platform_sms_daily_limit: { type: integer, minimum: 0 }
         quotas: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        platform_email_suspended: { type: boolean, enum: [false], description: "Phase 4: false lifts a reputation suspension of platform email (ADR-015 §6). Suspending is automatic, never manual here." }
         reason: { type: string, minLength: 1, maxLength: 500, description: Why the change is made; recorded in the audit event. }
     OperatorTenantList:
       type: object
@@ -2899,7 +2966,10 @@ components:
       description: |
         Which fields apply depends on the channel (ADR-012 §3):
         email `subject` (required), `html` and/or `text`, `layout`;
-        sms `text`; slack `text` and/or `blocks`; webhook `body`.
+        sms `text`; slack `text` and/or `blocks`; webhook `body`;
+        push `title` and/or `text`, `data` (Phase 4);
+        whatsapp `template_name`, `language`, `parameters` (Phase 4);
+        outlook `subject` (required), `html` and/or `text`; Teams shows the subject as the card title (Phase 4).
       properties:
         subject: { type: string, maxLength: 65536 }
         html: { type: string, maxLength: 65536 }
@@ -2907,6 +2977,11 @@ components:
         layout: { type: string, enum: [default, none], description: "Email only: wrap in the brand layout (default)." }
         blocks: { type: array, maxItems: 50, items: { type: object }, description: Slack Block Kit; string leaves are templates. }
         body: { description: "Webhook JSON body; string leaves are templates.", type: [object, array, string, number, boolean, "null"] }
+        title: { type: string, maxLength: 65536, description: "Push only: notification title." }
+        data: { type: object, description: "Push only: custom data; string leaves are templates. Rendered push payload at most 4 KiB." }
+        template_name: { type: string, pattern: "^[a-z0-9_]{1,512}$", description: "WhatsApp only: the approved Meta template name." }
+        language: { type: string, maxLength: 15, description: "WhatsApp only: the approved template's language code, e.g. en_US." }
+        parameters: { type: array, maxItems: 20, items: { type: string, maxLength: 1024 }, description: "WhatsApp only: body parameters in order; each is a template." }
     TemplateInput:
       $ref: "#/components/schemas/TemplateContent"
     Template:
@@ -2922,6 +2997,11 @@ components:
         layout: { type: string, enum: [default, none], description: "Email only: wrap in the brand layout (default)." }
         blocks: { type: array, maxItems: 50, items: { type: object }, description: Slack Block Kit; string leaves are templates. }
         body: { description: "Webhook JSON body; string leaves are templates.", type: [object, array, string, number, boolean, "null"] }
+        title: { type: string, maxLength: 65536, description: "Push only: notification title." }
+        data: { type: object, description: "Push only: custom data; string leaves are templates. Rendered push payload at most 4 KiB." }
+        template_name: { type: string, pattern: "^[a-z0-9_]{1,512}$", description: "WhatsApp only: the approved Meta template name." }
+        language: { type: string, maxLength: 15, description: "WhatsApp only: the approved template's language code, e.g. en_US." }
+        parameters: { type: array, maxItems: 20, items: { type: string, maxLength: 1024 }, description: "WhatsApp only: body parameters in order; each is a template." }
         updated_at: { type: string, format: date-time }
     TemplateList:
       type: object
