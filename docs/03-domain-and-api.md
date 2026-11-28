@@ -139,7 +139,9 @@ service NotifexService {
   // StreamNotificationEvents returns in Phase 5 with the timeline (ADR-015 §8).
 }
 ```
-- Auth via `authorization` metadata (API key). Idempotency key in request field. Error codes map to `google.rpc.ErrorInfo.reason` (domain `notifex`) with the same strings as REST; the status-code mapping is in ADR-015 §8. Deadlines are required.
+- Auth via `authorization` metadata (API key). Idempotency key in request field. Error codes map to `google.rpc.ErrorInfo.reason` (domain `notifex`) with the same strings as REST; the status-code mapping is in ADR-015 §8. Deadlines are required. Rate-limited and unavailable responses carry `google.rpc.RetryInfo`.
+- `payload` and `context` are `google.protobuf.Struct`, whose numbers are doubles: integers beyond 2^53 lose precision. Send large ids as strings (REST keeps every digit).
+- `TriggerBatch` items share the per-key trigger rate limit; each item that is limited gets `rate_limited` in its own result.
 - Draft contract: `api/proto/notifex/v1/notifex.proto`. Every RPC has its own `<Rpc>Request`/`<Rpc>Response` (buf STANDARD lint), so fields can be added later without breaking changes.
 - Use `buf` for lint/breaking-change checks. Same service layer as REST; transports stay thin.
 

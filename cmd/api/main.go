@@ -95,6 +95,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		cb.CertSource, cb.Confirm = callback.NewSNSFetcher(netguard.New().HTTPClient(10*time.Second, nil))
 		callbacks = cb
 	}
+	apiKeys := auth.NewAPIKeyAuthenticator(st, hasher, rt.Logger, rt.Metrics) // shared by REST and gRPC
 	limits := httptransport.DefaultLimits()
 	limits.Trigger = ratelimit.New(rt.Config.TriggerRatePerMinute, max(rt.Config.TriggerRatePerMinute/6, 1), 100_000)
 
@@ -103,7 +104,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		Logger:         rt.Logger,
 		Metrics:        rt.Metrics,
 		Health:         rt.Health,
-		APIKeys:        auth.NewAPIKeyAuthenticator(st, hasher, rt.Logger, rt.Metrics),
+		APIKeys:        apiKeys,
 		Accounts:       accounts,
 		Sessions:       auth.NewSessionAuthenticator(st, rt.Logger, auth.DefaultSessionPolicy),
 		OAuth:          oauth,
@@ -120,7 +121,10 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		return nil, err
 	}
 
-	grpc := grpctransport.NewComponent(grpctransport.NewServer(rt.Logger), rt.Config.GRPCAddr)
+	grpc := grpctransport.NewComponent(grpctransport.NewDataServer(rt.Logger, grpctransport.Deps{
+		APIKeys: apiKeys, Triggers: triggers,
+		Trigger: limits.Trigger, AuthFail: limits.APIKeyFail,
+	}, !rt.Config.Deployed()), rt.Config.GRPCAddr)
 	if err := grpc.Listen(ctx); err != nil {
 		return nil, err
 	}
