@@ -138,6 +138,7 @@ SMOKE_RPS ?= 50
 SMOKE_DURATION ?= 1m
 PSQL := docker compose exec -T postgres psql -U notifex -d notifex -X -q
 PENDING_SQL := SELECT count(*) FROM notifications n JOIN tenants t ON t.id = n.tenant_id WHERE t.slug = 'acme-dev' AND n.created_at >= :'since' AND n.status IN ('queued','sending','retrying','deferred')
+UNRECEIVED_SQL := SELECT count(*) FROM notifications n JOIN tenants t ON t.id = n.tenant_id WHERE t.slug = 'acme-dev' AND n.created_at >= :'since' AND n.channel = 'email' AND n.credential_mode = 'platform' AND n.status = 'sent'
 
 .PHONY: load-smoke
 load-smoke: ## k6 trigger smoke on the local stack (make dev), then verify every notification was sent and billed once
@@ -150,6 +151,13 @@ load-smoke: ## k6 trigger smoke on the local stack (make dev), then verify every
 	for i in $$(seq 1 60); do \
 		pending=$$(echo "$(PENDING_SQL)" | $(PSQL) -tA -v since="$$since"); \
 		[ "$$pending" = "0" ] && break; sleep 2; \
+	done; \
+	echo "replaying SES delivery receipts for platform email..."; \
+	$(LOCAL_ENV) SQS_ENDPOINT=http://localhost:9324 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local \
+		go run ./cmd/devreceipts -since "$$since"; \
+	for i in $$(seq 1 60); do \
+		unreceived=$$(echo "$(UNRECEIVED_SQL)" | $(PSQL) -tA -v since="$$since"); \
+		[ "$$unreceived" = "0" ] && break; sleep 2; \
 	done; \
 	$(PSQL) -v slug=acme-dev -v since="$$since" < k6/verify.sql
 

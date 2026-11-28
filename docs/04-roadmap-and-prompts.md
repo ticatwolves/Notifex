@@ -48,6 +48,8 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 
 ## Phase 4 — More channels and gRPC
 - **Plan approved 2026-11-28** (ADR-015). Slices: 1 contract + ADR-015 · 2 receipt core, 72 h sweeper, platform SES events (SNS → SQS), sender reputation · 3 signed callbacks (SendGrid, Twilio, BYO SES) · 4 push (FCM, APNs) · 5 WhatsApp Cloud API · 6 Outlook (Graph) + Teams (Workflows) · 7 gRPC + parity · 8 sweep. Platform Outlook/Slack install flows moved to Phase 6; gRPC streaming to Phase 5.
+- **Built 2026-11-28** (branch `feat/phase4`): everything below, with what was built recorded in ADR-015's slice amendments. Local smoke with receipts: `docs/perf/2026-11-28-smoke-receipts.md`.
+- **Handed on:** to Phase 5, `StreamNotificationEvents` (with the timeline), run-status rollup, payload purge; to Phase 6, platform Slack and Outlook install flows (OAuth admin consent) and onboarding docs for receipts (SendGrid verification key, SNS `SignatureVersion=2`, a Graph application access policy, the WhatsApp verify token); to Phase 8, SNS SMS delivery-log ingestion, the egress proxy, staging load tests of callbacks and gRPC; right after Phase 4 merges, `make buf-breaking` joins CI.
 - Push (FCM/APNs, BYO only), Outlook/Teams (Microsoft Graph), WhatsApp (BYO, template-message rules).
 - gRPC service sharing the same service layer; buf setup.
 - Vendor delivery callbacks → status updates (SES events, SNS SMS delivery-status logs, Twilio DLR, WhatsApp), `sent_unconfirmed` sweeper (72 h).

@@ -14,6 +14,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY ent ./ent
 COPY migrations ./migrations
+COPY api/gen ./api/gen
 # Cross-compile natively on the build host; the runtime stage has no RUN steps,
 # so building linux/arm64 on an amd64 runner needs no QEMU.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \

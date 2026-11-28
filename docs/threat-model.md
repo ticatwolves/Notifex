@@ -1,14 +1,16 @@
 # Threat Model v1 (STRIDE)
 
-- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, and for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28.
+- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, and for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28.
 - **Method:** STRIDE per trust boundary, following docs/06 §1. Update on every new surface: Phase 1 (console, OAuth), Phase 3 (trigger and dispatch), Phase 4 (gRPC, vendor callbacks), and the MCP, Terraform and inbound-webhook work (doc 12).
 - **How to read the tables:** "Built" names the code or test that enforces a mitigation today. "Planned" names the phase that delivers it. A mitigation without one of those is a gap and appears under §6, Residual risks.
 
 ## 1. Scope
 
-| Built (Phases 0–2) | Designed but not built (modelled from docs/02, 03, 12) |
+| Built (Phases 0–4) | Designed but not built (modelled from docs/02, 03, 12) |
 |---|---|
-| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC health; ops port | Vendor callbacks and delivery receipts (Phase 4) |
+| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC `NotifexService` and health; ops port | gRPC streaming of timeline events (Phase 5) |
+| Vendor callbacks (`/v1/callbacks`, signed per provider) and platform SES events over SNS → SQS; receipt state machine, sweeper, reputation suspension (Phase 4) | Platform Slack and Outlook install flows (Phase 6) |
+| Push (FCM, APNs), WhatsApp Cloud API, Outlook (Graph) and Teams (Workflows) adapters (Phase 4) | SNS SMS delivery-log ingestion (Phase 8) |
 | API key issue, authentication and lifecycle | Egress allowlist proxy behind `netguard` (Phase 8) |
 | Trigger intake (`POST /v1/trigger`, run and notification reads), outbox relay, scheduler, SQS dispatch, dispatcher, channel adapters with the `netguard` SSRF guard (Phase 3) | Push, Outlook, WhatsApp adapters (Phase 4) |
 | Console API: signup, login, sessions, OAuth, tenants, members, invitations, RBAC, audit log (Phase 1) | Console UI (Next.js, Phase 6) |
@@ -171,6 +173,9 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | R11 | ~~SMTP host checked at save time only~~ **Mitigated (Phase 3 slice 6):** the SMTP adapter dials through `netguard`, which checks every resolved address before connecting | — | — | — |
 | R14 | **A slow or hostile webhook endpoint ties up dispatcher handlers** (15 s each) and retries | M | M | Per-tenant webhook rate limits in the policy; per-endpoint circuit breaking after load tests (slice 7) |
 | R12 | **Credentials are unverified until the dispatcher exists;** a typo surfaces on first send, not on save | M | L | Accepted (ADR-013 §6); asynchronous verification in Phase 3/4 |
+| R15 | **BYO SES receipts need SNS `SignatureVersion=2`** (AWS defaults to 1); until a tenant changes it, its receipts are refused and its emails go `sent_unconfirmed` (unbilled) | M | L | Phase 6 onboarding docs and a console check; accepting v1 (SHA1) is a deliberate non-goal |
+| R16 | **Graph `Mail.Send` (application) can send as any mailbox** in the tenant's organisation unless they add an Exchange application access policy | M | M | Documented on the credential; Phase 6 onboarding shows the policy command; can't be enforced from our side |
+| R17 | **Signature verifiers are security-critical code we own** (SendGrid ECDSA, Twilio HMAC, SNS RSA, Meta HMAC) | L | H | Mutation-checked (Phase 4); pen-test scope (R10); Twilio checked against its documented vector |
 | R13 | **Renderer is security-critical code we own** (template injection, resource exhaustion) | L | H | Fuzzed and mutation-checked (Phase 2 slice 2); run fuzz targets in CI nightly; pen-test scope (R10) |
 
 ## 7. Review triggers

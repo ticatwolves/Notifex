@@ -1,6 +1,6 @@
 # ADR-015 — Delivery receipts, push / WhatsApp / Microsoft 365 channels, gRPC
 
-- **Status:** Proposed (2026-11-28), Phase 4 plan approved as proposed
+- **Status:** Accepted (2026-11-28): Phase 4 plan and contract approved; built in slices 2-8 (amendments below record what was built)
 - **Decider:** Shobhit
 - **Builds on:** ADR-004 (dispatch), ADR-005 (credentials), ADR-006 (retention), ADR-007 (billing), ADR-012 (templates), ADR-013 (credential model), ADR-014 (trigger and dispatch as built)
 
