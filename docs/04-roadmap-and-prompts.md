@@ -68,6 +68,7 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 ## Phase 6 — Console (Next.js)
 - Dark ops-console UI: onboarding, apps, workflow builder, template editor with live preview (SMS segment counter), runs explorer, notification timeline, dashboards, members/roles, brand/policy (retention slider 1–7 days), **channel credentials (platform vs BYO)**, usage and daily SMS remaining, API keys, audit log.
 - Server components for data, typed API client generated from OpenAPI.
+- **Plan approved 2026-11-29** (ADR-017). Slices: 1 contract + ADR-017 · 2 backend gaps (console cancel/replay, SMS remaining) · 3 web scaffold + CI · 4 auth · 5 tenant admin · 6 workflows + templates · 7 channel credentials · 8 runs + timelines · 9 dashboards · 10 sweep (Playwright, axe, Lighthouse). Platform Slack/Outlook install flows move to their own phase after this one; no operator UI.
 
 > **Prompt:** "Build the console shell, auth flow, and the runs explorer with the notification timeline view in Next.js App Router (server components, Tailwind v4, dark ops aesthetic). Use the generated OpenAPI client. Handle Next 16/React 19 async params/cookies/headers correctly."
 
