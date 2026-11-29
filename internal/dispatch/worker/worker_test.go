@@ -266,6 +266,15 @@ func TestHappyPathAndBilling(t *testing.T) {
 	assert.NotNil(t, hook.TerminalAt, "delivered is terminal")
 	assert.Nil(t, sms.TerminalAt, "sent awaits a receipt")
 	assert.Equal(t, 1, x.smsUsed(), "a send that reached the vendor keeps its reservation")
+	// Every timeline event carries the rollup dimensions (ADR-016 §2), and
+	// notifications carry the workflow key.
+	assert.Equal(t, 0, x.count(`SELECT count(*) FROM notification_events WHERE tenant_id = $1
+		AND (application_id IS NULL OR environment_id IS NULL OR workflow_key IS NULL OR channel IS NULL)`, x.prod.TenantID.UUID()),
+		"no event without dimensions")
+	assert.Equal(t, 3, x.count(`SELECT count(DISTINCT channel) FROM notification_events WHERE tenant_id = $1 AND workflow_key = 'order'
+		AND application_id = $2 AND environment_id = $3`, x.prod.TenantID.UUID(), x.prod.ApplicationID, x.prod.EnvironmentID))
+	assert.Equal(t, "order", email.WorkflowKey)
+	assert.Nil(t, email.ReplayOf)
 	rep, err := x.st.Reputation().Window(context.Background(), x.prod.TenantID, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, store.ReputationCounts{Sends: 1}, rep, "platform email sends count towards sender reputation (ADR-015 §6)")

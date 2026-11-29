@@ -66,6 +66,45 @@ var (
 			},
 		},
 	}
+	// AlertRulesColumns holds the columns for the "alert_rules" table.
+	AlertRulesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "application_id", Type: field.TypeUUID},
+		{Name: "name", Type: field.TypeString, Size: 200},
+		{Name: "metric", Type: field.TypeEnum, Enums: []string{"failure_rate", "latency_p95", "platform_sms_remaining"}},
+		{Name: "threshold", Type: field.TypeFloat64},
+		{Name: "window_minutes", Type: field.TypeInt},
+		{Name: "cooldown_minutes", Type: field.TypeInt, Default: 60},
+		{Name: "filter_workflow", Type: field.TypeString, Nullable: true, Size: 63},
+		{Name: "filter_channel", Type: field.TypeString, Nullable: true, Size: 16},
+		{Name: "workflow", Type: field.TypeString, Size: 63},
+		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"ok", "firing"}, Default: "ok"},
+		{Name: "last_fired_at", Type: field.TypeTime, Nullable: true},
+		{Name: "last_evaluated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "last_value", Type: field.TypeFloat64, Nullable: true},
+	}
+	// AlertRulesTable holds the schema information for the "alert_rules" table.
+	AlertRulesTable = &schema.Table{
+		Name:       "alert_rules",
+		Columns:    AlertRulesColumns,
+		PrimaryKey: []*schema.Column{AlertRulesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alertrule_tenant_id_application_id",
+				Unique:  false,
+				Columns: []*schema.Column{AlertRulesColumns[1], AlertRulesColumns[4]},
+			},
+			{
+				Name:    "alertrule_enabled",
+				Unique:  false,
+				Columns: []*schema.Column{AlertRulesColumns[13]},
+			},
+		},
+	}
 	// ApplicationsColumns holds the columns for the "applications" table.
 	ApplicationsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -247,6 +286,11 @@ var (
 				Unique:  true,
 				Columns: []*schema.Column{ConfigSnapshotsColumns[1], ConfigSnapshotsColumns[2]},
 			},
+			{
+				Name:    "configsnapshot_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{ConfigSnapshotsColumns[4]},
+			},
 		},
 	}
 	// DispatchOutboxColumns holds the columns for the "dispatch_outbox" table.
@@ -351,6 +395,42 @@ var (
 			},
 		},
 	}
+	// ErrorRollupsDailyColumns holds the columns for the "error_rollups_daily" table.
+	ErrorRollupsDailyColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "application_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "workflow_key", Type: field.TypeString, Size: 63},
+		{Name: "channel", Type: field.TypeString, Size: 16},
+		{Name: "day", Type: field.TypeTime},
+		{Name: "code", Type: field.TypeString, Size: 64},
+		{Name: "count", Type: field.TypeInt64, Default: 0},
+		{Name: "computed_at", Type: field.TypeTime},
+	}
+	// ErrorRollupsDailyTable holds the schema information for the "error_rollups_daily" table.
+	ErrorRollupsDailyTable = &schema.Table{
+		Name:       "error_rollups_daily",
+		Columns:    ErrorRollupsDailyColumns,
+		PrimaryKey: []*schema.Column{ErrorRollupsDailyColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "error_rollups_daily_key",
+				Unique:  true,
+				Columns: []*schema.Column{ErrorRollupsDailyColumns[1], ErrorRollupsDailyColumns[2], ErrorRollupsDailyColumns[3], ErrorRollupsDailyColumns[4], ErrorRollupsDailyColumns[5], ErrorRollupsDailyColumns[6], ErrorRollupsDailyColumns[7]},
+			},
+			{
+				Name:    "errorrollupdaily_tenant_id_application_id_day",
+				Unique:  false,
+				Columns: []*schema.Column{ErrorRollupsDailyColumns[1], ErrorRollupsDailyColumns[2], ErrorRollupsDailyColumns[6]},
+			},
+			{
+				Name:    "errorrollupdaily_day",
+				Unique:  false,
+				Columns: []*schema.Column{ErrorRollupsDailyColumns[6]},
+			},
+		},
+	}
 	// IdempotencyRecordsColumns holds the columns for the "idempotency_records" table.
 	IdempotencyRecordsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -443,6 +523,96 @@ var (
 				Name:    "membership_user_id",
 				Unique:  false,
 				Columns: []*schema.Column{MembershipsColumns[4]},
+			},
+		},
+	}
+	// NotificationRollupsDailyColumns holds the columns for the "notification_rollups_daily" table.
+	NotificationRollupsDailyColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "application_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "workflow_key", Type: field.TypeString, Size: 63},
+		{Name: "channel", Type: field.TypeString, Size: 16},
+		{Name: "day", Type: field.TypeTime},
+		{Name: "accepted", Type: field.TypeInt64, Default: 0},
+		{Name: "sent", Type: field.TypeInt64, Default: 0},
+		{Name: "delivered", Type: field.TypeInt64, Default: 0},
+		{Name: "failed", Type: field.TypeInt64, Default: 0},
+		{Name: "sent_unconfirmed", Type: field.TypeInt64, Default: 0},
+		{Name: "expired", Type: field.TypeInt64, Default: 0},
+		{Name: "canceled", Type: field.TypeInt64, Default: 0},
+		{Name: "deferred", Type: field.TypeInt64, Default: 0},
+		{Name: "retrying", Type: field.TypeInt64, Default: 0},
+		{Name: "dispatch_latency", Type: field.TypeJSON, Nullable: true},
+		{Name: "delivery_latency", Type: field.TypeJSON, Nullable: true},
+		{Name: "computed_at", Type: field.TypeTime},
+	}
+	// NotificationRollupsDailyTable holds the schema information for the "notification_rollups_daily" table.
+	NotificationRollupsDailyTable = &schema.Table{
+		Name:       "notification_rollups_daily",
+		Columns:    NotificationRollupsDailyColumns,
+		PrimaryKey: []*schema.Column{NotificationRollupsDailyColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "notification_rollups_daily_key",
+				Unique:  true,
+				Columns: []*schema.Column{NotificationRollupsDailyColumns[1], NotificationRollupsDailyColumns[2], NotificationRollupsDailyColumns[3], NotificationRollupsDailyColumns[4], NotificationRollupsDailyColumns[5], NotificationRollupsDailyColumns[6]},
+			},
+			{
+				Name:    "notificationrollupdaily_tenant_id_application_id_day",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationRollupsDailyColumns[1], NotificationRollupsDailyColumns[2], NotificationRollupsDailyColumns[6]},
+			},
+			{
+				Name:    "notificationrollupdaily_day",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationRollupsDailyColumns[6]},
+			},
+		},
+	}
+	// NotificationRollupsHourlyColumns holds the columns for the "notification_rollups_hourly" table.
+	NotificationRollupsHourlyColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "application_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "workflow_key", Type: field.TypeString, Size: 63},
+		{Name: "channel", Type: field.TypeString, Size: 16},
+		{Name: "hour", Type: field.TypeTime},
+		{Name: "accepted", Type: field.TypeInt64, Default: 0},
+		{Name: "sent", Type: field.TypeInt64, Default: 0},
+		{Name: "delivered", Type: field.TypeInt64, Default: 0},
+		{Name: "failed", Type: field.TypeInt64, Default: 0},
+		{Name: "sent_unconfirmed", Type: field.TypeInt64, Default: 0},
+		{Name: "expired", Type: field.TypeInt64, Default: 0},
+		{Name: "canceled", Type: field.TypeInt64, Default: 0},
+		{Name: "deferred", Type: field.TypeInt64, Default: 0},
+		{Name: "retrying", Type: field.TypeInt64, Default: 0},
+		{Name: "dispatch_latency", Type: field.TypeJSON, Nullable: true},
+		{Name: "delivery_latency", Type: field.TypeJSON, Nullable: true},
+		{Name: "computed_at", Type: field.TypeTime},
+	}
+	// NotificationRollupsHourlyTable holds the schema information for the "notification_rollups_hourly" table.
+	NotificationRollupsHourlyTable = &schema.Table{
+		Name:       "notification_rollups_hourly",
+		Columns:    NotificationRollupsHourlyColumns,
+		PrimaryKey: []*schema.Column{NotificationRollupsHourlyColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "notification_rollups_hourly_key",
+				Unique:  true,
+				Columns: []*schema.Column{NotificationRollupsHourlyColumns[1], NotificationRollupsHourlyColumns[2], NotificationRollupsHourlyColumns[3], NotificationRollupsHourlyColumns[4], NotificationRollupsHourlyColumns[5], NotificationRollupsHourlyColumns[6]},
+			},
+			{
+				Name:    "notificationrolluphourly_tenant_id_application_id_hour",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationRollupsHourlyColumns[1], NotificationRollupsHourlyColumns[2], NotificationRollupsHourlyColumns[6]},
+			},
+			{
+				Name:    "notificationrolluphourly_hour",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationRollupsHourlyColumns[6]},
 			},
 		},
 	}
@@ -600,6 +770,37 @@ var (
 				Name:    "run_tenant_id_application_id_environment_id_id",
 				Unique:  false,
 				Columns: []*schema.Column{RunsColumns[1], RunsColumns[4], RunsColumns[5], RunsColumns[0]},
+			},
+			{
+				Name:    "runs_payload_unpurged",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[2]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "purged_at IS NULL AND payload IS NOT NULL",
+				},
+			},
+			{
+				Name:    "run_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[2]},
+			},
+			{
+				Name:    "run_tenant_id_snapshot_hash",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[1], RunsColumns[8]},
+			},
+			{
+				Name:    "run_tenant_id_application_id_id",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[1], RunsColumns[4], RunsColumns[0]},
+			},
+			{
+				Name:    "runs_unsettled",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[0]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "((status)::text = ANY ((ARRAY['accepted'::character varying, 'processing'::character varying])::text[]))",
+				},
 			},
 		},
 	}
@@ -790,6 +991,35 @@ var (
 		Columns:    TenantsColumns,
 		PrimaryKey: []*schema.Column{TenantsColumns[0]},
 	}
+	// UsageDailyColumns holds the columns for the "usage_daily" table.
+	UsageDailyColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "day", Type: field.TypeTime},
+		{Name: "channel", Type: field.TypeString, Size: 16},
+		{Name: "credential_mode", Type: field.TypeString, Size: 16},
+		{Name: "billing_basis", Type: field.TypeString, Size: 16},
+		{Name: "count", Type: field.TypeInt64, Default: 0},
+		{Name: "computed_at", Type: field.TypeTime},
+	}
+	// UsageDailyTable holds the schema information for the "usage_daily" table.
+	UsageDailyTable = &schema.Table{
+		Name:       "usage_daily",
+		Columns:    UsageDailyColumns,
+		PrimaryKey: []*schema.Column{UsageDailyColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "usage_daily_key",
+				Unique:  true,
+				Columns: []*schema.Column{UsageDailyColumns[1], UsageDailyColumns[2], UsageDailyColumns[3], UsageDailyColumns[4], UsageDailyColumns[5]},
+			},
+			{
+				Name:    "usagedaily_day",
+				Unique:  false,
+				Columns: []*schema.Column{UsageDailyColumns[2]},
+			},
+		},
+	}
 	// UsageRecordsColumns holds the columns for the "usage_records" table.
 	UsageRecordsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -812,6 +1042,11 @@ var (
 				Name:    "usagerecord_tenant_id_billable_at",
 				Unique:  false,
 				Columns: []*schema.Column{UsageRecordsColumns[1], UsageRecordsColumns[7]},
+			},
+			{
+				Name:    "usagerecord_billable_at",
+				Unique:  false,
+				Columns: []*schema.Column{UsageRecordsColumns[7]},
 			},
 		},
 	}
@@ -936,6 +1171,7 @@ var (
 	Tables = []*schema.Table{
 		APIKeysTable,
 		ActionsTable,
+		AlertRulesTable,
 		ApplicationsTable,
 		AuditEventsTable,
 		AuthThrottlesTable,
@@ -945,9 +1181,12 @@ var (
 		DispatchOutboxTable,
 		EmailTokensTable,
 		EnvironmentsTable,
+		ErrorRollupsDailyTable,
 		IdempotencyRecordsTable,
 		InvitationsTable,
 		MembershipsTable,
+		NotificationRollupsDailyTable,
+		NotificationRollupsHourlyTable,
 		OauthStatesTable,
 		OperatorsTable,
 		OperatorSessionsTable,
@@ -961,6 +1200,7 @@ var (
 		SessionsTable,
 		TemplatesTable,
 		TenantsTable,
+		UsageDailyTable,
 		UsageRecordsTable,
 		UsersTable,
 		UserIdentitiesTable,
@@ -970,6 +1210,9 @@ var (
 )
 
 func init() {
+	AlertRulesTable.Annotation = &entsql.Annotation{
+		Table: "alert_rules",
+	}
 	BrandProfilesTable.Annotation = &entsql.Annotation{}
 	BrandProfilesTable.Annotation.Checks = map[string]string{
 		"brand_profiles_doc_object": "jsonb_typeof(doc) = 'object'",
@@ -985,6 +1228,15 @@ func init() {
 	}
 	DispatchOutboxTable.Annotation.Checks = map[string]string{
 		"dispatch_outbox_delay_range": "delay_s BETWEEN 0 AND 900",
+	}
+	ErrorRollupsDailyTable.Annotation = &entsql.Annotation{
+		Table: "error_rollups_daily",
+	}
+	NotificationRollupsDailyTable.Annotation = &entsql.Annotation{
+		Table: "notification_rollups_daily",
+	}
+	NotificationRollupsHourlyTable.Annotation = &entsql.Annotation{
+		Table: "notification_rollups_hourly",
 	}
 	PlatformSmsTotalsTable.Annotation = &entsql.Annotation{
 		Table: "platform_sms_totals",
@@ -1023,6 +1275,9 @@ func init() {
 	TenantsTable.Annotation.Checks = map[string]string{
 		"tenants_dek_version_range":               "dek_version BETWEEN 1 AND 255",
 		"tenants_platform_sms_daily_limit_nonneg": "platform_sms_daily_limit >= 0",
+	}
+	UsageDailyTable.Annotation = &entsql.Annotation{
+		Table: "usage_daily",
 	}
 	VendorEventsTable.Annotation = &entsql.Annotation{
 		Table: "vendor_events",

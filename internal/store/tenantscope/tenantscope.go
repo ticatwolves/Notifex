@@ -50,6 +50,10 @@ const (
 	// ReasonPlatform is a platform-operator or system operation across tenants
 	// (tenant provisioning, partition and retention jobs). It must be audited.
 	ReasonPlatform Reason = "platform"
+	// ReasonAlertEvaluation lists enabled alert rules across tenants (the
+	// scheduler leader's evaluator, ADR-016 §9); each rule is then handled
+	// within its own tenant.
+	ReasonAlertEvaluation Reason = "alert_evaluation"
 )
 
 // Bypass returns ctx allowed to access tenant-owned tables without a scope.

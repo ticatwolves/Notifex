@@ -16,6 +16,7 @@ import (
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"github.com/ticatwolves/notifex/ent/action"
+	"github.com/ticatwolves/notifex/ent/alertrule"
 	"github.com/ticatwolves/notifex/ent/apikey"
 	"github.com/ticatwolves/notifex/ent/application"
 	"github.com/ticatwolves/notifex/ent/auditevent"
@@ -26,11 +27,14 @@ import (
 	"github.com/ticatwolves/notifex/ent/dispatchoutbox"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/ent/environment"
+	"github.com/ticatwolves/notifex/ent/errorrollupdaily"
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/ent/membership"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/notificationrollupdaily"
+	"github.com/ticatwolves/notifex/ent/notificationrolluphourly"
 	"github.com/ticatwolves/notifex/ent/oauthstate"
 	"github.com/ticatwolves/notifex/ent/operator"
 	"github.com/ticatwolves/notifex/ent/operatorsession"
@@ -44,6 +48,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
 	"github.com/ticatwolves/notifex/ent/tenant"
+	"github.com/ticatwolves/notifex/ent/usagedaily"
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
@@ -62,6 +67,8 @@ type Client struct {
 	APIKey *APIKeyClient
 	// Action is the client for interacting with the Action builders.
 	Action *ActionClient
+	// AlertRule is the client for interacting with the AlertRule builders.
+	AlertRule *AlertRuleClient
 	// Application is the client for interacting with the Application builders.
 	Application *ApplicationClient
 	// AuditEvent is the client for interacting with the AuditEvent builders.
@@ -80,6 +87,8 @@ type Client struct {
 	EmailToken *EmailTokenClient
 	// Environment is the client for interacting with the Environment builders.
 	Environment *EnvironmentClient
+	// ErrorRollupDaily is the client for interacting with the ErrorRollupDaily builders.
+	ErrorRollupDaily *ErrorRollupDailyClient
 	// IdempotencyRecord is the client for interacting with the IdempotencyRecord builders.
 	IdempotencyRecord *IdempotencyRecordClient
 	// Invitation is the client for interacting with the Invitation builders.
@@ -90,6 +99,10 @@ type Client struct {
 	Notification *NotificationClient
 	// NotificationEvent is the client for interacting with the NotificationEvent builders.
 	NotificationEvent *NotificationEventClient
+	// NotificationRollupDaily is the client for interacting with the NotificationRollupDaily builders.
+	NotificationRollupDaily *NotificationRollupDailyClient
+	// NotificationRollupHourly is the client for interacting with the NotificationRollupHourly builders.
+	NotificationRollupHourly *NotificationRollupHourlyClient
 	// OAuthState is the client for interacting with the OAuthState builders.
 	OAuthState *OAuthStateClient
 	// Operator is the client for interacting with the Operator builders.
@@ -116,6 +129,8 @@ type Client struct {
 	Template *TemplateClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
+	// UsageDaily is the client for interacting with the UsageDaily builders.
+	UsageDaily *UsageDailyClient
 	// UsageRecord is the client for interacting with the UsageRecord builders.
 	UsageRecord *UsageRecordClient
 	// User is the client for interacting with the User builders.
@@ -139,6 +154,7 @@ func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.APIKey = NewAPIKeyClient(c.config)
 	c.Action = NewActionClient(c.config)
+	c.AlertRule = NewAlertRuleClient(c.config)
 	c.Application = NewApplicationClient(c.config)
 	c.AuditEvent = NewAuditEventClient(c.config)
 	c.AuthThrottle = NewAuthThrottleClient(c.config)
@@ -148,11 +164,14 @@ func (c *Client) init() {
 	c.DispatchOutbox = NewDispatchOutboxClient(c.config)
 	c.EmailToken = NewEmailTokenClient(c.config)
 	c.Environment = NewEnvironmentClient(c.config)
+	c.ErrorRollupDaily = NewErrorRollupDailyClient(c.config)
 	c.IdempotencyRecord = NewIdempotencyRecordClient(c.config)
 	c.Invitation = NewInvitationClient(c.config)
 	c.Membership = NewMembershipClient(c.config)
 	c.Notification = NewNotificationClient(c.config)
 	c.NotificationEvent = NewNotificationEventClient(c.config)
+	c.NotificationRollupDaily = NewNotificationRollupDailyClient(c.config)
+	c.NotificationRollupHourly = NewNotificationRollupHourlyClient(c.config)
 	c.OAuthState = NewOAuthStateClient(c.config)
 	c.Operator = NewOperatorClient(c.config)
 	c.OperatorSession = NewOperatorSessionClient(c.config)
@@ -166,6 +185,7 @@ func (c *Client) init() {
 	c.Session = NewSessionClient(c.config)
 	c.Template = NewTemplateClient(c.config)
 	c.Tenant = NewTenantClient(c.config)
+	c.UsageDaily = NewUsageDailyClient(c.config)
 	c.UsageRecord = NewUsageRecordClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserIdentity = NewUserIdentityClient(c.config)
@@ -261,42 +281,47 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:               ctx,
-		config:            cfg,
-		APIKey:            NewAPIKeyClient(cfg),
-		Action:            NewActionClient(cfg),
-		Application:       NewApplicationClient(cfg),
-		AuditEvent:        NewAuditEventClient(cfg),
-		AuthThrottle:      NewAuthThrottleClient(cfg),
-		BrandProfile:      NewBrandProfileClient(cfg),
-		ChannelCredential: NewChannelCredentialClient(cfg),
-		ConfigSnapshot:    NewConfigSnapshotClient(cfg),
-		DispatchOutbox:    NewDispatchOutboxClient(cfg),
-		EmailToken:        NewEmailTokenClient(cfg),
-		Environment:       NewEnvironmentClient(cfg),
-		IdempotencyRecord: NewIdempotencyRecordClient(cfg),
-		Invitation:        NewInvitationClient(cfg),
-		Membership:        NewMembershipClient(cfg),
-		Notification:      NewNotificationClient(cfg),
-		NotificationEvent: NewNotificationEventClient(cfg),
-		OAuthState:        NewOAuthStateClient(cfg),
-		Operator:          NewOperatorClient(cfg),
-		OperatorSession:   NewOperatorSessionClient(cfg),
-		PlatformSMSTotal:  NewPlatformSMSTotalClient(cfg),
-		PlatformSMSUsage:  NewPlatformSMSUsageClient(cfg),
-		Run:               NewRunClient(cfg),
-		ScheduledDispatch: NewScheduledDispatchClient(cfg),
-		SchedulerLease:    NewSchedulerLeaseClient(cfg),
-		SenderReputation:  NewSenderReputationClient(cfg),
-		SendingPolicy:     NewSendingPolicyClient(cfg),
-		Session:           NewSessionClient(cfg),
-		Template:          NewTemplateClient(cfg),
-		Tenant:            NewTenantClient(cfg),
-		UsageRecord:       NewUsageRecordClient(cfg),
-		User:              NewUserClient(cfg),
-		UserIdentity:      NewUserIdentityClient(cfg),
-		VendorEvent:       NewVendorEventClient(cfg),
-		Workflow:          NewWorkflowClient(cfg),
+		ctx:                      ctx,
+		config:                   cfg,
+		APIKey:                   NewAPIKeyClient(cfg),
+		Action:                   NewActionClient(cfg),
+		AlertRule:                NewAlertRuleClient(cfg),
+		Application:              NewApplicationClient(cfg),
+		AuditEvent:               NewAuditEventClient(cfg),
+		AuthThrottle:             NewAuthThrottleClient(cfg),
+		BrandProfile:             NewBrandProfileClient(cfg),
+		ChannelCredential:        NewChannelCredentialClient(cfg),
+		ConfigSnapshot:           NewConfigSnapshotClient(cfg),
+		DispatchOutbox:           NewDispatchOutboxClient(cfg),
+		EmailToken:               NewEmailTokenClient(cfg),
+		Environment:              NewEnvironmentClient(cfg),
+		ErrorRollupDaily:         NewErrorRollupDailyClient(cfg),
+		IdempotencyRecord:        NewIdempotencyRecordClient(cfg),
+		Invitation:               NewInvitationClient(cfg),
+		Membership:               NewMembershipClient(cfg),
+		Notification:             NewNotificationClient(cfg),
+		NotificationEvent:        NewNotificationEventClient(cfg),
+		NotificationRollupDaily:  NewNotificationRollupDailyClient(cfg),
+		NotificationRollupHourly: NewNotificationRollupHourlyClient(cfg),
+		OAuthState:               NewOAuthStateClient(cfg),
+		Operator:                 NewOperatorClient(cfg),
+		OperatorSession:          NewOperatorSessionClient(cfg),
+		PlatformSMSTotal:         NewPlatformSMSTotalClient(cfg),
+		PlatformSMSUsage:         NewPlatformSMSUsageClient(cfg),
+		Run:                      NewRunClient(cfg),
+		ScheduledDispatch:        NewScheduledDispatchClient(cfg),
+		SchedulerLease:           NewSchedulerLeaseClient(cfg),
+		SenderReputation:         NewSenderReputationClient(cfg),
+		SendingPolicy:            NewSendingPolicyClient(cfg),
+		Session:                  NewSessionClient(cfg),
+		Template:                 NewTemplateClient(cfg),
+		Tenant:                   NewTenantClient(cfg),
+		UsageDaily:               NewUsageDailyClient(cfg),
+		UsageRecord:              NewUsageRecordClient(cfg),
+		User:                     NewUserClient(cfg),
+		UserIdentity:             NewUserIdentityClient(cfg),
+		VendorEvent:              NewVendorEventClient(cfg),
+		Workflow:                 NewWorkflowClient(cfg),
 	}, nil
 }
 
@@ -314,42 +339,47 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:               ctx,
-		config:            cfg,
-		APIKey:            NewAPIKeyClient(cfg),
-		Action:            NewActionClient(cfg),
-		Application:       NewApplicationClient(cfg),
-		AuditEvent:        NewAuditEventClient(cfg),
-		AuthThrottle:      NewAuthThrottleClient(cfg),
-		BrandProfile:      NewBrandProfileClient(cfg),
-		ChannelCredential: NewChannelCredentialClient(cfg),
-		ConfigSnapshot:    NewConfigSnapshotClient(cfg),
-		DispatchOutbox:    NewDispatchOutboxClient(cfg),
-		EmailToken:        NewEmailTokenClient(cfg),
-		Environment:       NewEnvironmentClient(cfg),
-		IdempotencyRecord: NewIdempotencyRecordClient(cfg),
-		Invitation:        NewInvitationClient(cfg),
-		Membership:        NewMembershipClient(cfg),
-		Notification:      NewNotificationClient(cfg),
-		NotificationEvent: NewNotificationEventClient(cfg),
-		OAuthState:        NewOAuthStateClient(cfg),
-		Operator:          NewOperatorClient(cfg),
-		OperatorSession:   NewOperatorSessionClient(cfg),
-		PlatformSMSTotal:  NewPlatformSMSTotalClient(cfg),
-		PlatformSMSUsage:  NewPlatformSMSUsageClient(cfg),
-		Run:               NewRunClient(cfg),
-		ScheduledDispatch: NewScheduledDispatchClient(cfg),
-		SchedulerLease:    NewSchedulerLeaseClient(cfg),
-		SenderReputation:  NewSenderReputationClient(cfg),
-		SendingPolicy:     NewSendingPolicyClient(cfg),
-		Session:           NewSessionClient(cfg),
-		Template:          NewTemplateClient(cfg),
-		Tenant:            NewTenantClient(cfg),
-		UsageRecord:       NewUsageRecordClient(cfg),
-		User:              NewUserClient(cfg),
-		UserIdentity:      NewUserIdentityClient(cfg),
-		VendorEvent:       NewVendorEventClient(cfg),
-		Workflow:          NewWorkflowClient(cfg),
+		ctx:                      ctx,
+		config:                   cfg,
+		APIKey:                   NewAPIKeyClient(cfg),
+		Action:                   NewActionClient(cfg),
+		AlertRule:                NewAlertRuleClient(cfg),
+		Application:              NewApplicationClient(cfg),
+		AuditEvent:               NewAuditEventClient(cfg),
+		AuthThrottle:             NewAuthThrottleClient(cfg),
+		BrandProfile:             NewBrandProfileClient(cfg),
+		ChannelCredential:        NewChannelCredentialClient(cfg),
+		ConfigSnapshot:           NewConfigSnapshotClient(cfg),
+		DispatchOutbox:           NewDispatchOutboxClient(cfg),
+		EmailToken:               NewEmailTokenClient(cfg),
+		Environment:              NewEnvironmentClient(cfg),
+		ErrorRollupDaily:         NewErrorRollupDailyClient(cfg),
+		IdempotencyRecord:        NewIdempotencyRecordClient(cfg),
+		Invitation:               NewInvitationClient(cfg),
+		Membership:               NewMembershipClient(cfg),
+		Notification:             NewNotificationClient(cfg),
+		NotificationEvent:        NewNotificationEventClient(cfg),
+		NotificationRollupDaily:  NewNotificationRollupDailyClient(cfg),
+		NotificationRollupHourly: NewNotificationRollupHourlyClient(cfg),
+		OAuthState:               NewOAuthStateClient(cfg),
+		Operator:                 NewOperatorClient(cfg),
+		OperatorSession:          NewOperatorSessionClient(cfg),
+		PlatformSMSTotal:         NewPlatformSMSTotalClient(cfg),
+		PlatformSMSUsage:         NewPlatformSMSUsageClient(cfg),
+		Run:                      NewRunClient(cfg),
+		ScheduledDispatch:        NewScheduledDispatchClient(cfg),
+		SchedulerLease:           NewSchedulerLeaseClient(cfg),
+		SenderReputation:         NewSenderReputationClient(cfg),
+		SendingPolicy:            NewSendingPolicyClient(cfg),
+		Session:                  NewSessionClient(cfg),
+		Template:                 NewTemplateClient(cfg),
+		Tenant:                   NewTenantClient(cfg),
+		UsageDaily:               NewUsageDailyClient(cfg),
+		UsageRecord:              NewUsageRecordClient(cfg),
+		User:                     NewUserClient(cfg),
+		UserIdentity:             NewUserIdentityClient(cfg),
+		VendorEvent:              NewVendorEventClient(cfg),
+		Workflow:                 NewWorkflowClient(cfg),
 	}, nil
 }
 
@@ -379,13 +409,15 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.APIKey, c.Action, c.Application, c.AuditEvent, c.AuthThrottle, c.BrandProfile,
-		c.ChannelCredential, c.ConfigSnapshot, c.DispatchOutbox, c.EmailToken,
-		c.Environment, c.IdempotencyRecord, c.Invitation, c.Membership, c.Notification,
-		c.NotificationEvent, c.OAuthState, c.Operator, c.OperatorSession,
-		c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run, c.ScheduledDispatch,
-		c.SchedulerLease, c.SenderReputation, c.SendingPolicy, c.Session, c.Template,
-		c.Tenant, c.UsageRecord, c.User, c.UserIdentity, c.VendorEvent, c.Workflow,
+		c.APIKey, c.Action, c.AlertRule, c.Application, c.AuditEvent, c.AuthThrottle,
+		c.BrandProfile, c.ChannelCredential, c.ConfigSnapshot, c.DispatchOutbox,
+		c.EmailToken, c.Environment, c.ErrorRollupDaily, c.IdempotencyRecord,
+		c.Invitation, c.Membership, c.Notification, c.NotificationEvent,
+		c.NotificationRollupDaily, c.NotificationRollupHourly, c.OAuthState,
+		c.Operator, c.OperatorSession, c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run,
+		c.ScheduledDispatch, c.SchedulerLease, c.SenderReputation, c.SendingPolicy,
+		c.Session, c.Template, c.Tenant, c.UsageDaily, c.UsageRecord, c.User,
+		c.UserIdentity, c.VendorEvent, c.Workflow,
 	} {
 		n.Use(hooks...)
 	}
@@ -395,13 +427,15 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.APIKey, c.Action, c.Application, c.AuditEvent, c.AuthThrottle, c.BrandProfile,
-		c.ChannelCredential, c.ConfigSnapshot, c.DispatchOutbox, c.EmailToken,
-		c.Environment, c.IdempotencyRecord, c.Invitation, c.Membership, c.Notification,
-		c.NotificationEvent, c.OAuthState, c.Operator, c.OperatorSession,
-		c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run, c.ScheduledDispatch,
-		c.SchedulerLease, c.SenderReputation, c.SendingPolicy, c.Session, c.Template,
-		c.Tenant, c.UsageRecord, c.User, c.UserIdentity, c.VendorEvent, c.Workflow,
+		c.APIKey, c.Action, c.AlertRule, c.Application, c.AuditEvent, c.AuthThrottle,
+		c.BrandProfile, c.ChannelCredential, c.ConfigSnapshot, c.DispatchOutbox,
+		c.EmailToken, c.Environment, c.ErrorRollupDaily, c.IdempotencyRecord,
+		c.Invitation, c.Membership, c.Notification, c.NotificationEvent,
+		c.NotificationRollupDaily, c.NotificationRollupHourly, c.OAuthState,
+		c.Operator, c.OperatorSession, c.PlatformSMSTotal, c.PlatformSMSUsage, c.Run,
+		c.ScheduledDispatch, c.SchedulerLease, c.SenderReputation, c.SendingPolicy,
+		c.Session, c.Template, c.Tenant, c.UsageDaily, c.UsageRecord, c.User,
+		c.UserIdentity, c.VendorEvent, c.Workflow,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -414,6 +448,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.APIKey.mutate(ctx, m)
 	case *ActionMutation:
 		return c.Action.mutate(ctx, m)
+	case *AlertRuleMutation:
+		return c.AlertRule.mutate(ctx, m)
 	case *ApplicationMutation:
 		return c.Application.mutate(ctx, m)
 	case *AuditEventMutation:
@@ -432,6 +468,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EmailToken.mutate(ctx, m)
 	case *EnvironmentMutation:
 		return c.Environment.mutate(ctx, m)
+	case *ErrorRollupDailyMutation:
+		return c.ErrorRollupDaily.mutate(ctx, m)
 	case *IdempotencyRecordMutation:
 		return c.IdempotencyRecord.mutate(ctx, m)
 	case *InvitationMutation:
@@ -442,6 +480,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Notification.mutate(ctx, m)
 	case *NotificationEventMutation:
 		return c.NotificationEvent.mutate(ctx, m)
+	case *NotificationRollupDailyMutation:
+		return c.NotificationRollupDaily.mutate(ctx, m)
+	case *NotificationRollupHourlyMutation:
+		return c.NotificationRollupHourly.mutate(ctx, m)
 	case *OAuthStateMutation:
 		return c.OAuthState.mutate(ctx, m)
 	case *OperatorMutation:
@@ -468,6 +510,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Template.mutate(ctx, m)
 	case *TenantMutation:
 		return c.Tenant.mutate(ctx, m)
+	case *UsageDailyMutation:
+		return c.UsageDaily.mutate(ctx, m)
 	case *UsageRecordMutation:
 		return c.UsageRecord.mutate(ctx, m)
 	case *UserMutation:
@@ -750,6 +794,141 @@ func (c *ActionClient) mutate(ctx context.Context, m *ActionMutation) (Value, er
 		return (&ActionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Action mutation op: %q", m.Op())
+	}
+}
+
+// AlertRuleClient is a client for the AlertRule schema.
+type AlertRuleClient struct {
+	config
+}
+
+// NewAlertRuleClient returns a client for the AlertRule from the given config.
+func NewAlertRuleClient(c config) *AlertRuleClient {
+	return &AlertRuleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alertrule.Hooks(f(g(h())))`.
+func (c *AlertRuleClient) Use(hooks ...Hook) {
+	c.hooks.AlertRule = append(c.hooks.AlertRule, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alertrule.Intercept(f(g(h())))`.
+func (c *AlertRuleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AlertRule = append(c.inters.AlertRule, interceptors...)
+}
+
+// Create returns a builder for creating a AlertRule entity.
+func (c *AlertRuleClient) Create() *AlertRuleCreate {
+	mutation := newAlertRuleMutation(c.config, OpCreate)
+	return &AlertRuleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AlertRule entities.
+func (c *AlertRuleClient) CreateBulk(builders ...*AlertRuleCreate) *AlertRuleCreateBulk {
+	return &AlertRuleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlertRuleClient) MapCreateBulk(slice any, setFunc func(*AlertRuleCreate, int)) *AlertRuleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlertRuleCreateBulk{err: fmt.Errorf("calling to AlertRuleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlertRuleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlertRuleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AlertRule.
+func (c *AlertRuleClient) Update() *AlertRuleUpdate {
+	mutation := newAlertRuleMutation(c.config, OpUpdate)
+	return &AlertRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlertRuleClient) UpdateOne(_m *AlertRule) *AlertRuleUpdateOne {
+	mutation := newAlertRuleMutation(c.config, OpUpdateOne, withAlertRule(_m))
+	return &AlertRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlertRuleClient) UpdateOneID(id uuid.UUID) *AlertRuleUpdateOne {
+	mutation := newAlertRuleMutation(c.config, OpUpdateOne, withAlertRuleID(id))
+	return &AlertRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AlertRule.
+func (c *AlertRuleClient) Delete() *AlertRuleDelete {
+	mutation := newAlertRuleMutation(c.config, OpDelete)
+	return &AlertRuleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlertRuleClient) DeleteOne(_m *AlertRule) *AlertRuleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlertRuleClient) DeleteOneID(id uuid.UUID) *AlertRuleDeleteOne {
+	builder := c.Delete().Where(alertrule.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlertRuleDeleteOne{builder}
+}
+
+// Query returns a query builder for AlertRule.
+func (c *AlertRuleClient) Query() *AlertRuleQuery {
+	return &AlertRuleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlertRule},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AlertRule entity by its id.
+func (c *AlertRuleClient) Get(ctx context.Context, id uuid.UUID) (*AlertRule, error) {
+	return c.Query().Where(alertrule.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlertRuleClient) GetX(ctx context.Context, id uuid.UUID) *AlertRule {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *AlertRuleClient) Hooks() []Hook {
+	hooks := c.hooks.AlertRule
+	return append(hooks[:len(hooks):len(hooks)], alertrule.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlertRuleClient) Interceptors() []Interceptor {
+	inters := c.inters.AlertRule
+	return append(inters[:len(inters):len(inters)], alertrule.Interceptors[:]...)
+}
+
+func (c *AlertRuleClient) mutate(ctx context.Context, m *AlertRuleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlertRuleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlertRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlertRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlertRuleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AlertRule mutation op: %q", m.Op())
 	}
 }
 
@@ -1962,6 +2141,141 @@ func (c *EnvironmentClient) mutate(ctx context.Context, m *EnvironmentMutation) 
 	}
 }
 
+// ErrorRollupDailyClient is a client for the ErrorRollupDaily schema.
+type ErrorRollupDailyClient struct {
+	config
+}
+
+// NewErrorRollupDailyClient returns a client for the ErrorRollupDaily from the given config.
+func NewErrorRollupDailyClient(c config) *ErrorRollupDailyClient {
+	return &ErrorRollupDailyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `errorrollupdaily.Hooks(f(g(h())))`.
+func (c *ErrorRollupDailyClient) Use(hooks ...Hook) {
+	c.hooks.ErrorRollupDaily = append(c.hooks.ErrorRollupDaily, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `errorrollupdaily.Intercept(f(g(h())))`.
+func (c *ErrorRollupDailyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ErrorRollupDaily = append(c.inters.ErrorRollupDaily, interceptors...)
+}
+
+// Create returns a builder for creating a ErrorRollupDaily entity.
+func (c *ErrorRollupDailyClient) Create() *ErrorRollupDailyCreate {
+	mutation := newErrorRollupDailyMutation(c.config, OpCreate)
+	return &ErrorRollupDailyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ErrorRollupDaily entities.
+func (c *ErrorRollupDailyClient) CreateBulk(builders ...*ErrorRollupDailyCreate) *ErrorRollupDailyCreateBulk {
+	return &ErrorRollupDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ErrorRollupDailyClient) MapCreateBulk(slice any, setFunc func(*ErrorRollupDailyCreate, int)) *ErrorRollupDailyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ErrorRollupDailyCreateBulk{err: fmt.Errorf("calling to ErrorRollupDailyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ErrorRollupDailyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ErrorRollupDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ErrorRollupDaily.
+func (c *ErrorRollupDailyClient) Update() *ErrorRollupDailyUpdate {
+	mutation := newErrorRollupDailyMutation(c.config, OpUpdate)
+	return &ErrorRollupDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ErrorRollupDailyClient) UpdateOne(_m *ErrorRollupDaily) *ErrorRollupDailyUpdateOne {
+	mutation := newErrorRollupDailyMutation(c.config, OpUpdateOne, withErrorRollupDaily(_m))
+	return &ErrorRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ErrorRollupDailyClient) UpdateOneID(id uuid.UUID) *ErrorRollupDailyUpdateOne {
+	mutation := newErrorRollupDailyMutation(c.config, OpUpdateOne, withErrorRollupDailyID(id))
+	return &ErrorRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ErrorRollupDaily.
+func (c *ErrorRollupDailyClient) Delete() *ErrorRollupDailyDelete {
+	mutation := newErrorRollupDailyMutation(c.config, OpDelete)
+	return &ErrorRollupDailyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ErrorRollupDailyClient) DeleteOne(_m *ErrorRollupDaily) *ErrorRollupDailyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ErrorRollupDailyClient) DeleteOneID(id uuid.UUID) *ErrorRollupDailyDeleteOne {
+	builder := c.Delete().Where(errorrollupdaily.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ErrorRollupDailyDeleteOne{builder}
+}
+
+// Query returns a query builder for ErrorRollupDaily.
+func (c *ErrorRollupDailyClient) Query() *ErrorRollupDailyQuery {
+	return &ErrorRollupDailyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeErrorRollupDaily},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ErrorRollupDaily entity by its id.
+func (c *ErrorRollupDailyClient) Get(ctx context.Context, id uuid.UUID) (*ErrorRollupDaily, error) {
+	return c.Query().Where(errorrollupdaily.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ErrorRollupDailyClient) GetX(ctx context.Context, id uuid.UUID) *ErrorRollupDaily {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ErrorRollupDailyClient) Hooks() []Hook {
+	hooks := c.hooks.ErrorRollupDaily
+	return append(hooks[:len(hooks):len(hooks)], errorrollupdaily.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ErrorRollupDailyClient) Interceptors() []Interceptor {
+	inters := c.inters.ErrorRollupDaily
+	return append(inters[:len(inters):len(inters)], errorrollupdaily.Interceptors[:]...)
+}
+
+func (c *ErrorRollupDailyClient) mutate(ctx context.Context, m *ErrorRollupDailyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ErrorRollupDailyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ErrorRollupDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ErrorRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ErrorRollupDailyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ErrorRollupDaily mutation op: %q", m.Op())
+	}
+}
+
 // IdempotencyRecordClient is a client for the IdempotencyRecord schema.
 type IdempotencyRecordClient struct {
 	config
@@ -2634,6 +2948,276 @@ func (c *NotificationEventClient) mutate(ctx context.Context, m *NotificationEve
 		return (&NotificationEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown NotificationEvent mutation op: %q", m.Op())
+	}
+}
+
+// NotificationRollupDailyClient is a client for the NotificationRollupDaily schema.
+type NotificationRollupDailyClient struct {
+	config
+}
+
+// NewNotificationRollupDailyClient returns a client for the NotificationRollupDaily from the given config.
+func NewNotificationRollupDailyClient(c config) *NotificationRollupDailyClient {
+	return &NotificationRollupDailyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `notificationrollupdaily.Hooks(f(g(h())))`.
+func (c *NotificationRollupDailyClient) Use(hooks ...Hook) {
+	c.hooks.NotificationRollupDaily = append(c.hooks.NotificationRollupDaily, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `notificationrollupdaily.Intercept(f(g(h())))`.
+func (c *NotificationRollupDailyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.NotificationRollupDaily = append(c.inters.NotificationRollupDaily, interceptors...)
+}
+
+// Create returns a builder for creating a NotificationRollupDaily entity.
+func (c *NotificationRollupDailyClient) Create() *NotificationRollupDailyCreate {
+	mutation := newNotificationRollupDailyMutation(c.config, OpCreate)
+	return &NotificationRollupDailyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of NotificationRollupDaily entities.
+func (c *NotificationRollupDailyClient) CreateBulk(builders ...*NotificationRollupDailyCreate) *NotificationRollupDailyCreateBulk {
+	return &NotificationRollupDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *NotificationRollupDailyClient) MapCreateBulk(slice any, setFunc func(*NotificationRollupDailyCreate, int)) *NotificationRollupDailyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &NotificationRollupDailyCreateBulk{err: fmt.Errorf("calling to NotificationRollupDailyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*NotificationRollupDailyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &NotificationRollupDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for NotificationRollupDaily.
+func (c *NotificationRollupDailyClient) Update() *NotificationRollupDailyUpdate {
+	mutation := newNotificationRollupDailyMutation(c.config, OpUpdate)
+	return &NotificationRollupDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *NotificationRollupDailyClient) UpdateOne(_m *NotificationRollupDaily) *NotificationRollupDailyUpdateOne {
+	mutation := newNotificationRollupDailyMutation(c.config, OpUpdateOne, withNotificationRollupDaily(_m))
+	return &NotificationRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *NotificationRollupDailyClient) UpdateOneID(id uuid.UUID) *NotificationRollupDailyUpdateOne {
+	mutation := newNotificationRollupDailyMutation(c.config, OpUpdateOne, withNotificationRollupDailyID(id))
+	return &NotificationRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for NotificationRollupDaily.
+func (c *NotificationRollupDailyClient) Delete() *NotificationRollupDailyDelete {
+	mutation := newNotificationRollupDailyMutation(c.config, OpDelete)
+	return &NotificationRollupDailyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *NotificationRollupDailyClient) DeleteOne(_m *NotificationRollupDaily) *NotificationRollupDailyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *NotificationRollupDailyClient) DeleteOneID(id uuid.UUID) *NotificationRollupDailyDeleteOne {
+	builder := c.Delete().Where(notificationrollupdaily.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &NotificationRollupDailyDeleteOne{builder}
+}
+
+// Query returns a query builder for NotificationRollupDaily.
+func (c *NotificationRollupDailyClient) Query() *NotificationRollupDailyQuery {
+	return &NotificationRollupDailyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeNotificationRollupDaily},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a NotificationRollupDaily entity by its id.
+func (c *NotificationRollupDailyClient) Get(ctx context.Context, id uuid.UUID) (*NotificationRollupDaily, error) {
+	return c.Query().Where(notificationrollupdaily.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *NotificationRollupDailyClient) GetX(ctx context.Context, id uuid.UUID) *NotificationRollupDaily {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *NotificationRollupDailyClient) Hooks() []Hook {
+	hooks := c.hooks.NotificationRollupDaily
+	return append(hooks[:len(hooks):len(hooks)], notificationrollupdaily.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *NotificationRollupDailyClient) Interceptors() []Interceptor {
+	inters := c.inters.NotificationRollupDaily
+	return append(inters[:len(inters):len(inters)], notificationrollupdaily.Interceptors[:]...)
+}
+
+func (c *NotificationRollupDailyClient) mutate(ctx context.Context, m *NotificationRollupDailyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&NotificationRollupDailyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&NotificationRollupDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&NotificationRollupDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&NotificationRollupDailyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown NotificationRollupDaily mutation op: %q", m.Op())
+	}
+}
+
+// NotificationRollupHourlyClient is a client for the NotificationRollupHourly schema.
+type NotificationRollupHourlyClient struct {
+	config
+}
+
+// NewNotificationRollupHourlyClient returns a client for the NotificationRollupHourly from the given config.
+func NewNotificationRollupHourlyClient(c config) *NotificationRollupHourlyClient {
+	return &NotificationRollupHourlyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `notificationrolluphourly.Hooks(f(g(h())))`.
+func (c *NotificationRollupHourlyClient) Use(hooks ...Hook) {
+	c.hooks.NotificationRollupHourly = append(c.hooks.NotificationRollupHourly, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `notificationrolluphourly.Intercept(f(g(h())))`.
+func (c *NotificationRollupHourlyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.NotificationRollupHourly = append(c.inters.NotificationRollupHourly, interceptors...)
+}
+
+// Create returns a builder for creating a NotificationRollupHourly entity.
+func (c *NotificationRollupHourlyClient) Create() *NotificationRollupHourlyCreate {
+	mutation := newNotificationRollupHourlyMutation(c.config, OpCreate)
+	return &NotificationRollupHourlyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of NotificationRollupHourly entities.
+func (c *NotificationRollupHourlyClient) CreateBulk(builders ...*NotificationRollupHourlyCreate) *NotificationRollupHourlyCreateBulk {
+	return &NotificationRollupHourlyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *NotificationRollupHourlyClient) MapCreateBulk(slice any, setFunc func(*NotificationRollupHourlyCreate, int)) *NotificationRollupHourlyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &NotificationRollupHourlyCreateBulk{err: fmt.Errorf("calling to NotificationRollupHourlyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*NotificationRollupHourlyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &NotificationRollupHourlyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for NotificationRollupHourly.
+func (c *NotificationRollupHourlyClient) Update() *NotificationRollupHourlyUpdate {
+	mutation := newNotificationRollupHourlyMutation(c.config, OpUpdate)
+	return &NotificationRollupHourlyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *NotificationRollupHourlyClient) UpdateOne(_m *NotificationRollupHourly) *NotificationRollupHourlyUpdateOne {
+	mutation := newNotificationRollupHourlyMutation(c.config, OpUpdateOne, withNotificationRollupHourly(_m))
+	return &NotificationRollupHourlyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *NotificationRollupHourlyClient) UpdateOneID(id uuid.UUID) *NotificationRollupHourlyUpdateOne {
+	mutation := newNotificationRollupHourlyMutation(c.config, OpUpdateOne, withNotificationRollupHourlyID(id))
+	return &NotificationRollupHourlyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for NotificationRollupHourly.
+func (c *NotificationRollupHourlyClient) Delete() *NotificationRollupHourlyDelete {
+	mutation := newNotificationRollupHourlyMutation(c.config, OpDelete)
+	return &NotificationRollupHourlyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *NotificationRollupHourlyClient) DeleteOne(_m *NotificationRollupHourly) *NotificationRollupHourlyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *NotificationRollupHourlyClient) DeleteOneID(id uuid.UUID) *NotificationRollupHourlyDeleteOne {
+	builder := c.Delete().Where(notificationrolluphourly.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &NotificationRollupHourlyDeleteOne{builder}
+}
+
+// Query returns a query builder for NotificationRollupHourly.
+func (c *NotificationRollupHourlyClient) Query() *NotificationRollupHourlyQuery {
+	return &NotificationRollupHourlyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeNotificationRollupHourly},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a NotificationRollupHourly entity by its id.
+func (c *NotificationRollupHourlyClient) Get(ctx context.Context, id uuid.UUID) (*NotificationRollupHourly, error) {
+	return c.Query().Where(notificationrolluphourly.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *NotificationRollupHourlyClient) GetX(ctx context.Context, id uuid.UUID) *NotificationRollupHourly {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *NotificationRollupHourlyClient) Hooks() []Hook {
+	hooks := c.hooks.NotificationRollupHourly
+	return append(hooks[:len(hooks):len(hooks)], notificationrolluphourly.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *NotificationRollupHourlyClient) Interceptors() []Interceptor {
+	inters := c.inters.NotificationRollupHourly
+	return append(inters[:len(inters):len(inters)], notificationrolluphourly.Interceptors[:]...)
+}
+
+func (c *NotificationRollupHourlyClient) mutate(ctx context.Context, m *NotificationRollupHourlyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&NotificationRollupHourlyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&NotificationRollupHourlyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&NotificationRollupHourlyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&NotificationRollupHourlyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown NotificationRollupHourly mutation op: %q", m.Op())
 	}
 }
 
@@ -4378,6 +4962,141 @@ func (c *TenantClient) mutate(ctx context.Context, m *TenantMutation) (Value, er
 	}
 }
 
+// UsageDailyClient is a client for the UsageDaily schema.
+type UsageDailyClient struct {
+	config
+}
+
+// NewUsageDailyClient returns a client for the UsageDaily from the given config.
+func NewUsageDailyClient(c config) *UsageDailyClient {
+	return &UsageDailyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usagedaily.Hooks(f(g(h())))`.
+func (c *UsageDailyClient) Use(hooks ...Hook) {
+	c.hooks.UsageDaily = append(c.hooks.UsageDaily, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usagedaily.Intercept(f(g(h())))`.
+func (c *UsageDailyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageDaily = append(c.inters.UsageDaily, interceptors...)
+}
+
+// Create returns a builder for creating a UsageDaily entity.
+func (c *UsageDailyClient) Create() *UsageDailyCreate {
+	mutation := newUsageDailyMutation(c.config, OpCreate)
+	return &UsageDailyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageDaily entities.
+func (c *UsageDailyClient) CreateBulk(builders ...*UsageDailyCreate) *UsageDailyCreateBulk {
+	return &UsageDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageDailyClient) MapCreateBulk(slice any, setFunc func(*UsageDailyCreate, int)) *UsageDailyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageDailyCreateBulk{err: fmt.Errorf("calling to UsageDailyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageDailyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageDailyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageDaily.
+func (c *UsageDailyClient) Update() *UsageDailyUpdate {
+	mutation := newUsageDailyMutation(c.config, OpUpdate)
+	return &UsageDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageDailyClient) UpdateOne(_m *UsageDaily) *UsageDailyUpdateOne {
+	mutation := newUsageDailyMutation(c.config, OpUpdateOne, withUsageDaily(_m))
+	return &UsageDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UsageDailyClient) UpdateOneID(id uuid.UUID) *UsageDailyUpdateOne {
+	mutation := newUsageDailyMutation(c.config, OpUpdateOne, withUsageDailyID(id))
+	return &UsageDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageDaily.
+func (c *UsageDailyClient) Delete() *UsageDailyDelete {
+	mutation := newUsageDailyMutation(c.config, OpDelete)
+	return &UsageDailyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageDailyClient) DeleteOne(_m *UsageDaily) *UsageDailyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UsageDailyClient) DeleteOneID(id uuid.UUID) *UsageDailyDeleteOne {
+	builder := c.Delete().Where(usagedaily.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UsageDailyDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageDaily.
+func (c *UsageDailyClient) Query() *UsageDailyQuery {
+	return &UsageDailyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageDaily},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageDaily entity by its id.
+func (c *UsageDailyClient) Get(ctx context.Context, id uuid.UUID) (*UsageDaily, error) {
+	return c.Query().Where(usagedaily.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageDailyClient) GetX(ctx context.Context, id uuid.UUID) *UsageDaily {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *UsageDailyClient) Hooks() []Hook {
+	hooks := c.hooks.UsageDaily
+	return append(hooks[:len(hooks):len(hooks)], usagedaily.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageDailyClient) Interceptors() []Interceptor {
+	inters := c.inters.UsageDaily
+	return append(inters[:len(inters):len(inters)], usagedaily.Interceptors[:]...)
+}
+
+func (c *UsageDailyClient) mutate(ctx context.Context, m *UsageDailyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageDailyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageDailyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageDailyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageDailyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageDaily mutation op: %q", m.Op())
+	}
+}
+
 // UsageRecordClient is a client for the UsageRecord schema.
 type UsageRecordClient struct {
 	config
@@ -5052,21 +5771,23 @@ func (c *WorkflowClient) mutate(ctx context.Context, m *WorkflowMutation) (Value
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIKey, Action, Application, AuditEvent, AuthThrottle, BrandProfile,
+		APIKey, Action, AlertRule, Application, AuditEvent, AuthThrottle, BrandProfile,
 		ChannelCredential, ConfigSnapshot, DispatchOutbox, EmailToken, Environment,
-		IdempotencyRecord, Invitation, Membership, Notification, NotificationEvent,
+		ErrorRollupDaily, IdempotencyRecord, Invitation, Membership, Notification,
+		NotificationEvent, NotificationRollupDaily, NotificationRollupHourly,
 		OAuthState, Operator, OperatorSession, PlatformSMSTotal, PlatformSMSUsage, Run,
 		ScheduledDispatch, SchedulerLease, SenderReputation, SendingPolicy, Session,
-		Template, Tenant, UsageRecord, User, UserIdentity, VendorEvent,
+		Template, Tenant, UsageDaily, UsageRecord, User, UserIdentity, VendorEvent,
 		Workflow []ent.Hook
 	}
 	inters struct {
-		APIKey, Action, Application, AuditEvent, AuthThrottle, BrandProfile,
+		APIKey, Action, AlertRule, Application, AuditEvent, AuthThrottle, BrandProfile,
 		ChannelCredential, ConfigSnapshot, DispatchOutbox, EmailToken, Environment,
-		IdempotencyRecord, Invitation, Membership, Notification, NotificationEvent,
+		ErrorRollupDaily, IdempotencyRecord, Invitation, Membership, Notification,
+		NotificationEvent, NotificationRollupDaily, NotificationRollupHourly,
 		OAuthState, Operator, OperatorSession, PlatformSMSTotal, PlatformSMSUsage, Run,
 		ScheduledDispatch, SchedulerLease, SenderReputation, SendingPolicy, Session,
-		Template, Tenant, UsageRecord, User, UserIdentity, VendorEvent,
+		Template, Tenant, UsageDaily, UsageRecord, User, UserIdentity, VendorEvent,
 		Workflow []ent.Interceptor
 	}
 )

@@ -8,7 +8,7 @@
 
 | Built (Phases 0–4) | Designed but not built (modelled from docs/02, 03, 12) |
 |---|---|
-| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC `NotifexService` and health; ops port | gRPC streaming of timeline events (Phase 5) |
+| REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC `NotifexService` (including timeline streaming, Phase 5) and health; ops port | |
 | Vendor callbacks (`/v1/callbacks`, signed per provider) and platform SES events over SNS → SQS; receipt state machine, sweeper, reputation suspension (Phase 4) | Platform Slack and Outlook install flows (Phase 6) |
 | Push (FCM, APNs), WhatsApp Cloud API, Outlook (Graph) and Teams (Workflows) adapters (Phase 4) | SNS SMS delivery-log ingestion (Phase 8) |
 | API key issue, authentication and lifecycle | Egress allowlist proxy behind `netguard` (Phase 8) |
@@ -122,6 +122,17 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | **Header injection** | CRLF rejection in subject, sender and recipient fields (Phase 2). **Built (slice 6):** SMTP refuses any header value with CR, LF or NUL before dialing; display names and subjects are RFC 2047-encoded for SMTP and SES |
 | **Downgrade to plaintext SMTP** | TLS is mandatory: implicit TLS or STARTTLS, and a server that doesn't offer STARTTLS fails the send (`tls_unavailable`) instead of sending in the clear; certificates are verified against the configured host (slice 6, tested) |
 
+### B8: observability, retention, replay, streaming and alerts (Phase 5; ADR-016)
+
+| Threat | Mitigation (planned) |
+|---|---|
+| Purge deletes too much or too early (data loss), or too little (retention promise broken, DPDP/GDPR) | **Built (Phase 5 slice 3):** the predicate requires `terminal_at` and uses the tenant's retention clamped to 1–7 days (default 7); a run's payload goes only when none of its notifications holds data; boundary tests per retention value (just inside / just past), pending rows never touched, an end-to-end "no PII after retention" test from a real trigger; mutation-checked; dry run by default (`PURGE_ENFORCE`) |
+| Partition drop removes data younger than promised | **Built (Phase 5 slice 3):** 100-day cutoff on top of `partition.Manager`'s 90-day guard; the dry run lists exactly what an enforced run drops (tested); old runs and unreferenced snapshots use the same cutoff, and a snapshot still used by a newer run stays; dry run by default (`PARTITION_DROP_ENFORCE`) |
+| Replay as a spam or double-send tool | **Built (Phase 5 slice 5):** only from failed/expired/sent_unconfirmed, one open replay per original (serialized on the run's row lock; concurrent replays create exactly one, tested), within 9 days of the run, never into a canceled run, needs the `trigger` scope, shares the per-key trigger rate limit, billed per notification, platform SMS reserves the daily limit again; `409 payload_expired` after purge; recipient re-encrypted under the new row id; mutation-checked |
+| Cross-tenant reads through runs, timelines, metrics, failures or usage | **Runs, run detail and notification detail built (Phase 5 slice 4):** every read is tenant-scoped through the store and checked against the application (and, on the data plane, the key's environment); the three console routes are in the route-driven BOLA sweep (55 routes, all 404 across tenants); store isolation tests for list and counts; mutation-checked. **Metrics, failures and usage built (slice 6):** rollup reads filter by tenant in SQL (tested directly with another tenant's id), after the service checks the application; usage needs the new `usage.view` capability (admin, owner); the three routes are in the BOLA sweep |
+| Streaming as a DoS vector | **Built (Phase 5 slice 7):** gRPC stream interceptors now enforce the same deadline and API-key checks as unary calls (before them, a streaming RPC would have skipped authentication); 20 open streams per key per API task (`rate_limited` beyond); streams end cleanly after 15 minutes; one indexed, partition-pruned query per stream per second (up to 500 events); `read` scope; the target must be in the key's environment; mutation-checked |
+| Alerts used to amplify sends | **Built (Phase 5 slice 8):** alerts trigger only the tenant's own workflow in the same application (validated at create and update), at most once per transition (a conditional state update; an evaluator that loses the race doesn't notify), with a cooldown (5 min–24 h) between firings; at most 50 rules per application; billed like any run; `source = alert`, actor `system`/rule id; rules are admin/owner and audited; the evaluator's cross-tenant listing is an explicit, reviewed tenant-scope bypass (`alert_evaluation`); off unless `ALERTS_ENABLED`; mutation-checked |
+
 ### B5: vendor callbacks → api (Phase 4)
 
 | Threat | Mitigation (planned) |
@@ -177,6 +188,7 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | R16 | **Graph `Mail.Send` (application) can send as any mailbox** in the tenant's organisation unless they add an Exchange application access policy | M | M | Documented on the credential; Phase 6 onboarding shows the policy command; can't be enforced from our side |
 | R17 | **Signature verifiers are security-critical code we own** (SendGrid ECDSA, Twilio HMAC, SNS RSA, Meta HMAC) | L | H | Mutation-checked (Phase 4); pen-test scope (R10); Twilio checked against its documented vector |
 | R13 | **Renderer is security-critical code we own** (template injection, resource exhaustion) | L | H | Fuzzed and mutation-checked (Phase 2 slice 2); run fuzz targets in CI nightly; pen-test scope (R10) |
+| R18 | **Index migrations run inside a transaction, so they can't use `CREATE INDEX CONCURRENTLY`;** on a large existing table an index build blocks writes for its duration (each such statement carries a justified `squawk-ignore`) | M (once tables are large) | M | Before production: a non-transactional mode in `cmd/migrate` for `CONCURRENTLY` (per-partition builds, then attach); until then indexes land while tables are small |
 
 ## 7. Review triggers
 Update this document whenever any of these lands: a new external surface (endpoint group, protocol, callback), a new data store or queue, a new class of secret, a new tenant-supplied input that is rendered, fetched or executed, or a change to the operator realm. Every PR that adds a surface links the section it changes.

@@ -107,7 +107,11 @@ func (UsageRecord) Fields() []ent.Field {
 
 // Indexes of the UsageRecord.
 func (UsageRecord) Indexes() []ent.Index {
-	return []ent.Index{index.Fields("tenant_id", "billable_at")}
+	return []ent.Index{
+		index.Fields("tenant_id", "billable_at"),
+		// The usage rollup recomputes the last two days across tenants (ADR-016 §7).
+		index.Fields("billable_at"),
+	}
 }
 
 // SchedulerLease elects one scheduler leader per job group (ADR-014 §7).

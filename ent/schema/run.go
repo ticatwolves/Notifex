@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
@@ -48,5 +49,17 @@ func (Run) Indexes() []ent.Index {
 		index.Fields("tenant_id", "id").Unique(),
 		// Listing runs of one application environment, newest first.
 		index.Fields("tenant_id", "application_id", "environment_id", "id"),
+		// Retention (ADR-016 §6): runs still holding a payload, and runs by age.
+		index.Fields("created_at").Annotations(entsql.IndexWhere("purged_at IS NULL AND payload IS NOT NULL")).StorageKey("runs_payload_unpurged"),
+		index.Fields("created_at"),
+		// Backs the snapshot foreign key (snapshot cleanup checks references).
+		index.Fields("tenant_id", "snapshot_hash"),
+		// Console run lists across an application's environments (ADR-016 §7).
+		index.Fields("tenant_id", "application_id", "id"),
+		// The run-status finalizer's unsettled pass (ADR-016 §3): small and hot.
+		// The predicate is written the way Postgres stores it, so the schema
+		// diff (make migrate-check) sees no change.
+		index.Fields("id").Annotations(entsql.IndexWhere(
+			"((status)::text = ANY ((ARRAY['accepted'::character varying, 'processing'::character varying])::text[]))")).StorageKey("runs_unsettled"),
 	}
 }

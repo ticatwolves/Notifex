@@ -12,6 +12,9 @@ type APIKey func(*sql.Selector)
 // Action is the predicate function for action builders.
 type Action func(*sql.Selector)
 
+// AlertRule is the predicate function for alertrule builders.
+type AlertRule func(*sql.Selector)
+
 // Application is the predicate function for application builders.
 type Application func(*sql.Selector)
 
@@ -39,6 +42,9 @@ type EmailToken func(*sql.Selector)
 // Environment is the predicate function for environment builders.
 type Environment func(*sql.Selector)
 
+// ErrorRollupDaily is the predicate function for errorrollupdaily builders.
+type ErrorRollupDaily func(*sql.Selector)
+
 // IdempotencyRecord is the predicate function for idempotencyrecord builders.
 type IdempotencyRecord func(*sql.Selector)
 
@@ -53,6 +59,12 @@ type Notification func(*sql.Selector)
 
 // NotificationEvent is the predicate function for notificationevent builders.
 type NotificationEvent func(*sql.Selector)
+
+// NotificationRollupDaily is the predicate function for notificationrollupdaily builders.
+type NotificationRollupDaily func(*sql.Selector)
+
+// NotificationRollupHourly is the predicate function for notificationrolluphourly builders.
+type NotificationRollupHourly func(*sql.Selector)
 
 // OAuthState is the predicate function for oauthstate builders.
 type OAuthState func(*sql.Selector)
@@ -92,6 +104,9 @@ type Template func(*sql.Selector)
 
 // Tenant is the predicate function for tenant builders.
 type Tenant func(*sql.Selector)
+
+// UsageDaily is the predicate function for usagedaily builders.
+type UsageDaily func(*sql.Selector)
 
 // UsageRecord is the predicate function for usagerecord builders.
 type UsageRecord func(*sql.Selector)

@@ -24,6 +24,13 @@ func (NotificationEvent) Fields() []ent.Field {
 		field.UUID("notification_id", uuid.UUID{}).Immutable(),
 		field.String("type").NotEmpty().MaxLen(32).Immutable(),
 		field.JSON("detail", map[string]any{}).Optional().Immutable(),
+		// Rollup dimensions (ADR-016 §2): copied from the notification so a
+		// rollup is a single-table aggregation. NULL on rows written before
+		// Phase 5.
+		field.UUID("application_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("environment_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.String("workflow_key").Optional().Nillable().MaxLen(63).Immutable(),
+		field.String("channel").Optional().Nillable().MaxLen(16).Immutable(),
 	}
 }
 

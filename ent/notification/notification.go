@@ -72,6 +72,10 @@ const (
 	FieldTerminalAt = "terminal_at"
 	// FieldPurgedAt holds the string denoting the purged_at field in the database.
 	FieldPurgedAt = "purged_at"
+	// FieldWorkflowKey holds the string denoting the workflow_key field in the database.
+	FieldWorkflowKey = "workflow_key"
+	// FieldReplayOf holds the string denoting the replay_of field in the database.
+	FieldReplayOf = "replay_of"
 	// Table holds the table name of the notification in the database.
 	Table = "notifications"
 )
@@ -108,6 +112,8 @@ var Columns = []string{
 	FieldVendorResponse,
 	FieldTerminalAt,
 	FieldPurgedAt,
+	FieldWorkflowKey,
+	FieldReplayOf,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -166,6 +172,10 @@ var (
 	DefaultVendorMessageID string
 	// VendorMessageIDValidator is a validator for the "vendor_message_id" field. It is called by the builders before save.
 	VendorMessageIDValidator func(string) error
+	// DefaultWorkflowKey holds the default value on creation for the "workflow_key" field.
+	DefaultWorkflowKey string
+	// WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	WorkflowKeyValidator func(string) error
 )
 
 // Channel defines the type for the "channel" enum field.
@@ -359,4 +369,14 @@ func ByTerminalAt(opts ...sql.OrderTermOption) OrderOption {
 // ByPurgedAt orders the results by the purged_at field.
 func ByPurgedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPurgedAt, opts...).ToFunc()
+}
+
+// ByWorkflowKey orders the results by the workflow_key field.
+func ByWorkflowKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWorkflowKey, opts...).ToFunc()
+}
+
+// ByReplayOf orders the results by the replay_of field.
+func ByReplayOf(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplayOf, opts...).ToFunc()
 }

@@ -139,7 +139,7 @@ func (e env) notif(t *testing.T, tid store.TenantID, channel, mode, basis, statu
 	require.NoError(t, err)
 	n := store.Notification{ID: uuid.Must(uuid.NewV7()), RunID: r.ID, ApplicationID: r.ApplicationID, EnvironmentID: r.EnvironmentID,
 		ActionID: uuid.Must(uuid.NewV7()), Channel: channel, Status: status, Recipient: []byte("enc"), RecipientMasked: "a***@b***.test",
-		CredentialMode: mode, Provider: "x", BillingBasis: basis}
+		CredentialMode: mode, Provider: "x", BillingBasis: basis, WorkflowKey: "k"}
 	require.NoError(t, e.st.Notifications().CreateBatch(ctx, tid, []store.Notification{n}))
 	return n
 }
@@ -177,6 +177,10 @@ func TestDeliveredBillsOnce(t *testing.T) {
 	assert.Equal(t, store.NotifDelivered, got.Status)
 	assert.NotNil(t, got.TerminalAt)
 	assert.Equal(t, 1, e.usage(t, n.ID), "BYO email bills on delivery")
+	var dims int
+	require.NoError(t, e.db.QueryRowContext(ctx, `SELECT count(*) FROM notification_events WHERE notification_id = $1 AND type = 'delivered'
+		AND application_id = $2 AND environment_id = $3 AND workflow_key = 'k' AND channel = 'email'`, n.ID, n.ApplicationID, n.EnvironmentID).Scan(&dims))
+	assert.Equal(t, 1, dims, "receipt events carry the rollup dimensions")
 
 	// The vendor retries the same event; a second delivered event arrives.
 	state, err = e.svc.Ingest(ctx, tid, r)

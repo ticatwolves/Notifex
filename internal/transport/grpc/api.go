@@ -50,6 +50,7 @@ type TriggerAPI interface {
 	Accept(ctx context.Context, p auth.Principal, req trigger.Request) (trigger.Result, error)
 	GetRun(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.RunView, error)
 	GetNotification(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.NotificationView, error)
+	StreamEvents(ctx context.Context, p auth.Principal, t trigger.StreamTarget, after uuid.UUID, send func(store.NotificationEvent) error) error
 }
 
 // Deps enable the NotifexService. A nil Triggers serves health only.
@@ -81,11 +82,28 @@ func exempt(method string) bool {
 // that waits forever ties up a handler forever.
 func requireDeadline() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
-		if _, ok := ctx.Deadline(); !ok && !exempt(info.FullMethod) {
-			return nil, statusErr(codes.InvalidArgument, "validation_failed", "set a deadline on every call", 0)
+		if err := checkDeadline(ctx, info.FullMethod); err != nil {
+			return nil, err
 		}
 		return h(ctx, req)
 	}
+}
+
+// requireStreamDeadline is requireDeadline for streams (ADR-016 §8).
+func requireStreamDeadline() grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+		if err := checkDeadline(ss.Context(), info.FullMethod); err != nil {
+			return err
+		}
+		return h(srv, ss)
+	}
+}
+
+func checkDeadline(ctx context.Context, method string) error {
+	if _, ok := ctx.Deadline(); !ok && !exempt(method) {
+		return statusErr(codes.InvalidArgument, "validation_failed", "set a deadline on every call", 0)
+	}
+	return nil
 }
 
 func peerKey(ctx context.Context) string {
@@ -106,33 +124,63 @@ func (a *API) authenticate() grpc.UnaryServerInterceptor {
 		if exempt(info.FullMethod) {
 			return h(ctx, req)
 		}
-		ip := peerKey(ctx)
-		if blocked, retry := a.d.AuthFail.Blocked(ip); blocked {
-			return nil, statusErr(codes.ResourceExhausted, "rate_limited", "too many failed authentications", retry)
+		ctx, err := a.principalFor(ctx)
+		if err != nil {
+			return nil, err
 		}
-		md, _ := metadata.FromIncomingContext(ctx)
-		raw := ""
-		if v := md.Get("authorization"); len(v) == 1 && len(v[0]) > 7 && strings.EqualFold(v[0][:7], "bearer ") {
-			raw = strings.TrimSpace(v[0][7:])
-		}
-		if raw == "" {
-			a.d.AuthFail.Allow(ip)
-			return nil, statusErr(codes.Unauthenticated, "unauthenticated", "missing or invalid API key", 0)
-		}
-		p, err := a.d.APIKeys.Authenticate(ctx, raw)
-		switch {
-		case errors.Is(err, auth.ErrUnavailable):
-			return nil, statusErr(codes.Unavailable, "unavailable", "authentication temporarily unavailable", time.Second)
-		case err != nil:
-			a.d.AuthFail.Allow(ip)
-			return nil, statusErr(codes.Unauthenticated, "unauthenticated", "missing or invalid API key", 0)
-		}
-		ctx = observability.WithLogAttrs(ctx, slog.String(observability.KeyTenantID, p.TenantID.String()),
-			slog.String("application_id", p.ApplicationID.String()), slog.String("api_key_id", p.APIKeyID.String()))
-		trace.SpanFromContext(ctx).SetAttributes(attribute.String(observability.KeyTenantID, p.TenantID.String()),
-			attribute.String("notifex.api_key_id", p.APIKeyID.String()))
-		return h(context.WithValue(ctx, principalKey{}, p), req)
+		return h(ctx, req)
 	}
+}
+
+// authenticateStream is authenticate for streams.
+func (a *API) authenticateStream() grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+		if exempt(info.FullMethod) {
+			return h(srv, ss)
+		}
+		ctx, err := a.principalFor(ss.Context())
+		if err != nil {
+			return err
+		}
+		return h(srv, &authedStream{ServerStream: ss, ctx: ctx})
+	}
+}
+
+// authedStream carries the authenticated context to the handler.
+type authedStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s *authedStream) Context() context.Context { return s.ctx }
+
+func (a *API) principalFor(ctx context.Context) (context.Context, error) {
+	ip := peerKey(ctx)
+	if blocked, retry := a.d.AuthFail.Blocked(ip); blocked {
+		return nil, statusErr(codes.ResourceExhausted, "rate_limited", "too many failed authentications", retry)
+	}
+	md, _ := metadata.FromIncomingContext(ctx)
+	raw := ""
+	if v := md.Get("authorization"); len(v) == 1 && len(v[0]) > 7 && strings.EqualFold(v[0][:7], "bearer ") {
+		raw = strings.TrimSpace(v[0][7:])
+	}
+	if raw == "" {
+		a.d.AuthFail.Allow(ip)
+		return nil, statusErr(codes.Unauthenticated, "unauthenticated", "missing or invalid API key", 0)
+	}
+	p, err := a.d.APIKeys.Authenticate(ctx, raw)
+	switch {
+	case errors.Is(err, auth.ErrUnavailable):
+		return nil, statusErr(codes.Unavailable, "unavailable", "authentication temporarily unavailable", time.Second)
+	case err != nil:
+		a.d.AuthFail.Allow(ip)
+		return nil, statusErr(codes.Unauthenticated, "unauthenticated", "missing or invalid API key", 0)
+	}
+	ctx = observability.WithLogAttrs(ctx, slog.String(observability.KeyTenantID, p.TenantID.String()),
+		slog.String("application_id", p.ApplicationID.String()), slog.String("api_key_id", p.APIKeyID.String()))
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String(observability.KeyTenantID, p.TenantID.String()),
+		attribute.String("notifex.api_key_id", p.APIKeyID.String()))
+	return context.WithValue(ctx, principalKey{}, p), nil
 }
 
 func principalOf(ctx context.Context) auth.Principal {
@@ -184,6 +232,8 @@ func classify(err error) (codes.Code, string, string) {
 		return codes.InvalidArgument, "validation_failed", strings.ReplaceAll(err.Error(), "\n", "; ")
 	case errors.Is(err, store.ErrInvalid):
 		return codes.InvalidArgument, "validation_failed", "invalid input"
+	case errors.Is(err, trigger.ErrTooManyStreams):
+		return codes.ResourceExhausted, "rate_limited", "too many open event streams for this API key"
 	case errors.Is(err, store.ErrNotFound):
 		return codes.NotFound, "not_found", "not found"
 	case errors.Is(err, auth.ErrUnavailable):
@@ -366,13 +416,22 @@ func (a *API) GetRun(ctx context.Context, in *notifexv1.GetRunRequest) (*notifex
 	if err != nil {
 		return nil, a.fail(ctx, err)
 	}
+	c := v.Counts
 	run := &notifexv1.Run{Id: ids.Format(ids.Run, v.Run.ID), Workflow: v.Run.WorkflowKey, Status: runStatuses[v.Run.Status],
-		Source: v.Run.Source, CreatedAt: timestamppb.New(v.Run.CreatedAt), Notifications: refs(v.Notifications)}
+		Source: v.Run.Source, CreatedAt: timestamppb.New(v.Run.CreatedAt), Notifications: refs(v.Notifications),
+		Counts: &notifexv1.RunCounts{Total: i32(c.Total), Pending: i32(c.Pending), Sent: i32(c.Sent), Delivered: i32(c.Delivered),
+			Failed: i32(c.Failed), Canceled: i32(c.Canceled), Other: i32(c.Other)}}
 	if v.Run.ScheduleAt != nil {
 		run.ScheduleAt = timestamppb.New(*v.Run.ScheduleAt)
 	}
+	if v.Run.TerminalAt != nil {
+		run.TerminalAt = timestamppb.New(*v.Run.TerminalAt)
+	}
 	return &notifexv1.GetRunResponse{Run: run}, nil
 }
+
+// i32 narrows a count (bounded by a run's notifications) for the wire.
+func i32(n int) int32 { return int32(min(n, 1<<30)) } //nolint:gosec // G115: bounded above
 
 // GetNotification implements notifexv1.NotifexServiceServer.
 func (a *API) GetNotification(ctx context.Context, in *notifexv1.GetNotificationRequest) (*notifexv1.GetNotificationResponse, error) {
@@ -396,13 +455,56 @@ func (a *API) GetNotification(ctx context.Context, in *notifexv1.GetNotification
 		out.LastError = &notifexv1.Error{Code: n.LastErrorCode, Message: n.LastError}
 	}
 	for _, e := range v.Events {
-		ev := &notifexv1.NotificationEvent{NotificationId: out.Id, Type: e.Type, At: timestamppb.New(e.CreatedAt)}
-		if e.Detail != nil {
-			if s, err := structpb.NewStruct(e.Detail); err == nil {
-				ev.Detail = s
-			}
-		}
-		out.Events = append(out.Events, ev)
+		out.Events = append(out.Events, eventPB(e))
 	}
 	return &notifexv1.GetNotificationResponse{Notification: out}, nil
+}
+
+func eventPB(e store.NotificationEvent) *notifexv1.NotificationEvent {
+	ev := &notifexv1.NotificationEvent{Id: ids.Format(ids.NotificationEvent, e.ID), NotificationId: ids.Format(ids.Notification, e.NotificationID),
+		Type: e.Type, At: timestamppb.New(e.CreatedAt)}
+	if e.Detail != nil {
+		if s, err := structpb.NewStruct(e.Detail); err == nil {
+			ev.Detail = s
+		}
+	}
+	return ev
+}
+
+// StreamNotificationEvents implements notifexv1.NotifexServiceServer: a
+// run's or a notification's timeline events as they happen (ADR-016 §8).
+func (a *API) StreamNotificationEvents(in *notifexv1.StreamNotificationEventsRequest, ss grpc.ServerStreamingServer[notifexv1.StreamNotificationEventsResponse]) error {
+	ctx := ss.Context()
+	p := principalOf(ctx)
+	if err := requireScope(p, "read"); err != nil {
+		return err
+	}
+	var t trigger.StreamTarget
+	var err error
+	notFound := statusErr(codes.NotFound, "not_found", "not found", 0)
+	switch x := in.GetTarget().(type) {
+	case *notifexv1.StreamNotificationEventsRequest_RunId:
+		if t.RunID, err = ids.Parse(ids.Run, x.RunId); err != nil {
+			return notFound
+		}
+	case *notifexv1.StreamNotificationEventsRequest_NotificationId:
+		if t.NotificationID, err = ids.Parse(ids.Notification, x.NotificationId); err != nil {
+			return notFound
+		}
+	default:
+		return statusErr(codes.InvalidArgument, "validation_failed", "set run_id or notification_id", 0)
+	}
+	var after uuid.UUID
+	if v := in.GetAfterEventId(); v != "" {
+		if after, err = ids.Parse(ids.NotificationEvent, v); err != nil {
+			return statusErr(codes.InvalidArgument, "validation_failed", "after_event_id is not a valid event id", 0)
+		}
+	}
+	err = a.d.Triggers.StreamEvents(ctx, p, t, after, func(e store.NotificationEvent) error {
+		return ss.Send(&notifexv1.StreamNotificationEventsResponse{Event: eventPB(e)})
+	})
+	if err == nil || errors.Is(err, context.Canceled) || status.Code(err) != codes.Unknown {
+		return err
+	}
+	return a.fail(ctx, err)
 }

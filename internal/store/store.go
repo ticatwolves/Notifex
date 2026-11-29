@@ -78,6 +78,10 @@ type Store interface {
 	Leases() LeaseStore
 	VendorEvents() VendorEventStore
 	Reputation() ReputationStore
+	Retention() RetentionStore
+	RunJobs() RunJobStore
+	Rollups() RollupStore
+	AlertRules() AlertRuleStore
 	// WithTx runs fn in one transaction. The Store passed to fn is bound to it,
 	// so a mutation and its audit event commit or roll back together. fn's
 	// error rolls back; a panic rolls back and re-panics.
@@ -950,8 +954,83 @@ type RunStore interface {
 	Get(ctx context.Context, tid TenantID, id uuid.UUID) (Run, error)
 	// GetForEnv returns the run only if it belongs to the application environment.
 	GetForEnv(ctx context.Context, tid TenantID, appID, envID, id uuid.UUID) (Run, error)
+	// SetStatus sets the status and terminal_at (nil clears it).
 	SetStatus(ctx context.Context, tid TenantID, id uuid.UUID, st RunStatus, terminalAt *time.Time) error
+	// Lock takes the run's row lock for the rest of the transaction and
+	// returns the run (cancel and replay serialize on it).
+	Lock(ctx context.Context, tid TenantID, id uuid.UUID) (Run, error)
+	// List returns runs of one application, newest first (Page.After is the
+	// last run id of the previous page).
+	List(ctx context.Context, tid TenantID, f RunFilter) ([]Run, error)
+	// Counts groups each run's notifications by status (RunCounts). Runs
+	// without notifications are absent from the map.
+	Counts(ctx context.Context, tid TenantID, runs []Run) (map[uuid.UUID]RunCounts, error)
 }
+
+// RunFilter selects runs of one application (ADR-016 §7).
+type RunFilter struct {
+	ApplicationID uuid.UUID
+	EnvironmentID *uuid.UUID // nil: every environment of the application
+	WorkflowKey   string     // "": any
+	Status        *RunStatus
+	From, To      *time.Time // created_at in [From, To)
+	Page          Page
+}
+
+// RunCounts are a run's notifications by status group (OpenAPI RunCounts).
+type RunCounts struct {
+	Total, Pending, Sent, Delivered, Failed, Canceled, Other int
+}
+
+// Add counts n notifications of status st.
+func (c *RunCounts) Add(st string, n int) {
+	c.Total += n
+	switch st {
+	case NotifQueued, NotifDeferred, NotifSending, NotifRetrying:
+		c.Pending += n
+	case NotifSent:
+		c.Sent += n
+	case NotifDelivered:
+		c.Delivered += n
+	case NotifFailed:
+		c.Failed += n
+	case NotifCanceled:
+		c.Canceled += n
+	default: // sent_unconfirmed, expired, suppressed
+		c.Other += n
+	}
+}
+
+// RunChange is one run status change made by the finalizer.
+type RunChange struct {
+	TenantID TenantID
+	RunID    uuid.UUID
+	From, To RunStatus
+}
+
+// SettleBatch is one finalizer batch.
+type SettleBatch struct {
+	Evaluated int
+	Last      uuid.UUID // the batch's highest run id (the next cursor)
+	Changes   []RunChange
+}
+
+// RunJobStore is the run-status finalizer's data access (ADR-016 §3). It
+// works across tenants, for the scheduler leader only.
+type RunJobStore interface {
+	// Settle re-derives the status of up to limit runs with id > after,
+	// in id order, from their notifications, and writes the ones that
+	// changed. unsettled selects accepted and processing runs (any age);
+	// otherwise settled runs (completed, partially_failed, failed) with id
+	// >= minID that settled at or after settledSince. Canceled runs are
+	// never touched, and a run whose status changed meanwhile is skipped.
+	Settle(ctx context.Context, unsettled bool, minID, after uuid.UUID, settledSince time.Time, limit int, now time.Time) (SettleBatch, error)
+}
+
+// ReplayHorizon is how long after a run's acceptance its notifications can
+// be replayed (ADR-016 §5): the 7-day schedule horizon plus the 48 h
+// dispatch window. It bounds where a run's notifications live.
+const ReplayHorizon = 9 * 24 * time.Hour
 
 // Notification statuses (docs/03).
 const (
@@ -1002,6 +1081,10 @@ type Notification struct {
 	PurgedAt        *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// WorkflowKey is copied from the run at accept; ReplayOf links a replay
+	// to its original (ADR-016).
+	WorkflowKey string
+	ReplayOf    *uuid.UUID
 }
 
 // NotificationChange is a conditional update; nil fields are unchanged.
@@ -1032,9 +1115,12 @@ type NotificationStore interface {
 	// derived from them).
 	CreateBatch(ctx context.Context, tid TenantID, ns []Notification) error
 	Get(ctx context.Context, tid TenantID, id uuid.UUID) (Notification, error)
-	// ListForRun returns a run's notifications. Their ids are generated at
-	// accept, within an hour of the run's own id.
+	// ListForRun returns a run's notifications, replays included: their ids
+	// are generated within ReplayHorizon (plus an hour) of the run's own id.
 	ListForRun(ctx context.Context, tid TenantID, run Run) ([]Notification, error)
+	// OpenReplay reports whether a replay of orig is still pending (queued,
+	// deferred, sending or retrying).
+	OpenReplay(ctx context.Context, tid TenantID, run Run, orig uuid.UUID) (bool, error)
 	// Claim is the dispatch claim (ADR-004): queued or retrying, or sending
 	// with an expired lease → sending, attempt+1, lease until now+lease. ok is
 	// false when another worker owns it or it is already done.
@@ -1053,6 +1139,17 @@ type NotificationEvent struct {
 	Type           string
 	Detail         map[string]any
 	CreatedAt      time.Time
+	// Rollup dimensions (ADR-016 §2); use EventFor so they're always set.
+	ApplicationID uuid.UUID
+	EnvironmentID uuid.UUID
+	WorkflowKey   string
+	Channel       string
+}
+
+// EventFor builds a timeline event for n, carrying its rollup dimensions.
+func EventFor(n Notification, typ string, detail map[string]any) NotificationEvent {
+	return NotificationEvent{ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: typ, Detail: detail,
+		ApplicationID: n.ApplicationID, EnvironmentID: n.EnvironmentID, WorkflowKey: n.WorkflowKey, Channel: n.Channel}
 }
 
 // EventStore persists timelines (partitioned by day).
@@ -1061,6 +1158,19 @@ type EventStore interface {
 	Append(ctx context.Context, tid TenantID, evs []NotificationEvent) error
 	// List returns a notification's events in time order.
 	List(ctx context.Context, tid TenantID, notificationID uuid.UUID) ([]NotificationEvent, error)
+	// After returns up to limit events of a run (when q.Run is set) or of
+	// one notification with ids after q.After and created before q.Before,
+	// in id order (the stream's poll, ADR-016 §8).
+	After(ctx context.Context, tid TenantID, q EventQuery) ([]NotificationEvent, error)
+}
+
+// EventQuery selects timeline events for a stream poll.
+type EventQuery struct {
+	Run            *Run      // a run's events, or
+	NotificationID uuid.UUID // one notification's
+	After          uuid.UUID // exclusive; uuid.Nil from the start
+	Before         time.Time // exclusive: events newer than this aren't final yet
+	Limit          int
 }
 
 // OutboxMessage is a queue message waiting to be published (ids only).
@@ -1109,6 +1219,8 @@ type ScheduledStore interface {
 	// TakeDue deletes and returns up to limit due rows across tenants (FOR
 	// UPDATE SKIP LOCKED); call inside the transaction that enqueues them.
 	TakeDue(ctx context.Context, now time.Time, limit int) ([]ScheduledMessage, error)
+	// Delete removes the scheduled rows of these notifications (cancel).
+	Delete(ctx context.Context, tid TenantID, notificationIDs []uuid.UUID) error
 }
 
 // IdempotencyRecord maps an Idempotency-Key to its run.
@@ -1253,7 +1365,189 @@ type ReputationStore interface {
 
 // NotificationKey identifies a notification across tenants.
 type NotificationKey struct {
-	TenantID TenantID
-	ID       uuid.UUID
-	Channel  string
+	TenantID      TenantID
+	ID            uuid.UUID
+	Channel       string
+	ApplicationID uuid.UUID
+	EnvironmentID uuid.UUID
+	WorkflowKey   string
+}
+
+// Notification returns the parts of n a job needs to write its events.
+func (k NotificationKey) Notification() Notification {
+	return Notification{ID: k.ID, TenantID: k.TenantID, Channel: k.Channel, ApplicationID: k.ApplicationID,
+		EnvironmentID: k.EnvironmentID, WorkflowKey: k.WorkflowKey}
+}
+
+// ---- retention (ADR-006, ADR-016 §6)
+
+// RetentionStore runs the retention jobs. Every method works across tenants
+// (the scheduler leader runs them) and, with dryRun, only counts what it
+// would change. Each call handles at most limit rows.
+type RetentionStore interface {
+	// PurgeNotifications clears recipient, rendered_content and
+	// vendor_response (and sets purged_at) on notifications whose
+	// terminal_at is older than their tenant's payload retention (1-7 days,
+	// default 7). Notifications without terminal_at are never touched.
+	PurgeNotifications(ctx context.Context, now time.Time, limit int, dryRun bool) (int, error)
+	// PurgeRunPayloads clears a run's payload once none of its
+	// notifications still holds unpurged data.
+	PurgeRunPayloads(ctx context.Context, now time.Time, limit int, dryRun bool) (int, error)
+	// DeleteRunsBefore deletes runs created before t (their notifications'
+	// partitions are gone by then).
+	DeleteRunsBefore(ctx context.Context, t time.Time, limit int, dryRun bool) (int, error)
+	// DeleteUnreferencedSnapshots deletes config snapshots created before t
+	// that no run references.
+	DeleteUnreferencedSnapshots(ctx context.Context, t time.Time, limit int, dryRun bool) (int, error)
+}
+
+// ---- rollups and failure views (ADR-016 §1, §7) ----
+
+// LatencyBounds are the fixed latency histogram bucket bounds in ms. A
+// histogram has len(LatencyBounds)+1 counts: bucket i holds samples in
+// [LatencyBounds[i-1], LatencyBounds[i]); the last holds the overflow.
+var LatencyBounds = []int64{50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 300000, 900000, 3600000}
+
+// MetricsQuery selects rollup rows of one application.
+type MetricsQuery struct {
+	ApplicationID uuid.UUID
+	Daily         bool // daily rollups, else hourly
+	From, To      time.Time
+	EnvironmentID *uuid.UUID
+	WorkflowKey   string
+	Channel       string
+	GroupBy       string // "", "workflow", "channel" or "environment"
+}
+
+// MetricsRow is one bucket of one group. Group is the workflow key, the
+// channel or the environment id, per GroupBy ("" when ungrouped).
+type MetricsRow struct {
+	Group                                                                 string
+	At                                                                    time.Time
+	Accepted, Sent, Delivered, Failed, SentUnconfirmed, Expired, Canceled int64
+	Dispatch, Delivery                                                    []int64
+}
+
+// FailureQuery selects an application's failures in [From, To).
+type FailureQuery struct {
+	ApplicationID uuid.UUID
+	From, To      time.Time
+	EnvironmentID *uuid.UUID
+	WorkflowKey   string
+	Channel       string
+}
+
+// CodeCount is an error code and how many failures carried it.
+type CodeCount struct {
+	Code  string
+	Count int64
+}
+
+// UsageDay is a day of billable usage.
+type UsageDay struct {
+	Day                                   time.Time
+	Channel, CredentialMode, BillingBasis string
+	Count                                 int64
+}
+
+// RollupStore computes the rollups (cross-tenant, scheduler leader only)
+// and serves the tenant-scoped reads over them.
+type RollupStore interface {
+	// RollupHourly recomputes hourly rollups for hours in [from, to) from
+	// timeline events and replaces them (absolute values).
+	RollupHourly(ctx context.Context, from, to, now time.Time) (int, error)
+	// RollupDaily rebuilds daily rollups for days in [from, to) from the
+	// hourly rows.
+	RollupDaily(ctx context.Context, from, to, now time.Time) (int, error)
+	// RollupErrors recomputes daily error counts for days in [from, to).
+	RollupErrors(ctx context.Context, from, to, now time.Time) (int, error)
+	// RollupUsage recomputes daily billable usage for days in [from, to)
+	// from usage records.
+	RollupUsage(ctx context.Context, from, to, now time.Time) (int, error)
+	// Prune deletes hourly rollups before hourlyBefore and daily and error
+	// rollups before dailyBefore (usage_daily is billing data and stays).
+	Prune(ctx context.Context, hourlyBefore, dailyBefore time.Time) (int, error)
+
+	Metrics(ctx context.Context, tid TenantID, q MetricsQuery) ([]MetricsRow, error)
+	// ErrorCodes are the top error codes (at most 50), by count.
+	ErrorCodes(ctx context.Context, tid TenantID, q FailureQuery) ([]CodeCount, error)
+	// Failed lists failed notifications with code, newest first.
+	Failed(ctx context.Context, tid TenantID, q FailureQuery, code string, p Page) ([]Notification, error)
+	// Usage lists billable usage for days in [from, to].
+	Usage(ctx context.Context, tid TenantID, from, to time.Time) ([]UsageDay, error)
+}
+
+// ---- tenant alert rules (ADR-016 §9) ----
+
+// Alert metrics and states.
+const (
+	AlertFailureRate          = "failure_rate"
+	AlertLatencyP95           = "latency_p95"
+	AlertPlatformSMSRemaining = "platform_sms_remaining"
+	AlertOK                   = "ok"
+	AlertFiring               = "firing"
+)
+
+// AlertRule is a tenant's alert on its own delivery metrics. When it fires
+// or resolves, Notifex triggers Workflow in the same application.
+type AlertRule struct {
+	ID              uuid.UUID
+	TenantID        TenantID
+	ApplicationID   uuid.UUID
+	Name            string
+	Metric          string
+	Threshold       float64
+	WindowMinutes   int
+	CooldownMinutes int
+	FilterWorkflow  *string
+	FilterChannel   *string
+	Workflow        string
+	Enabled         bool
+	State           string
+	LastFiredAt     *time.Time
+	LastEvaluatedAt *time.Time
+	LastValue       *float64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// AlertRulePatch changes a rule; nil fields are unchanged. ClearFilter*
+// set a filter to none.
+type AlertRulePatch struct {
+	Name                *string
+	Threshold           *float64
+	WindowMinutes       *int
+	CooldownMinutes     *int
+	FilterWorkflow      *string
+	ClearFilterWorkflow bool
+	FilterChannel       *string
+	ClearFilterChannel  bool
+	Workflow            *string
+	Enabled             *bool
+}
+
+// AlertState is the evaluator's result for one rule.
+type AlertState struct {
+	State       string
+	Value       float64
+	EvaluatedAt time.Time
+	// SetFiredAt writes LastFiredAt (nil clears it): on a transition to
+	// firing, and when a failed notification puts the old state back.
+	SetFiredAt  bool
+	LastFiredAt *time.Time
+}
+
+// AlertRuleStore persists alert rules.
+type AlertRuleStore interface {
+	Create(ctx context.Context, tid TenantID, r AlertRule) (AlertRule, error)
+	Get(ctx context.Context, tid TenantID, appID, id uuid.UUID) (AlertRule, error)
+	List(ctx context.Context, tid TenantID, appID uuid.UUID) ([]AlertRule, error)
+	Update(ctx context.Context, tid TenantID, appID, id uuid.UUID, p AlertRulePatch) (AlertRule, error)
+	Delete(ctx context.Context, tid TenantID, appID, id uuid.UUID) error
+	// Enabled lists enabled rules across tenants with id > after, in id
+	// order (the evaluator, scheduler leader only).
+	Enabled(ctx context.Context, after uuid.UUID, limit int) ([]AlertRule, error)
+	// SetState records an evaluation, only if the rule is still in state
+	// from (ok is false otherwise).
+	SetState(ctx context.Context, tid TenantID, id uuid.UUID, from string, st AlertState) (ok bool, err error)
 }

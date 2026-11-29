@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/ticatwolves/notifex/internal/alert"
 	"github.com/ticatwolves/notifex/internal/app"
 	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/callback"
@@ -24,6 +25,8 @@ import (
 	"github.com/ticatwolves/notifex/internal/operator"
 	"github.com/ticatwolves/notifex/internal/ratelimit"
 	"github.com/ticatwolves/notifex/internal/receipt"
+	"github.com/ticatwolves/notifex/internal/rollup"
+	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 	"github.com/ticatwolves/notifex/internal/tenant"
@@ -111,6 +114,9 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		Tenants:        tenants,
 		Workflows:      workflow.NewService(st, tenants, rt.Logger),
 		Credentials:    credSvc,
+		Runs:           runs.New(st, rt.Logger, nil),
+		Rollups:        rollup.New(st, rt.Logger, nil),
+		Alerts:         alert.New(st, nil, rt.Logger, nil),
 		Triggers:       triggers,
 		Limits:         limits,
 		Operators:      operator.NewService(st, keys, pw, rt.Logger, operator.DefaultPolicy),

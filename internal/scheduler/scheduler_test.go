@@ -23,6 +23,8 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue/sqstest"
 	"github.com/ticatwolves/notifex/internal/receipt"
+	"github.com/ticatwolves/notifex/internal/retention"
+	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
@@ -339,5 +341,186 @@ func TestReceiptJobsCadence(t *testing.T) {
 	b.Step(ctx)
 	assert.False(t, b.IsLeader())
 	assert.Equal(t, 0, standby.replays+standby.sweeps+standby.checks)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRetention struct {
+	mu                    sync.Mutex
+	purges, cleanups, cov int
+	purgeEnf, cleanupEnf  []bool
+}
+
+func (f *fakeRetention) Purge(_ context.Context, enforce bool) (retention.PurgeResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.purges++
+	f.purgeEnf = append(f.purgeEnf, enforce)
+	return retention.PurgeResult{}, nil
+}
+
+func (f *fakeRetention) Cleanup(_ context.Context, enforce bool) (retention.CleanupResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleanups++
+	f.cleanupEnf = append(f.cleanupEnf, enforce)
+	return retention.CleanupResult{}, nil
+}
+
+func (f *fakeRetention) Coverage(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cov++
+	return nil
+}
+
+// TestRetentionJobsCadence: the leader purges hourly (then records
+// partition coverage) and cleans up daily, each with its own enforce flag;
+// a stand-by runs neither.
+func TestRetentionJobsCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(3 * time.Hour) // past any lease earlier tests left
+	now := func() time.Time { return clock }
+	f := &fakeRetention{}
+	s := scheduler.New(st, nil, inmem.New(), "ret-"+uuid.NewString(), quiet, nil).WithRetention(f, true, false)
+	s.SetClock(now)
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.purges, f.cleanups, f.cov})
+	clock = clock.Add(59 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.purges, f.cleanups, f.cov})
+	clock = clock.Add(2 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{2, 1, 2}, [3]int{f.purges, f.cleanups, f.cov}, "purge hourly")
+	clock = clock.Add(23 * time.Hour)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{3, 2, 3}, [3]int{f.purges, f.cleanups, f.cov}, "cleanup daily")
+	assert.Equal(t, []bool{true, true, true}, f.purgeEnf)
+	assert.Equal(t, []bool{false, false}, f.cleanupEnf)
+
+	standby := &fakeRetention{}
+	b := scheduler.New(st, nil, inmem.New(), "retb-"+uuid.NewString(), quiet, nil).WithRetention(standby, true, true)
+	b.SetClock(now)
+	b.Step(ctx)
+	assert.False(t, b.IsLeader())
+	assert.Equal(t, 0, standby.purges+standby.cleanups+standby.cov)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRuns struct {
+	mu      sync.Mutex
+	settles int
+}
+
+func (f *fakeRuns) Settle(context.Context) (runs.SettleResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.settles++
+	return runs.SettleResult{}, nil
+}
+
+// TestRunFinalizerCadence: the leader settles runs every minute; a
+// stand-by doesn't.
+func TestRunFinalizerCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(4 * time.Hour) // past any lease earlier tests left
+	now := func() time.Time { return clock }
+	f := &fakeRuns{}
+	s := scheduler.New(st, nil, inmem.New(), "runs-"+uuid.NewString(), quiet, nil).WithRuns(f)
+	s.SetClock(now)
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, 1, f.settles)
+	clock = clock.Add(30 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, 1, f.settles)
+	clock = clock.Add(31 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, 2, f.settles, "every minute")
+
+	standby := &fakeRuns{}
+	b := scheduler.New(st, nil, inmem.New(), "runsb-"+uuid.NewString(), quiet, nil).WithRuns(standby)
+	b.SetClock(now)
+	b.Step(ctx)
+	assert.False(t, b.IsLeader())
+	assert.Equal(t, 0, standby.settles)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRollups struct {
+	mu          sync.Mutex
+	runs, prune int
+}
+
+func (f *fakeRollups) Run(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs++
+	return nil
+}
+
+func (f *fakeRollups) Prune(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prune++
+	return nil
+}
+
+// TestRollupCadence: the leader runs rollups every 5 minutes and prunes daily.
+func TestRollupCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(5 * time.Hour) // past any lease earlier tests left
+	f := &fakeRollups{}
+	s := scheduler.New(st, nil, inmem.New(), "rollup-"+uuid.NewString(), quiet, nil).WithRollups(f)
+	s.SetClock(func() time.Time { return clock })
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, [2]int{1, 1}, [2]int{f.runs, f.prune})
+	clock = clock.Add(4 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{1, 1}, [2]int{f.runs, f.prune})
+	clock = clock.Add(2 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{2, 1}, [2]int{f.runs, f.prune}, "every 5 minutes")
+	clock = clock.Add(24 * time.Hour)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{3, 2}, [2]int{f.runs, f.prune}, "prune daily")
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeAlerts struct {
+	mu    sync.Mutex
+	evals int
+	err   error
+}
+
+func (f *fakeAlerts) Evaluate(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.evals++
+	return f.err
+}
+
+// TestAlertCadence: the leader evaluates alert rules every 5 minutes, and
+// a failed evaluation doesn't make it re-run early.
+func TestAlertCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(6 * time.Hour) // past any lease earlier tests left
+	f := &fakeAlerts{err: errors.New("one rule failed")}
+	s := scheduler.New(st, nil, inmem.New(), "alerts-"+uuid.NewString(), quiet, nil).WithAlerts(f)
+	s.SetClock(func() time.Time { return clock })
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, 1, f.evals)
+	clock = clock.Add(time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, 1, f.evals, "a failure doesn't re-run it early")
+	clock = clock.Add(5 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, 2, f.evals)
 	require.NoError(t, s.Stop(ctx))
 }

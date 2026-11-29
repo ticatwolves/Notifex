@@ -16,7 +16,8 @@ type ForeignKey struct {
 
 // tenantOwned lists tables whose tenant_id must reference tenants(id).
 var tenantOwned = []string{"memberships", "applications", "environments", "api_keys", "invitations", "brand_profiles", "policies", "workflows", "actions", "templates", "channel_credentials",
-	"config_snapshots", "runs", "dispatch_outbox", "scheduled_dispatch", "idempotency_records", "platform_sms_usage", "usage_records", "vendor_events", "sender_reputation"}
+	"config_snapshots", "runs", "dispatch_outbox", "scheduled_dispatch", "idempotency_records", "platform_sms_usage", "usage_records", "vendor_events", "sender_reputation",
+	"notification_rollups_hourly", "notification_rollups_daily", "error_rollups_daily", "usage_daily", "alert_rules"}
 
 // ManualTables have hand-written DDL (range-partitioned by day, ADR-014 §1).
 // The migration generator leaves them, and their daily partitions, alone.
@@ -51,6 +52,12 @@ func ForeignKeys() []ForeignKey {
 		// Overrides belong to an application of the same tenant and go with it.
 		ForeignKey{
 			Name: "brand_profiles_application_fk", Table: "brand_profiles",
+			Columns: []string{"tenant_id", "application_id"}, RefTable: "applications", RefColumns: []string{"tenant_id", "id"},
+			OnDelete: "CASCADE",
+		},
+		// Alert rules belong to an application of the same tenant and go with it.
+		ForeignKey{
+			Name: "alert_rules_application_fk", Table: "alert_rules",
 			Columns: []string{"tenant_id", "application_id"}, RefTable: "applications", RefColumns: []string{"tenant_id", "id"},
 			OnDelete: "CASCADE",
 		},

@@ -184,6 +184,15 @@ func registerAdmin(r *gin.Engine, d Deps) {
 	if d.Workflows != nil {
 		registerWorkflows(one, d.Workflows, d.Limits.Preview)
 	}
+	if d.Runs != nil {
+		registerRuns(one, d.Runs)
+	}
+	if d.Rollups != nil {
+		registerRollups(one, d.Rollups)
+	}
+	if d.Alerts != nil {
+		registerAlerts(one, d.Alerts)
+	}
 	if d.Credentials != nil {
 		registerProviders(r, sess)
 		registerCredentials(one, d.Credentials)

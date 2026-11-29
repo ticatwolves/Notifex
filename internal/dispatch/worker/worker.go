@@ -271,7 +271,7 @@ func (w *Worker) send(ctx context.Context, d dispatch.Delivery, tid store.Tenant
 }
 
 func event(n store.Notification, typ string, detail map[string]any) store.NotificationEvent {
-	return store.NotificationEvent{ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: typ, Detail: detail}
+	return store.EventFor(n, typ, detail)
 }
 
 func ptr[T any](v T) *T { return &v }

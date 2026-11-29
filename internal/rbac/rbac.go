@@ -11,7 +11,7 @@ type Capability string
 // Capabilities. Each maps to a row of the docs/03 matrix or an endpoint in
 // api/openapi.yaml; adding one means adding it to the matrix test.
 const (
-	ViewTenant           Capability = "tenant.view"           // tenant, apps, workflows, runs, metrics, usage
+	ViewTenant           Capability = "tenant.view"           // tenant, apps, workflows, runs, metrics, failures
 	UpdateTenant         Capability = "tenant.update"         // rename
 	DeleteTenant         Capability = "tenant.delete"         // crypto-shred (also needs recent re-auth)
 	ManageBilling        Capability = "tenant.billing"        // billing and plan
@@ -26,6 +26,7 @@ const (
 	ManageSettings       Capability = "settings.manage"           // credentials, brand, policy, retention
 	OperateNotifications Capability = "notifications.operate"     // replay, cancel
 	ViewAudit            Capability = "audit.view"
+	ViewUsage            Capability = "usage.view" // billable usage (ADR-016 §7)
 )
 
 var (
@@ -33,7 +34,7 @@ var (
 	dev    = append(append([]Capability{}, viewer...),
 		EditWorkflows, ManageApplications, ManageAPIKeysNonProd, ViewCredentialMeta, OperateNotifications)
 	admin = append(append([]Capability{}, dev...),
-		UpdateTenant, ManageMembers, DeleteApplications, ManageAPIKeysProd, ManageSettings, ViewAudit)
+		UpdateTenant, ManageMembers, DeleteApplications, ManageAPIKeysProd, ManageSettings, ViewAudit, ViewUsage)
 	owner = append(append([]Capability{}, admin...),
 		DeleteTenant, ManageBilling, TransferOwnership)
 

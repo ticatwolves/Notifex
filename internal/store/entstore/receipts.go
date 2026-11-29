@@ -202,7 +202,7 @@ func (s reputation) DeleteBefore(ctx context.Context, t time.Time) (int, error) 
 func (s notifications) Unconfirmed(ctx context.Context, createdFrom, createdTo, sentBefore time.Time, limit int) ([]store.NotificationKey, error) {
 	// created_at bounds prune partitions; the partial index serves the rest.
 	rows, err := s.c.QueryContext(ctx,
-		`SELECT tenant_id, id, channel FROM notifications
+		`SELECT tenant_id, id, channel, application_id, environment_id, workflow_key FROM notifications
 		 WHERE status = 'sent' AND billing_basis = 'delivered'
 		   AND created_at >= $1 AND created_at < $2 AND updated_at < $3
 		 ORDER BY updated_at LIMIT $4`, createdFrom, createdTo, sentBefore, limit)
@@ -214,7 +214,7 @@ func (s notifications) Unconfirmed(ctx context.Context, createdFrom, createdTo, 
 	for rows.Next() {
 		var k store.NotificationKey
 		var tid uuid.UUID
-		if err := rows.Scan(&tid, &k.ID, &k.Channel); err != nil {
+		if err := rows.Scan(&tid, &k.ID, &k.Channel, &k.ApplicationID, &k.EnvironmentID, &k.WorkflowKey); err != nil {
 			return nil, fmt.Errorf("notifications.unconfirmed: scan: %w", err)
 		}
 		k.TenantID = store.TenantID(tid)

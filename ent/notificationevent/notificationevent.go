@@ -22,6 +22,14 @@ const (
 	FieldType = "type"
 	// FieldDetail holds the string denoting the detail field in the database.
 	FieldDetail = "detail"
+	// FieldApplicationID holds the string denoting the application_id field in the database.
+	FieldApplicationID = "application_id"
+	// FieldEnvironmentID holds the string denoting the environment_id field in the database.
+	FieldEnvironmentID = "environment_id"
+	// FieldWorkflowKey holds the string denoting the workflow_key field in the database.
+	FieldWorkflowKey = "workflow_key"
+	// FieldChannel holds the string denoting the channel field in the database.
+	FieldChannel = "channel"
 	// Table holds the table name of the notificationevent in the database.
 	Table = "notification_events"
 )
@@ -34,6 +42,10 @@ var Columns = []string{
 	FieldNotificationID,
 	FieldType,
 	FieldDetail,
+	FieldApplicationID,
+	FieldEnvironmentID,
+	FieldWorkflowKey,
+	FieldChannel,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -56,6 +68,10 @@ var (
 	Interceptors [1]ent.Interceptor
 	// TypeValidator is a validator for the "type" field. It is called by the builders before save.
 	TypeValidator func(string) error
+	// WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	WorkflowKeyValidator func(string) error
+	// ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	ChannelValidator func(string) error
 )
 
 // OrderOption defines the ordering options for the NotificationEvent queries.
@@ -84,4 +100,24 @@ func ByNotificationID(opts ...sql.OrderTermOption) OrderOption {
 // ByType orders the results by the type field.
 func ByType(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldType, opts...).ToFunc()
+}
+
+// ByApplicationID orders the results by the application_id field.
+func ByApplicationID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldApplicationID, opts...).ToFunc()
+}
+
+// ByEnvironmentID orders the results by the environment_id field.
+func ByEnvironmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnvironmentID, opts...).ToFunc()
+}
+
+// ByWorkflowKey orders the results by the workflow_key field.
+func ByWorkflowKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWorkflowKey, opts...).ToFunc()
+}
+
+// ByChannel orders the results by the channel field.
+func ByChannel(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldChannel, opts...).ToFunc()
 }

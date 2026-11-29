@@ -54,6 +54,10 @@ func TestSweeper(t *testing.T) {
 		assert.NotNil(t, got.TerminalAt)
 		assert.Equal(t, 0, e.usage(t, n.ID), "not billed")
 	}
+	var dims int
+	require.NoError(t, e.db.QueryRowContext(ctx, `SELECT count(*) FROM notification_events WHERE notification_id = $1 AND type = 'sent_unconfirmed'
+		AND application_id = $2 AND workflow_key = 'k' AND channel = 'email'`, stale.ID, stale.ApplicationID).Scan(&dims))
+	assert.Equal(t, 1, dims, "sweeper events carry the rollup dimensions")
 	assert.Equal(t, store.NotifSent, e.get(t, tid, platformSMS.ID).Status, "billed on sent: never swept")
 	assert.Equal(t, store.NotifSent, e.get(t, tid, push.ID).Status, "billed on sent: never swept")
 	assert.Equal(t, store.NotifDelivered, e.get(t, tid, delivered.ID).Status)

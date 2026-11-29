@@ -129,6 +129,16 @@ type Config struct {
 	// SuspensionEnforce lets the reputation job suspend platform email;
 	// false only logs tenants over the thresholds (ADR-015 §6).
 	SuspensionEnforce bool `env:"SUSPENSION_ENFORCE" envDefault:"false"`
+	// PurgeEnforce lets the scheduler clear personal data past each tenant's
+	// retention; false is a dry run that only counts (ADR-016 §6).
+	PurgeEnforce bool `env:"PURGE_ENFORCE" envDefault:"false"`
+	// PartitionDropEnforce lets the scheduler drop notification partitions,
+	// runs and snapshots older than 100 days; false is a dry run.
+	PartitionDropEnforce bool `env:"PARTITION_DROP_ENFORCE" envDefault:"false"`
+	// AlertsEnabled lets the scheduler evaluate tenant alert rules and
+	// trigger their workflows (ADR-016 §9). The scheduler then needs the
+	// same key provider and RECIPIENT_HASH_KEY as the API.
+	AlertsEnabled bool `env:"ALERTS_ENABLED" envDefault:"false"`
 	// DispatchConcurrency is the in-flight handlers per channel per task.
 	DispatchConcurrency int `env:"DISPATCH_CONCURRENCY" envDefault:"10"`
 

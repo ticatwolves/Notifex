@@ -52,3 +52,8 @@ These refine the encryption design above without changing the decision:
 ## Consequences / follow-ups
 - Policy entity gains `payload_retention_days` (1–7). Audit event on change. Trigger API validates `schedule_at ≤ now + 7d`.
 - docs/03, docs/02 §Security, docs/06 (decryption isolation tests, purge-job tests, "no PII after retention" test), docs/10 (KMS key, partition jobs, storage sizing).
+
+## Amendment (2026-11-28, Phase 5, ADR-016 §6)
+- The purge job clears `recipient`, `rendered_content` and `vendor_response` (and sets `purged_at`) once a notification is past its tenant's retention measured from `terminal_at`; it never touches a notification without `terminal_at`. The run's `payload` is cleared when its last notification is purged, so a payload lives at most retention + the 48 h dispatch window.
+- Partition drop uses a 100-day cutoff on top of `partition.Manager`'s 90-day guard. Both jobs ship as dry runs (`PURGE_ENFORCE`, `PARTITION_DROP_ENFORCE`).
+- Aggregates (`notification_rollups_*`, `error_rollups_daily`) are kept up to 400 days; they hold nothing below workflow and channel level.

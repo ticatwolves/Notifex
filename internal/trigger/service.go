@@ -46,6 +46,11 @@ var (
 	ErrWorkflowNotActive   = errors.New("trigger: workflow is not active")
 	ErrIdempotencyConflict = errors.New("trigger: idempotency key reused with a different request")
 	ErrScheduleHorizon     = errors.New("trigger: schedule_at is more than 7 days ahead")
+	// ErrPayloadExpired: the run's payload or the recipient was purged.
+	ErrPayloadExpired = errors.New("trigger: the payload was purged after the retention period")
+	// ErrReplayConflict: not replayable now (status, a pending replay, a
+	// canceled run).
+	ErrReplayConflict = errors.New("trigger: notification can't be replayed")
 )
 
 // Per-notification error codes (ADR-014 §3).
@@ -91,6 +96,10 @@ type Request struct {
 	ScheduleAt     *time.Time     `json:"schedule_at,omitempty"`
 	IdempotencyKey string         `json:"-"`
 	Source         string         `json:"-"`
+	// Actor overrides the run's actor (default: the principal's API key),
+	// for runs Notifex starts itself (tenant alerts, ADR-016 §9).
+	ActorType store.ActorType `json:"-"`
+	ActorID   string          `json:"-"`
 }
 
 // Outcome is one notification's state in the response.
@@ -115,6 +124,10 @@ type Result struct {
 type Config struct {
 	RecipientHashKey    []byte
 	PlatformSMSDailyCap int
+	// Event streams (ADR-016 §8); zero values take the defaults.
+	StreamPoll  time.Duration // DefaultStreamPoll
+	StreamMax   time.Duration // DefaultStreamMax
+	StreamGrace time.Duration // DefaultStreamGrace
 }
 
 // Service implements trigger intake and run reads.
@@ -131,6 +144,9 @@ type Service struct {
 	schemaMu sync.Mutex
 	schemas  map[string]*workflow.PayloadSchema
 
+	streamsMu sync.Mutex
+	streams   map[uuid.UUID]int // open streams per API key (this process)
+
 	mRequests  *prometheus.CounterVec
 	mNotifs    *prometheus.CounterVec
 	mDuration  prometheus.Histogram
@@ -143,7 +159,7 @@ func NewService(st store.Store, settings Settings, creds Resolver, cipher crypto
 ) *Service {
 	s := &Service{
 		st: st, settings: settings, creds: creds, cipher: cipher, pub: pub, cfg: cfg, log: log, now: time.Now,
-		schemas: map[string]*workflow.PayloadSchema{},
+		schemas: map[string]*workflow.PayloadSchema{}, streams: map[uuid.UUID]int{},
 		mRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "notifex_trigger_requests_total", Help: "Trigger requests by outcome.",
 		}, []string{"outcome"}),
@@ -287,6 +303,9 @@ func (s *Service) Accept(ctx context.Context, p auth.Principal, req Request) (re
 		ID: runID, ApplicationID: p.ApplicationID, EnvironmentID: p.EnvironmentID, WorkflowID: wf.ID, WorkflowKey: wf.Key,
 		SnapshotHash: plan.hash, Payload: payloadCT, Context: req.Context, Source: req.Source,
 		ActorType: string(store.ActorAPIKey), ActorID: p.APIKeyID.String(), ScheduleAt: req.ScheduleAt,
+	}
+	if req.ActorType != "" {
+		run.ActorType, run.ActorID = string(req.ActorType), req.ActorID
 	}
 	if req.IdempotencyKey != "" {
 		run.IdempotencyKey = &req.IdempotencyKey
@@ -557,7 +576,7 @@ func (s *Service) buildNotifications(ctx context.Context, p auth.Principal, runI
 			addr, required := r.address(ch)
 			n := store.Notification{
 				ID: id, RunID: runID, ApplicationID: p.ApplicationID, EnvironmentID: p.EnvironmentID, ActionID: ap.action.ID,
-				Channel: ch, Status: initial, RecipientMasked: mask(ch, addr), RecipientRef: r.ID,
+				Channel: ch, Status: initial, RecipientMasked: mask(ch, addr), RecipientRef: r.ID, WorkflowKey: req.Workflow,
 				RecipientHash: hashAddress(s.cfg.RecipientHashKey, ch, addr),
 			}
 			if ap.cred != nil {
@@ -669,7 +688,7 @@ func acceptEvents(notifs []store.Notification) []store.NotificationEvent {
 		if n.LastErrorCode != "" {
 			detail["code"] = n.LastErrorCode
 		}
-		evs[i] = store.NotificationEvent{ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: "accepted", Detail: detail}
+		evs[i] = store.EventFor(n, "accepted", detail)
 		if n.Status == store.NotifFailed {
 			evs[i].Type = "rejected"
 		}
@@ -764,6 +783,11 @@ func (s *Service) outcomes(ctx context.Context, tid store.TenantID, run store.Ru
 	if err != nil {
 		return nil, fmt.Errorf("trigger: %w", err)
 	}
+	return OutcomesOf(run, ns), nil
+}
+
+// OutcomesOf is the per-notification view of a run's notifications.
+func OutcomesOf(run store.Run, ns []store.Notification) []Outcome {
 	out := make([]Outcome, len(ns))
 	for i, n := range ns {
 		out[i] = Outcome{ID: n.ID, Channel: n.Channel, RecipientRef: n.RecipientRef, Status: n.Status, ErrorCode: n.LastErrorCode, ErrorMessage: n.LastError}
@@ -772,5 +796,5 @@ func (s *Service) outcomes(ctx context.Context, tid store.TenantID, run store.Ru
 			out[i].RetryAfter = &r
 		}
 	}
-	return out, nil
+	return out
 }

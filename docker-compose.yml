@@ -27,6 +27,9 @@ x-core: &core
     PLATFORM_SMS_DAILY_CAP: "1000000"  # local: room for repeated load smokes (mock vendor)
     SWEEPER_ENFORCE: "true"            # local: receipt jobs change state (dry run elsewhere until enabled)
     SUSPENSION_ENFORCE: "true"
+    PURGE_ENFORCE: "true"              # local: retention jobs act (dry run elsewhere until enabled)
+    PARTITION_DROP_ENFORCE: "true"
+    ALERTS_ENABLED: "true"             # local: tenant alert rules are evaluated (off elsewhere until enabled)
     # API_KEY_PEPPER / NOTIFEX_LOCAL_MASTER_KEY default to public dev values
     # in local (internal/config); set them in .env to override.
   depends_on:

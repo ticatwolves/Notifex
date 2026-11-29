@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/ticatwolves/notifex/ent/action"
+	"github.com/ticatwolves/notifex/ent/alertrule"
 	"github.com/ticatwolves/notifex/ent/apikey"
 	"github.com/ticatwolves/notifex/ent/application"
 	"github.com/ticatwolves/notifex/ent/auditevent"
@@ -23,11 +24,14 @@ import (
 	"github.com/ticatwolves/notifex/ent/dispatchoutbox"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/ent/environment"
+	"github.com/ticatwolves/notifex/ent/errorrollupdaily"
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/ent/membership"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/notificationrollupdaily"
+	"github.com/ticatwolves/notifex/ent/notificationrolluphourly"
 	"github.com/ticatwolves/notifex/ent/oauthstate"
 	"github.com/ticatwolves/notifex/ent/operator"
 	"github.com/ticatwolves/notifex/ent/operatorsession"
@@ -41,6 +45,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
 	"github.com/ticatwolves/notifex/ent/tenant"
+	"github.com/ticatwolves/notifex/ent/usagedaily"
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
@@ -106,40 +111,45 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			apikey.Table:            apikey.ValidColumn,
-			action.Table:            action.ValidColumn,
-			application.Table:       application.ValidColumn,
-			auditevent.Table:        auditevent.ValidColumn,
-			auththrottle.Table:      auththrottle.ValidColumn,
-			brandprofile.Table:      brandprofile.ValidColumn,
-			channelcredential.Table: channelcredential.ValidColumn,
-			configsnapshot.Table:    configsnapshot.ValidColumn,
-			dispatchoutbox.Table:    dispatchoutbox.ValidColumn,
-			emailtoken.Table:        emailtoken.ValidColumn,
-			environment.Table:       environment.ValidColumn,
-			idempotencyrecord.Table: idempotencyrecord.ValidColumn,
-			invitation.Table:        invitation.ValidColumn,
-			membership.Table:        membership.ValidColumn,
-			notification.Table:      notification.ValidColumn,
-			notificationevent.Table: notificationevent.ValidColumn,
-			oauthstate.Table:        oauthstate.ValidColumn,
-			operator.Table:          operator.ValidColumn,
-			operatorsession.Table:   operatorsession.ValidColumn,
-			platformsmstotal.Table:  platformsmstotal.ValidColumn,
-			platformsmsusage.Table:  platformsmsusage.ValidColumn,
-			run.Table:               run.ValidColumn,
-			scheduleddispatch.Table: scheduleddispatch.ValidColumn,
-			schedulerlease.Table:    schedulerlease.ValidColumn,
-			senderreputation.Table:  senderreputation.ValidColumn,
-			sendingpolicy.Table:     sendingpolicy.ValidColumn,
-			session.Table:           session.ValidColumn,
-			template.Table:          template.ValidColumn,
-			tenant.Table:            tenant.ValidColumn,
-			usagerecord.Table:       usagerecord.ValidColumn,
-			user.Table:              user.ValidColumn,
-			useridentity.Table:      useridentity.ValidColumn,
-			vendorevent.Table:       vendorevent.ValidColumn,
-			workflow.Table:          workflow.ValidColumn,
+			apikey.Table:                   apikey.ValidColumn,
+			action.Table:                   action.ValidColumn,
+			alertrule.Table:                alertrule.ValidColumn,
+			application.Table:              application.ValidColumn,
+			auditevent.Table:               auditevent.ValidColumn,
+			auththrottle.Table:             auththrottle.ValidColumn,
+			brandprofile.Table:             brandprofile.ValidColumn,
+			channelcredential.Table:        channelcredential.ValidColumn,
+			configsnapshot.Table:           configsnapshot.ValidColumn,
+			dispatchoutbox.Table:           dispatchoutbox.ValidColumn,
+			emailtoken.Table:               emailtoken.ValidColumn,
+			environment.Table:              environment.ValidColumn,
+			errorrollupdaily.Table:         errorrollupdaily.ValidColumn,
+			idempotencyrecord.Table:        idempotencyrecord.ValidColumn,
+			invitation.Table:               invitation.ValidColumn,
+			membership.Table:               membership.ValidColumn,
+			notification.Table:             notification.ValidColumn,
+			notificationevent.Table:        notificationevent.ValidColumn,
+			notificationrollupdaily.Table:  notificationrollupdaily.ValidColumn,
+			notificationrolluphourly.Table: notificationrolluphourly.ValidColumn,
+			oauthstate.Table:               oauthstate.ValidColumn,
+			operator.Table:                 operator.ValidColumn,
+			operatorsession.Table:          operatorsession.ValidColumn,
+			platformsmstotal.Table:         platformsmstotal.ValidColumn,
+			platformsmsusage.Table:         platformsmsusage.ValidColumn,
+			run.Table:                      run.ValidColumn,
+			scheduleddispatch.Table:        scheduleddispatch.ValidColumn,
+			schedulerlease.Table:           schedulerlease.ValidColumn,
+			senderreputation.Table:         senderreputation.ValidColumn,
+			sendingpolicy.Table:            sendingpolicy.ValidColumn,
+			session.Table:                  session.ValidColumn,
+			template.Table:                 template.ValidColumn,
+			tenant.Table:                   tenant.ValidColumn,
+			usagedaily.Table:               usagedaily.ValidColumn,
+			usagerecord.Table:              usagerecord.ValidColumn,
+			user.Table:                     user.ValidColumn,
+			useridentity.Table:             useridentity.ValidColumn,
+			vendorevent.Table:              vendorevent.ValidColumn,
+			workflow.Table:                 workflow.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

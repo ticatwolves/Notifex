@@ -323,6 +323,34 @@ func (_c *NotificationCreate) SetNillablePurgedAt(v *time.Time) *NotificationCre
 	return _c
 }
 
+// SetWorkflowKey sets the "workflow_key" field.
+func (_c *NotificationCreate) SetWorkflowKey(v string) *NotificationCreate {
+	_c.mutation.SetWorkflowKey(v)
+	return _c
+}
+
+// SetNillableWorkflowKey sets the "workflow_key" field if the given value is not nil.
+func (_c *NotificationCreate) SetNillableWorkflowKey(v *string) *NotificationCreate {
+	if v != nil {
+		_c.SetWorkflowKey(*v)
+	}
+	return _c
+}
+
+// SetReplayOf sets the "replay_of" field.
+func (_c *NotificationCreate) SetReplayOf(v uuid.UUID) *NotificationCreate {
+	_c.mutation.SetReplayOf(v)
+	return _c
+}
+
+// SetNillableReplayOf sets the "replay_of" field if the given value is not nil.
+func (_c *NotificationCreate) SetNillableReplayOf(v *uuid.UUID) *NotificationCreate {
+	if v != nil {
+		_c.SetReplayOf(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *NotificationCreate) SetID(v uuid.UUID) *NotificationCreate {
 	_c.mutation.SetID(v)
@@ -409,6 +437,10 @@ func (_c *NotificationCreate) defaults() error {
 	if _, ok := _c.mutation.VendorMessageID(); !ok {
 		v := notification.DefaultVendorMessageID
 		_c.mutation.SetVendorMessageID(v)
+	}
+	if _, ok := _c.mutation.WorkflowKey(); !ok {
+		v := notification.DefaultWorkflowKey
+		_c.mutation.SetWorkflowKey(v)
 	}
 	return nil
 }
@@ -523,6 +555,14 @@ func (_c *NotificationCreate) check() error {
 	if v, ok := _c.mutation.VendorMessageID(); ok {
 		if err := notification.VendorMessageIDValidator(v); err != nil {
 			return &ValidationError{Name: "vendor_message_id", err: fmt.Errorf(`ent: validator failed for field "Notification.vendor_message_id": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.WorkflowKey(); !ok {
+		return &ValidationError{Name: "workflow_key", err: errors.New(`ent: missing required field "Notification.workflow_key"`)}
+	}
+	if v, ok := _c.mutation.WorkflowKey(); ok {
+		if err := notification.WorkflowKeyValidator(v); err != nil {
+			return &ValidationError{Name: "workflow_key", err: fmt.Errorf(`ent: validator failed for field "Notification.workflow_key": %w`, err)}
 		}
 	}
 	return nil
@@ -675,6 +715,14 @@ func (_c *NotificationCreate) createSpec() (*Notification, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.PurgedAt(); ok {
 		_spec.SetField(notification.FieldPurgedAt, field.TypeTime, value)
 		_node.PurgedAt = &value
+	}
+	if value, ok := _c.mutation.WorkflowKey(); ok {
+		_spec.SetField(notification.FieldWorkflowKey, field.TypeString, value)
+		_node.WorkflowKey = value
+	}
+	if value, ok := _c.mutation.ReplayOf(); ok {
+		_spec.SetField(notification.FieldReplayOf, field.TypeUUID, value)
+		_node.ReplayOf = &value
 	}
 	return _node, _spec
 }

@@ -24,6 +24,7 @@ var matrix = map[Capability][4]bool{
 	ManageMembers:        {false, false, true, true},
 	ManageSettings:       {false, false, true, true},
 	ViewAudit:            {false, false, true, true},
+	ViewUsage:            {false, false, true, true},
 	DeleteTenant:         {false, false, false, true},
 	ManageBilling:        {false, false, false, true},
 	TransferOwnership:    {false, false, false, true},

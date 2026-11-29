@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/ticatwolves/notifex/ent/action"
+	"github.com/ticatwolves/notifex/ent/alertrule"
 	"github.com/ticatwolves/notifex/ent/apikey"
 	"github.com/ticatwolves/notifex/ent/application"
 	"github.com/ticatwolves/notifex/ent/auditevent"
@@ -17,11 +18,14 @@ import (
 	"github.com/ticatwolves/notifex/ent/dispatchoutbox"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/ent/environment"
+	"github.com/ticatwolves/notifex/ent/errorrollupdaily"
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/ent/membership"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/notificationrollupdaily"
+	"github.com/ticatwolves/notifex/ent/notificationrolluphourly"
 	"github.com/ticatwolves/notifex/ent/oauthstate"
 	"github.com/ticatwolves/notifex/ent/operator"
 	"github.com/ticatwolves/notifex/ent/operatorsession"
@@ -36,6 +40,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
 	"github.com/ticatwolves/notifex/ent/tenant"
+	"github.com/ticatwolves/notifex/ent/usagedaily"
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
@@ -145,6 +150,89 @@ func init() {
 	actionDescID := actionMixinFields0[0].Descriptor()
 	// action.DefaultID holds the default value on creation for the id field.
 	action.DefaultID = actionDescID.Default.(func() uuid.UUID)
+	alertruleMixin := schema.AlertRule{}.Mixin()
+	alertruleMixinHooks1 := alertruleMixin[1].Hooks()
+	alertrule.Hooks[0] = alertruleMixinHooks1[0]
+	alertruleMixinInters1 := alertruleMixin[1].Interceptors()
+	alertrule.Interceptors[0] = alertruleMixinInters1[0]
+	alertruleMixinFields0 := alertruleMixin[0].Fields()
+	_ = alertruleMixinFields0
+	alertruleMixinFields2 := alertruleMixin[2].Fields()
+	_ = alertruleMixinFields2
+	alertruleFields := schema.AlertRule{}.Fields()
+	_ = alertruleFields
+	// alertruleDescCreatedAt is the schema descriptor for created_at field.
+	alertruleDescCreatedAt := alertruleMixinFields2[0].Descriptor()
+	// alertrule.DefaultCreatedAt holds the default value on creation for the created_at field.
+	alertrule.DefaultCreatedAt = alertruleDescCreatedAt.Default.(func() time.Time)
+	// alertruleDescUpdatedAt is the schema descriptor for updated_at field.
+	alertruleDescUpdatedAt := alertruleMixinFields2[1].Descriptor()
+	// alertrule.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	alertrule.DefaultUpdatedAt = alertruleDescUpdatedAt.Default.(func() time.Time)
+	// alertrule.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	alertrule.UpdateDefaultUpdatedAt = alertruleDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// alertruleDescName is the schema descriptor for name field.
+	alertruleDescName := alertruleFields[1].Descriptor()
+	// alertrule.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	alertrule.NameValidator = func() func(string) error {
+		validators := alertruleDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// alertruleDescWindowMinutes is the schema descriptor for window_minutes field.
+	alertruleDescWindowMinutes := alertruleFields[4].Descriptor()
+	// alertrule.WindowMinutesValidator is a validator for the "window_minutes" field. It is called by the builders before save.
+	alertrule.WindowMinutesValidator = alertruleDescWindowMinutes.Validators[0].(func(int) error)
+	// alertruleDescCooldownMinutes is the schema descriptor for cooldown_minutes field.
+	alertruleDescCooldownMinutes := alertruleFields[5].Descriptor()
+	// alertrule.DefaultCooldownMinutes holds the default value on creation for the cooldown_minutes field.
+	alertrule.DefaultCooldownMinutes = alertruleDescCooldownMinutes.Default.(int)
+	// alertrule.CooldownMinutesValidator is a validator for the "cooldown_minutes" field. It is called by the builders before save.
+	alertrule.CooldownMinutesValidator = alertruleDescCooldownMinutes.Validators[0].(func(int) error)
+	// alertruleDescFilterWorkflow is the schema descriptor for filter_workflow field.
+	alertruleDescFilterWorkflow := alertruleFields[6].Descriptor()
+	// alertrule.FilterWorkflowValidator is a validator for the "filter_workflow" field. It is called by the builders before save.
+	alertrule.FilterWorkflowValidator = alertruleDescFilterWorkflow.Validators[0].(func(string) error)
+	// alertruleDescFilterChannel is the schema descriptor for filter_channel field.
+	alertruleDescFilterChannel := alertruleFields[7].Descriptor()
+	// alertrule.FilterChannelValidator is a validator for the "filter_channel" field. It is called by the builders before save.
+	alertrule.FilterChannelValidator = alertruleDescFilterChannel.Validators[0].(func(string) error)
+	// alertruleDescWorkflow is the schema descriptor for workflow field.
+	alertruleDescWorkflow := alertruleFields[8].Descriptor()
+	// alertrule.WorkflowValidator is a validator for the "workflow" field. It is called by the builders before save.
+	alertrule.WorkflowValidator = func() func(string) error {
+		validators := alertruleDescWorkflow.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(workflow string) error {
+			for _, fn := range fns {
+				if err := fn(workflow); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// alertruleDescEnabled is the schema descriptor for enabled field.
+	alertruleDescEnabled := alertruleFields[9].Descriptor()
+	// alertrule.DefaultEnabled holds the default value on creation for the enabled field.
+	alertrule.DefaultEnabled = alertruleDescEnabled.Default.(bool)
+	// alertruleDescID is the schema descriptor for id field.
+	alertruleDescID := alertruleMixinFields0[0].Descriptor()
+	// alertrule.DefaultID holds the default value on creation for the id field.
+	alertrule.DefaultID = alertruleDescID.Default.(func() uuid.UUID)
 	applicationMixin := schema.Application{}.Mixin()
 	applicationMixinHooks1 := applicationMixin[1].Hooks()
 	application.Hooks[0] = applicationMixinHooks1[0]
@@ -463,6 +551,37 @@ func init() {
 	environmentDescID := environmentMixinFields0[0].Descriptor()
 	// environment.DefaultID holds the default value on creation for the id field.
 	environment.DefaultID = environmentDescID.Default.(func() uuid.UUID)
+	errorrollupdailyMixin := schema.ErrorRollupDaily{}.Mixin()
+	errorrollupdailyMixinHooks1 := errorrollupdailyMixin[1].Hooks()
+	errorrollupdaily.Hooks[0] = errorrollupdailyMixinHooks1[0]
+	errorrollupdailyMixinInters1 := errorrollupdailyMixin[1].Interceptors()
+	errorrollupdaily.Interceptors[0] = errorrollupdailyMixinInters1[0]
+	errorrollupdailyMixinFields0 := errorrollupdailyMixin[0].Fields()
+	_ = errorrollupdailyMixinFields0
+	errorrollupdailyFields := schema.ErrorRollupDaily{}.Fields()
+	_ = errorrollupdailyFields
+	// errorrollupdailyDescWorkflowKey is the schema descriptor for workflow_key field.
+	errorrollupdailyDescWorkflowKey := errorrollupdailyFields[2].Descriptor()
+	// errorrollupdaily.WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	errorrollupdaily.WorkflowKeyValidator = errorrollupdailyDescWorkflowKey.Validators[0].(func(string) error)
+	// errorrollupdailyDescChannel is the schema descriptor for channel field.
+	errorrollupdailyDescChannel := errorrollupdailyFields[3].Descriptor()
+	// errorrollupdaily.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	errorrollupdaily.ChannelValidator = errorrollupdailyDescChannel.Validators[0].(func(string) error)
+	// errorrollupdailyDescCode is the schema descriptor for code field.
+	errorrollupdailyDescCode := errorrollupdailyFields[5].Descriptor()
+	// errorrollupdaily.CodeValidator is a validator for the "code" field. It is called by the builders before save.
+	errorrollupdaily.CodeValidator = errorrollupdailyDescCode.Validators[0].(func(string) error)
+	// errorrollupdailyDescCount is the schema descriptor for count field.
+	errorrollupdailyDescCount := errorrollupdailyFields[6].Descriptor()
+	// errorrollupdaily.DefaultCount holds the default value on creation for the count field.
+	errorrollupdaily.DefaultCount = errorrollupdailyDescCount.Default.(int64)
+	// errorrollupdaily.CountValidator is a validator for the "count" field. It is called by the builders before save.
+	errorrollupdaily.CountValidator = errorrollupdailyDescCount.Validators[0].(func(int64) error)
+	// errorrollupdailyDescID is the schema descriptor for id field.
+	errorrollupdailyDescID := errorrollupdailyMixinFields0[0].Descriptor()
+	// errorrollupdaily.DefaultID holds the default value on creation for the id field.
+	errorrollupdaily.DefaultID = errorrollupdailyDescID.Default.(func() uuid.UUID)
 	idempotencyrecordMixin := schema.IdempotencyRecord{}.Mixin()
 	idempotencyrecordMixinHooks1 := idempotencyrecordMixin[1].Hooks()
 	idempotencyrecord.Hooks[0] = idempotencyrecordMixinHooks1[0]
@@ -625,6 +744,12 @@ func init() {
 	notification.DefaultVendorMessageID = notificationDescVendorMessageID.Default.(string)
 	// notification.VendorMessageIDValidator is a validator for the "vendor_message_id" field. It is called by the builders before save.
 	notification.VendorMessageIDValidator = notificationDescVendorMessageID.Validators[0].(func(string) error)
+	// notificationDescWorkflowKey is the schema descriptor for workflow_key field.
+	notificationDescWorkflowKey := notificationFields[29].Descriptor()
+	// notification.DefaultWorkflowKey holds the default value on creation for the workflow_key field.
+	notification.DefaultWorkflowKey = notificationDescWorkflowKey.Default.(string)
+	// notification.WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	notification.WorkflowKeyValidator = notificationDescWorkflowKey.Validators[0].(func(string) error)
 	notificationeventMixin := schema.NotificationEvent{}.Mixin()
 	notificationeventMixinHooks0 := notificationeventMixin[0].Hooks()
 	notificationevent.Hooks[0] = notificationeventMixinHooks0[0]
@@ -650,6 +775,164 @@ func init() {
 			return nil
 		}
 	}()
+	// notificationeventDescWorkflowKey is the schema descriptor for workflow_key field.
+	notificationeventDescWorkflowKey := notificationeventFields[7].Descriptor()
+	// notificationevent.WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	notificationevent.WorkflowKeyValidator = notificationeventDescWorkflowKey.Validators[0].(func(string) error)
+	// notificationeventDescChannel is the schema descriptor for channel field.
+	notificationeventDescChannel := notificationeventFields[8].Descriptor()
+	// notificationevent.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	notificationevent.ChannelValidator = notificationeventDescChannel.Validators[0].(func(string) error)
+	notificationrollupdailyMixin := schema.NotificationRollupDaily{}.Mixin()
+	notificationrollupdailyMixinHooks1 := notificationrollupdailyMixin[1].Hooks()
+	notificationrollupdaily.Hooks[0] = notificationrollupdailyMixinHooks1[0]
+	notificationrollupdailyMixinInters1 := notificationrollupdailyMixin[1].Interceptors()
+	notificationrollupdaily.Interceptors[0] = notificationrollupdailyMixinInters1[0]
+	notificationrollupdailyMixinFields0 := notificationrollupdailyMixin[0].Fields()
+	_ = notificationrollupdailyMixinFields0
+	notificationrollupdailyFields := schema.NotificationRollupDaily{}.Fields()
+	_ = notificationrollupdailyFields
+	// notificationrollupdailyDescWorkflowKey is the schema descriptor for workflow_key field.
+	notificationrollupdailyDescWorkflowKey := notificationrollupdailyFields[2].Descriptor()
+	// notificationrollupdaily.WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	notificationrollupdaily.WorkflowKeyValidator = notificationrollupdailyDescWorkflowKey.Validators[0].(func(string) error)
+	// notificationrollupdailyDescChannel is the schema descriptor for channel field.
+	notificationrollupdailyDescChannel := notificationrollupdailyFields[3].Descriptor()
+	// notificationrollupdaily.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	notificationrollupdaily.ChannelValidator = notificationrollupdailyDescChannel.Validators[0].(func(string) error)
+	// notificationrollupdailyDescAccepted is the schema descriptor for accepted field.
+	notificationrollupdailyDescAccepted := notificationrollupdailyFields[5].Descriptor()
+	// notificationrollupdaily.DefaultAccepted holds the default value on creation for the accepted field.
+	notificationrollupdaily.DefaultAccepted = notificationrollupdailyDescAccepted.Default.(int64)
+	// notificationrollupdaily.AcceptedValidator is a validator for the "accepted" field. It is called by the builders before save.
+	notificationrollupdaily.AcceptedValidator = notificationrollupdailyDescAccepted.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescSent is the schema descriptor for sent field.
+	notificationrollupdailyDescSent := notificationrollupdailyFields[6].Descriptor()
+	// notificationrollupdaily.DefaultSent holds the default value on creation for the sent field.
+	notificationrollupdaily.DefaultSent = notificationrollupdailyDescSent.Default.(int64)
+	// notificationrollupdaily.SentValidator is a validator for the "sent" field. It is called by the builders before save.
+	notificationrollupdaily.SentValidator = notificationrollupdailyDescSent.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescDelivered is the schema descriptor for delivered field.
+	notificationrollupdailyDescDelivered := notificationrollupdailyFields[7].Descriptor()
+	// notificationrollupdaily.DefaultDelivered holds the default value on creation for the delivered field.
+	notificationrollupdaily.DefaultDelivered = notificationrollupdailyDescDelivered.Default.(int64)
+	// notificationrollupdaily.DeliveredValidator is a validator for the "delivered" field. It is called by the builders before save.
+	notificationrollupdaily.DeliveredValidator = notificationrollupdailyDescDelivered.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescFailed is the schema descriptor for failed field.
+	notificationrollupdailyDescFailed := notificationrollupdailyFields[8].Descriptor()
+	// notificationrollupdaily.DefaultFailed holds the default value on creation for the failed field.
+	notificationrollupdaily.DefaultFailed = notificationrollupdailyDescFailed.Default.(int64)
+	// notificationrollupdaily.FailedValidator is a validator for the "failed" field. It is called by the builders before save.
+	notificationrollupdaily.FailedValidator = notificationrollupdailyDescFailed.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescSentUnconfirmed is the schema descriptor for sent_unconfirmed field.
+	notificationrollupdailyDescSentUnconfirmed := notificationrollupdailyFields[9].Descriptor()
+	// notificationrollupdaily.DefaultSentUnconfirmed holds the default value on creation for the sent_unconfirmed field.
+	notificationrollupdaily.DefaultSentUnconfirmed = notificationrollupdailyDescSentUnconfirmed.Default.(int64)
+	// notificationrollupdaily.SentUnconfirmedValidator is a validator for the "sent_unconfirmed" field. It is called by the builders before save.
+	notificationrollupdaily.SentUnconfirmedValidator = notificationrollupdailyDescSentUnconfirmed.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescExpired is the schema descriptor for expired field.
+	notificationrollupdailyDescExpired := notificationrollupdailyFields[10].Descriptor()
+	// notificationrollupdaily.DefaultExpired holds the default value on creation for the expired field.
+	notificationrollupdaily.DefaultExpired = notificationrollupdailyDescExpired.Default.(int64)
+	// notificationrollupdaily.ExpiredValidator is a validator for the "expired" field. It is called by the builders before save.
+	notificationrollupdaily.ExpiredValidator = notificationrollupdailyDescExpired.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescCanceled is the schema descriptor for canceled field.
+	notificationrollupdailyDescCanceled := notificationrollupdailyFields[11].Descriptor()
+	// notificationrollupdaily.DefaultCanceled holds the default value on creation for the canceled field.
+	notificationrollupdaily.DefaultCanceled = notificationrollupdailyDescCanceled.Default.(int64)
+	// notificationrollupdaily.CanceledValidator is a validator for the "canceled" field. It is called by the builders before save.
+	notificationrollupdaily.CanceledValidator = notificationrollupdailyDescCanceled.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescDeferred is the schema descriptor for deferred field.
+	notificationrollupdailyDescDeferred := notificationrollupdailyFields[12].Descriptor()
+	// notificationrollupdaily.DefaultDeferred holds the default value on creation for the deferred field.
+	notificationrollupdaily.DefaultDeferred = notificationrollupdailyDescDeferred.Default.(int64)
+	// notificationrollupdaily.DeferredValidator is a validator for the "deferred" field. It is called by the builders before save.
+	notificationrollupdaily.DeferredValidator = notificationrollupdailyDescDeferred.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescRetrying is the schema descriptor for retrying field.
+	notificationrollupdailyDescRetrying := notificationrollupdailyFields[13].Descriptor()
+	// notificationrollupdaily.DefaultRetrying holds the default value on creation for the retrying field.
+	notificationrollupdaily.DefaultRetrying = notificationrollupdailyDescRetrying.Default.(int64)
+	// notificationrollupdaily.RetryingValidator is a validator for the "retrying" field. It is called by the builders before save.
+	notificationrollupdaily.RetryingValidator = notificationrollupdailyDescRetrying.Validators[0].(func(int64) error)
+	// notificationrollupdailyDescID is the schema descriptor for id field.
+	notificationrollupdailyDescID := notificationrollupdailyMixinFields0[0].Descriptor()
+	// notificationrollupdaily.DefaultID holds the default value on creation for the id field.
+	notificationrollupdaily.DefaultID = notificationrollupdailyDescID.Default.(func() uuid.UUID)
+	notificationrolluphourlyMixin := schema.NotificationRollupHourly{}.Mixin()
+	notificationrolluphourlyMixinHooks1 := notificationrolluphourlyMixin[1].Hooks()
+	notificationrolluphourly.Hooks[0] = notificationrolluphourlyMixinHooks1[0]
+	notificationrolluphourlyMixinInters1 := notificationrolluphourlyMixin[1].Interceptors()
+	notificationrolluphourly.Interceptors[0] = notificationrolluphourlyMixinInters1[0]
+	notificationrolluphourlyMixinFields0 := notificationrolluphourlyMixin[0].Fields()
+	_ = notificationrolluphourlyMixinFields0
+	notificationrolluphourlyFields := schema.NotificationRollupHourly{}.Fields()
+	_ = notificationrolluphourlyFields
+	// notificationrolluphourlyDescWorkflowKey is the schema descriptor for workflow_key field.
+	notificationrolluphourlyDescWorkflowKey := notificationrolluphourlyFields[2].Descriptor()
+	// notificationrolluphourly.WorkflowKeyValidator is a validator for the "workflow_key" field. It is called by the builders before save.
+	notificationrolluphourly.WorkflowKeyValidator = notificationrolluphourlyDescWorkflowKey.Validators[0].(func(string) error)
+	// notificationrolluphourlyDescChannel is the schema descriptor for channel field.
+	notificationrolluphourlyDescChannel := notificationrolluphourlyFields[3].Descriptor()
+	// notificationrolluphourly.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	notificationrolluphourly.ChannelValidator = notificationrolluphourlyDescChannel.Validators[0].(func(string) error)
+	// notificationrolluphourlyDescAccepted is the schema descriptor for accepted field.
+	notificationrolluphourlyDescAccepted := notificationrolluphourlyFields[5].Descriptor()
+	// notificationrolluphourly.DefaultAccepted holds the default value on creation for the accepted field.
+	notificationrolluphourly.DefaultAccepted = notificationrolluphourlyDescAccepted.Default.(int64)
+	// notificationrolluphourly.AcceptedValidator is a validator for the "accepted" field. It is called by the builders before save.
+	notificationrolluphourly.AcceptedValidator = notificationrolluphourlyDescAccepted.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescSent is the schema descriptor for sent field.
+	notificationrolluphourlyDescSent := notificationrolluphourlyFields[6].Descriptor()
+	// notificationrolluphourly.DefaultSent holds the default value on creation for the sent field.
+	notificationrolluphourly.DefaultSent = notificationrolluphourlyDescSent.Default.(int64)
+	// notificationrolluphourly.SentValidator is a validator for the "sent" field. It is called by the builders before save.
+	notificationrolluphourly.SentValidator = notificationrolluphourlyDescSent.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescDelivered is the schema descriptor for delivered field.
+	notificationrolluphourlyDescDelivered := notificationrolluphourlyFields[7].Descriptor()
+	// notificationrolluphourly.DefaultDelivered holds the default value on creation for the delivered field.
+	notificationrolluphourly.DefaultDelivered = notificationrolluphourlyDescDelivered.Default.(int64)
+	// notificationrolluphourly.DeliveredValidator is a validator for the "delivered" field. It is called by the builders before save.
+	notificationrolluphourly.DeliveredValidator = notificationrolluphourlyDescDelivered.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescFailed is the schema descriptor for failed field.
+	notificationrolluphourlyDescFailed := notificationrolluphourlyFields[8].Descriptor()
+	// notificationrolluphourly.DefaultFailed holds the default value on creation for the failed field.
+	notificationrolluphourly.DefaultFailed = notificationrolluphourlyDescFailed.Default.(int64)
+	// notificationrolluphourly.FailedValidator is a validator for the "failed" field. It is called by the builders before save.
+	notificationrolluphourly.FailedValidator = notificationrolluphourlyDescFailed.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescSentUnconfirmed is the schema descriptor for sent_unconfirmed field.
+	notificationrolluphourlyDescSentUnconfirmed := notificationrolluphourlyFields[9].Descriptor()
+	// notificationrolluphourly.DefaultSentUnconfirmed holds the default value on creation for the sent_unconfirmed field.
+	notificationrolluphourly.DefaultSentUnconfirmed = notificationrolluphourlyDescSentUnconfirmed.Default.(int64)
+	// notificationrolluphourly.SentUnconfirmedValidator is a validator for the "sent_unconfirmed" field. It is called by the builders before save.
+	notificationrolluphourly.SentUnconfirmedValidator = notificationrolluphourlyDescSentUnconfirmed.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescExpired is the schema descriptor for expired field.
+	notificationrolluphourlyDescExpired := notificationrolluphourlyFields[10].Descriptor()
+	// notificationrolluphourly.DefaultExpired holds the default value on creation for the expired field.
+	notificationrolluphourly.DefaultExpired = notificationrolluphourlyDescExpired.Default.(int64)
+	// notificationrolluphourly.ExpiredValidator is a validator for the "expired" field. It is called by the builders before save.
+	notificationrolluphourly.ExpiredValidator = notificationrolluphourlyDescExpired.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescCanceled is the schema descriptor for canceled field.
+	notificationrolluphourlyDescCanceled := notificationrolluphourlyFields[11].Descriptor()
+	// notificationrolluphourly.DefaultCanceled holds the default value on creation for the canceled field.
+	notificationrolluphourly.DefaultCanceled = notificationrolluphourlyDescCanceled.Default.(int64)
+	// notificationrolluphourly.CanceledValidator is a validator for the "canceled" field. It is called by the builders before save.
+	notificationrolluphourly.CanceledValidator = notificationrolluphourlyDescCanceled.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescDeferred is the schema descriptor for deferred field.
+	notificationrolluphourlyDescDeferred := notificationrolluphourlyFields[12].Descriptor()
+	// notificationrolluphourly.DefaultDeferred holds the default value on creation for the deferred field.
+	notificationrolluphourly.DefaultDeferred = notificationrolluphourlyDescDeferred.Default.(int64)
+	// notificationrolluphourly.DeferredValidator is a validator for the "deferred" field. It is called by the builders before save.
+	notificationrolluphourly.DeferredValidator = notificationrolluphourlyDescDeferred.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescRetrying is the schema descriptor for retrying field.
+	notificationrolluphourlyDescRetrying := notificationrolluphourlyFields[13].Descriptor()
+	// notificationrolluphourly.DefaultRetrying holds the default value on creation for the retrying field.
+	notificationrolluphourly.DefaultRetrying = notificationrolluphourlyDescRetrying.Default.(int64)
+	// notificationrolluphourly.RetryingValidator is a validator for the "retrying" field. It is called by the builders before save.
+	notificationrolluphourly.RetryingValidator = notificationrolluphourlyDescRetrying.Validators[0].(func(int64) error)
+	// notificationrolluphourlyDescID is the schema descriptor for id field.
+	notificationrolluphourlyDescID := notificationrolluphourlyMixinFields0[0].Descriptor()
+	// notificationrolluphourly.DefaultID holds the default value on creation for the id field.
+	notificationrolluphourly.DefaultID = notificationrolluphourlyDescID.Default.(func() uuid.UUID)
 	oauthstateMixin := schema.OAuthState{}.Mixin()
 	oauthstateMixinFields0 := oauthstateMixin[0].Fields()
 	_ = oauthstateMixinFields0
@@ -1213,6 +1496,37 @@ func init() {
 	tenantDescID := tenantMixinFields0[0].Descriptor()
 	// tenant.DefaultID holds the default value on creation for the id field.
 	tenant.DefaultID = tenantDescID.Default.(func() uuid.UUID)
+	usagedailyMixin := schema.UsageDaily{}.Mixin()
+	usagedailyMixinHooks1 := usagedailyMixin[1].Hooks()
+	usagedaily.Hooks[0] = usagedailyMixinHooks1[0]
+	usagedailyMixinInters1 := usagedailyMixin[1].Interceptors()
+	usagedaily.Interceptors[0] = usagedailyMixinInters1[0]
+	usagedailyMixinFields0 := usagedailyMixin[0].Fields()
+	_ = usagedailyMixinFields0
+	usagedailyFields := schema.UsageDaily{}.Fields()
+	_ = usagedailyFields
+	// usagedailyDescChannel is the schema descriptor for channel field.
+	usagedailyDescChannel := usagedailyFields[1].Descriptor()
+	// usagedaily.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	usagedaily.ChannelValidator = usagedailyDescChannel.Validators[0].(func(string) error)
+	// usagedailyDescCredentialMode is the schema descriptor for credential_mode field.
+	usagedailyDescCredentialMode := usagedailyFields[2].Descriptor()
+	// usagedaily.CredentialModeValidator is a validator for the "credential_mode" field. It is called by the builders before save.
+	usagedaily.CredentialModeValidator = usagedailyDescCredentialMode.Validators[0].(func(string) error)
+	// usagedailyDescBillingBasis is the schema descriptor for billing_basis field.
+	usagedailyDescBillingBasis := usagedailyFields[3].Descriptor()
+	// usagedaily.BillingBasisValidator is a validator for the "billing_basis" field. It is called by the builders before save.
+	usagedaily.BillingBasisValidator = usagedailyDescBillingBasis.Validators[0].(func(string) error)
+	// usagedailyDescCount is the schema descriptor for count field.
+	usagedailyDescCount := usagedailyFields[4].Descriptor()
+	// usagedaily.DefaultCount holds the default value on creation for the count field.
+	usagedaily.DefaultCount = usagedailyDescCount.Default.(int64)
+	// usagedaily.CountValidator is a validator for the "count" field. It is called by the builders before save.
+	usagedaily.CountValidator = usagedailyDescCount.Validators[0].(func(int64) error)
+	// usagedailyDescID is the schema descriptor for id field.
+	usagedailyDescID := usagedailyMixinFields0[0].Descriptor()
+	// usagedaily.DefaultID holds the default value on creation for the id field.
+	usagedaily.DefaultID = usagedailyDescID.Default.(func() uuid.UUID)
 	usagerecordMixin := schema.UsageRecord{}.Mixin()
 	usagerecordMixinHooks1 := usagerecordMixin[1].Hooks()
 	usagerecord.Hooks[0] = usagerecordMixinHooks1[0]
