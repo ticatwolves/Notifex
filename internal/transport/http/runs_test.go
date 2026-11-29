@@ -288,3 +288,92 @@ func TestAlertRulesOverHTTP(t *testing.T) {
 	assert.Equal(t, 204, e.do(call{method: "DELETE", path: rules + "/" + id, token: owner}).Code)
 	assert.Equal(t, 404, e.do(call{method: "GET", path: rules + "/" + id, token: owner}).Code)
 }
+
+// TestConsoleCancelReplayOverHTTP: developers and up cancel and replay from
+// the console in any environment of the application, audited as the user;
+// viewers can't; errors match the data plane; usage carries platform_sms.
+func TestConsoleCancelReplayOverHTTP(t *testing.T) {
+	t.Parallel()
+	e := newConsoleEnv(t, Limits{}, nil)
+	_, owner := e.account()
+	base, _, devKey := e.dataPlane(owner, nil)
+	var apps struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(e.do(call{method: "GET", path: base + "/applications", token: owner}).Body.Bytes(), &apps))
+	appPath := base + "/applications/" + apps.Data[0].ID
+	tid := strings.TrimPrefix(base, "/v1/admin/tenants/")
+	body := map[string]any{"workflow": "order", "payload": map[string]any{"id": "A1"},
+		"recipients": []map[string]any{{"id": "r1", "email": "a@example.com"}, {"id": "r2"}}}
+	// A dev-environment run: the console isn't bound to one environment.
+	code, res := e.trigger(triggerCall{key: devKey, body: body})
+	require.Equal(t, 202, code)
+	runID := res["run_id"].(string)
+	failed := res["notifications"].([]any)[1].(map[string]any)["id"].(string)
+
+	vAddr, viewer := e.account()
+	e.join(owner, tid, vAddr, viewer, "viewer")
+	dAddr, dev := e.account()
+	e.join(owner, tid, dAddr, dev, "developer")
+	assert.Equal(t, 403, e.do(call{method: "POST", path: appPath + "/notifications/" + failed + "/replay", token: viewer}).Code)
+	assert.Equal(t, 403, e.do(call{method: "POST", path: appPath + "/runs/" + runID + "/cancel", token: viewer}).Code)
+
+	rec := e.do(call{method: "POST", path: appPath + "/notifications/" + failed + "/replay", token: dev})
+	require.Equal(t, 202, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"replay_of":"`+failed+`"`)
+	rec = e.do(call{method: "POST", path: appPath + "/notifications/" + failed + "/replay", token: dev})
+	assert.Equal(t, 409, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"code":"conflict"`)
+
+	rec = e.do(call{method: "POST", path: appPath + "/runs/" + runID + "/cancel", token: dev})
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"status":"canceled"`)
+	require.Equal(t, 200, e.do(call{method: "POST", path: appPath + "/runs/" + runID + "/cancel", token: dev}).Code, "idempotent")
+
+	// Audited as the developer.
+	var me struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	require.NoError(t, json.Unmarshal(e.do(call{method: "GET", path: "/v1/me", token: dev}).Body.Bytes(), &me))
+	rec = e.do(call{method: "GET", path: base + "/audit-events?limit=50", token: owner})
+	require.Equal(t, 200, rec.Code)
+	var trail struct {
+		Data []struct {
+			Action  string `json:"action"`
+			ActorID string `json:"actor_id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &trail))
+	actions := map[string]string{}
+	for _, ev := range trail.Data {
+		if _, seen := actions[ev.Action]; !seen {
+			actions[ev.Action] = ev.ActorID
+		}
+	}
+	assert.Equal(t, me.User.ID, actions["run.cancel"])
+	assert.Equal(t, me.User.ID, actions["notification.replay"])
+
+	// Purged payload: payload_expired, as on the data plane.
+	code, res = e.trigger(triggerCall{key: devKey, body: body})
+	require.Equal(t, 202, code)
+	_, err := storetest.DB(t).ExecContext(context.Background(), `UPDATE runs SET payload = NULL, purged_at = now() WHERE id = $1`,
+		mustParse(t, ids.Run, res["run_id"].(string)))
+	require.NoError(t, err)
+	rec = e.do(call{method: "POST", path: appPath + "/notifications/" + res["notifications"].([]any)[1].(map[string]any)["id"].(string) + "/replay", token: dev})
+	assert.Equal(t, 409, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"code":"payload_expired"`)
+
+	// Another application's path: not found.
+	other := e.post(owner, base+"/applications", map[string]string{"name": "Blog", "key": "blog"}, 201)
+	assert.Equal(t, 404, e.do(call{method: "POST", path: base + "/applications/" + other["id"].(string) + "/runs/" + runID + "/cancel", token: dev}).Code)
+
+	// Usage carries today's platform SMS.
+	today := time.Now().UTC().Format(time.DateOnly)
+	rec = e.do(call{method: "GET", path: base + "/usage?from=" + today + "&to=" + today, token: owner})
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"platform_sms":{`)
+}

@@ -153,6 +153,11 @@ service NotifexService {
 - Retention jobs: payload purge (hourly; recipient, rendered content and vendor response cleared after the tenant's 1-7 days from `terminal_at`; the run payload when its last notification is purged) and partition drop (daily, 100 days). Both ship as dry runs.
 - Tenant alerts (as built, ADR-016 slice 8 amendment): a rule's workflow runs in the application's `prod` environment (else `staging`, else `dev`) with `source = alert`, payload `{"alert": {rule_id, name, metric, status, value, threshold, window_minutes, at}}` and one address-less recipient, so use webhook or channel-style Slack/Teams actions for alerts until rules carry recipients. Windows are widened to whole hours. Off unless `ALERTS_ENABLED`.
 
+
+## Console additions (ADR-017; Phase 6)
+- Console cancel and replay: `POST /v1/admin/tenants/{t}/applications/{a}/runs/{id}/cancel` and `…/notifications/{id}/replay`, session with `notifications.operate` (developer, admin, owner). Same rules, responses and errors as the data-plane routes, which need an API key with the `trigger` scope.
+- Tenant usage adds `platform_sms: {limit, used_today, remaining}` for today (UTC).
+- The console (Next.js) never lets the browser call the API: server components read, server actions write (ADR-017).
 ## Vendor callbacks (ADR-015 §2, §3; Phase 4)
 `POST /v1/callbacks/{provider}/{credential_id}` (provider `sendgrid`, `twilio`, `ses`, `whatsapp`) and `GET /v1/callbacks/whatsapp/{credential_id}` (Meta verification). Authenticated only by the provider's signature; the tenant is the credential's tenant. Valid requests get `204`; invalid signatures `401` with no detail. Platform SES events never use this path (SNS → SQS internally).
 

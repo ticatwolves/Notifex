@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ticatwolves/notifex/internal/audit"
 	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/crypto"
 	"github.com/ticatwolves/notifex/internal/ids"
@@ -31,6 +32,17 @@ func settled(st store.RunStatus) bool {
 // canceled once nothing is pending (otherwise the finalizer settles it).
 // Idempotent: a settled run is returned unchanged.
 func (s *Service) CancelRun(ctx context.Context, p auth.Principal, id uuid.UUID) (RunView, error) {
+	return s.cancelRun(ctx, p, id, nil)
+}
+
+// CancelRunAs is CancelRun by a console user (ADR-017 §8): the same rules,
+// plus an audit event in the same transaction. p is built by the caller
+// for the run's own environment.
+func (s *Service) CancelRunAs(ctx context.Context, p auth.Principal, id uuid.UUID, actor audit.Actor) (RunView, error) {
+	return s.cancelRun(ctx, p, id, &actor)
+}
+
+func (s *Service) cancelRun(ctx context.Context, p auth.Principal, id uuid.UUID, actor *audit.Actor) (RunView, error) {
 	if _, err := s.st.Runs().GetForEnv(ctx, p.TenantID, p.ApplicationID, p.EnvironmentID, id); err != nil {
 		return RunView{}, fmt.Errorf("cancel run: %w", err)
 	}
@@ -88,6 +100,12 @@ func (s *Service) CancelRun(ctx context.Context, p auth.Principal, id uuid.UUID)
 			return err
 		}
 		canceled = len(gone)
+		if actor != nil {
+			if err := audit.Record(ctx, tx, *actor, audit.Event{TenantID: &p.TenantID, Action: "run.cancel", EntityType: "run",
+				EntityID: id.String(), After: map[string]any{"canceled": len(gone)}}); err != nil {
+				return err
+			}
+		}
 		if !pending {
 			return tx.Runs().SetStatus(ctx, p.TenantID, id, store.RunCanceled, &now)
 		}
@@ -107,6 +125,16 @@ func (s *Service) CancelRun(ctx context.Context, p auth.Principal, id uuid.UUID)
 // own. Platform SMS reserves the daily limit again; when that is used up
 // the replay is created failed, as at accept.
 func (s *Service) Replay(ctx context.Context, p auth.Principal, id uuid.UUID) (NotificationView, error) {
+	return s.replayNotification(ctx, p, id, nil)
+}
+
+// ReplayAs is Replay by a console user (ADR-017 §8), audited in the same
+// transaction. p is built by the caller for the notification's environment.
+func (s *Service) ReplayAs(ctx context.Context, p auth.Principal, id uuid.UUID, actor audit.Actor) (NotificationView, error) {
+	return s.replayNotification(ctx, p, id, &actor)
+}
+
+func (s *Service) replayNotification(ctx context.Context, p auth.Principal, id uuid.UUID, actor *audit.Actor) (NotificationView, error) {
 	orig, err := s.st.Notifications().Get(ctx, p.TenantID, id)
 	if err != nil {
 		return NotificationView{}, fmt.Errorf("replay: %w", err)
@@ -175,6 +203,10 @@ func (s *Service) Replay(ctx context.Context, p auth.Principal, id uuid.UUID) (N
 			}
 		}
 		created = ns[0]
+		if actor != nil {
+			return audit.Record(ctx, tx, *actor, audit.Event{TenantID: &p.TenantID, Action: "notification.replay", EntityType: "notification",
+				EntityID: orig.ID.String(), After: map[string]any{"replay_id": created.ID.String(), "status": created.Status}})
+		}
 		return nil
 	})
 	if err != nil {

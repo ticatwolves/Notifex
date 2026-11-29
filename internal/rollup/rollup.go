@@ -296,21 +296,41 @@ func (s *Service) Failures(ctx context.Context, a tenant.Actor, appID uuid.UUID,
 	return r, nil
 }
 
-// Usage returns the tenant's billable usage by day (admin, owner). At most
-// 400 days per request.
-func (s *Service) Usage(ctx context.Context, a tenant.Actor, from, to time.Time) ([]store.UsageDay, error) {
+// PlatformSMS is today's (UTC) platform SMS against the tenant's limit.
+type PlatformSMS struct {
+	Limit, UsedToday, Remaining int
+}
+
+// UsageReport is billable usage by day plus today's platform SMS.
+type UsageReport struct {
+	Days        []store.UsageDay
+	PlatformSMS PlatformSMS
+}
+
+// Usage returns the tenant's billable usage by day (admin, owner), at most
+// 400 days per request, and today's platform SMS (ADR-017 §8).
+func (s *Service) Usage(ctx context.Context, a tenant.Actor, from, to time.Time) (UsageReport, error) {
 	if err := require(a, rbac.ViewUsage); err != nil {
-		return nil, err
+		return UsageReport{}, err
 	}
 	switch {
 	case to.Before(from):
-		return nil, invalid("to must not be before from")
+		return UsageReport{}, invalid("to must not be before from")
 	case to.Sub(from) > DailyKeep:
-		return nil, invalid("at most 400 days per request")
+		return UsageReport{}, invalid("at most 400 days per request")
 	}
 	u, err := s.st.Rollups().Usage(ctx, a.TenantID, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("usage: %w", err)
+		return UsageReport{}, fmt.Errorf("usage: %w", err)
 	}
-	return u, nil
+	ten, err := s.st.Tenants().Get(ctx, a.TenantID)
+	if err != nil {
+		return UsageReport{}, fmt.Errorf("usage: %w", err)
+	}
+	used, err := s.st.SMSLimits().Count(ctx, a.TenantID, s.now().UTC())
+	if err != nil {
+		return UsageReport{}, fmt.Errorf("usage: %w", err)
+	}
+	return UsageReport{Days: u, PlatformSMS: PlatformSMS{Limit: ten.PlatformSMSDailyLimit, UsedToday: used,
+		Remaining: max(ten.PlatformSMSDailyLimit-used, 0)}}, nil
 }
