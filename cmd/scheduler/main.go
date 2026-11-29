@@ -18,6 +18,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
 	"github.com/ticatwolves/notifex/internal/receipt"
+	"github.com/ticatwolves/notifex/internal/retention"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
@@ -50,7 +51,12 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		rt.Logger.Warn("receipt jobs in dry run (they count and log, change nothing)",
 			slog.Bool("sweeper_enforce", rt.Config.SweeperEnforce), slog.Bool("suspension_enforce", rt.Config.SuspensionEnforce))
 	}
+	if !rt.Config.PurgeEnforce || !rt.Config.PartitionDropEnforce {
+		rt.Logger.Warn("retention jobs in dry run (they count and log, delete nothing)",
+			slog.Bool("purge_enforce", rt.Config.PurgeEnforce), slog.Bool("partition_drop_enforce", rt.Config.PartitionDropEnforce))
+	}
 	s := scheduler.New(st, sqlDB, q, holder, rt.Logger, rt.Metrics).
-		WithReceipts(receipts, rt.Config.SweeperEnforce, rt.Config.SuspensionEnforce)
+		WithReceipts(receipts, rt.Config.SweeperEnforce, rt.Config.SuspensionEnforce).
+		WithRetention(retention.New(st, sqlDB, rt.Logger, rt.Metrics), rt.Config.PurgeEnforce, rt.Config.PartitionDropEnforce)
 	return []lifecycle.Component{s}, nil
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/db/partition"
 	"github.com/ticatwolves/notifex/internal/dispatch"
 	"github.com/ticatwolves/notifex/internal/receipt"
+	"github.com/ticatwolves/notifex/internal/retention"
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
@@ -35,9 +36,18 @@ const (
 	ReputationEvery  = time.Hour
 	// VendorEventsKeepFor matches notification metadata retention (ADR-006);
 	// ReputationKeepFor is a week of hourly counters.
+	PurgeEvery          = time.Hour
+	CleanupEvery        = 24 * time.Hour
 	VendorEventsKeepFor = 90 * 24 * time.Hour
 	ReputationKeepFor   = 7 * 24 * time.Hour
 )
+
+// Retention is the retention service's job surface (ADR-016 §6).
+type Retention interface {
+	Purge(ctx context.Context, enforce bool) (retention.PurgeResult, error)
+	Cleanup(ctx context.Context, enforce bool) (retention.CleanupResult, error)
+	Coverage(ctx context.Context) error
+}
 
 // Receipts is the receipt service's job surface (ADR-015 §1, §4, §6).
 type Receipts interface {
@@ -68,6 +78,12 @@ type Scheduler struct {
 	receipts       Receipts
 	sweepEnforce   bool
 	suspendEnforce bool
+
+	retention    Retention
+	purgeEnforce bool
+	dropEnforce  bool
+	lastPurge    time.Time
+	lastCleanup  time.Time
 
 	mLeader   prometheus.Gauge
 	mLag      prometheus.Gauge
@@ -101,6 +117,14 @@ func New(st store.Store, db *sql.DB, q dispatch.JobQueue, holder string, log *sl
 // SUSPENSION_ENFORCE).
 func (s *Scheduler) WithReceipts(r Receipts, sweepEnforce, suspendEnforce bool) *Scheduler {
 	s.receipts, s.sweepEnforce, s.suspendEnforce = r, sweepEnforce, suspendEnforce
+	return s
+}
+
+// WithRetention enables the retention jobs: the hourly payload purge, the
+// daily metadata cleanup and the partition coverage gauge. The enforce flags
+// (PURGE_ENFORCE, PARTITION_DROP_ENFORCE) turn dry runs into changes.
+func (s *Scheduler) WithRetention(r Retention, purgeEnforce, dropEnforce bool) *Scheduler {
+	s.retention, s.purgeEnforce, s.dropEnforce = r, purgeEnforce, dropEnforce
 	return s
 }
 
@@ -181,6 +205,7 @@ func (s *Scheduler) Step(ctx context.Context) {
 		s.mLag.Set(lag)
 	}
 	s.receiptJobs(ctx, now)
+	s.retentionJobs(ctx, now)
 	if now.Sub(s.lastMaintain) >= MaintainEvery {
 		if err := s.Maintain(ctx); err != nil {
 			s.fail(ctx, "maintain", err)
@@ -217,6 +242,29 @@ func (s *Scheduler) receiptJobs(ctx context.Context, now time.Time) {
 			s.fail(ctx, "reputation", err)
 		} else {
 			s.lastReputation = now
+		}
+	}
+}
+
+func (s *Scheduler) retentionJobs(ctx context.Context, now time.Time) {
+	if s.retention == nil {
+		return
+	}
+	if now.Sub(s.lastPurge) >= PurgeEvery {
+		if _, err := s.retention.Purge(ctx, s.purgeEnforce); err != nil {
+			s.fail(ctx, "purge", err)
+		} else {
+			s.lastPurge = now
+			if err := s.retention.Coverage(ctx); err != nil {
+				s.fail(ctx, "coverage", err)
+			}
+		}
+	}
+	if now.Sub(s.lastCleanup) >= CleanupEvery {
+		if _, err := s.retention.Cleanup(ctx, s.dropEnforce); err != nil {
+			s.fail(ctx, "cleanup", err)
+		} else {
+			s.lastCleanup = now
 		}
 	}
 }

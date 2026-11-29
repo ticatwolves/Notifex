@@ -23,6 +23,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue/sqstest"
 	"github.com/ticatwolves/notifex/internal/receipt"
+	"github.com/ticatwolves/notifex/internal/retention"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
@@ -339,5 +340,69 @@ func TestReceiptJobsCadence(t *testing.T) {
 	b.Step(ctx)
 	assert.False(t, b.IsLeader())
 	assert.Equal(t, 0, standby.replays+standby.sweeps+standby.checks)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRetention struct {
+	mu                    sync.Mutex
+	purges, cleanups, cov int
+	purgeEnf, cleanupEnf  []bool
+}
+
+func (f *fakeRetention) Purge(_ context.Context, enforce bool) (retention.PurgeResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.purges++
+	f.purgeEnf = append(f.purgeEnf, enforce)
+	return retention.PurgeResult{}, nil
+}
+
+func (f *fakeRetention) Cleanup(_ context.Context, enforce bool) (retention.CleanupResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleanups++
+	f.cleanupEnf = append(f.cleanupEnf, enforce)
+	return retention.CleanupResult{}, nil
+}
+
+func (f *fakeRetention) Coverage(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cov++
+	return nil
+}
+
+// TestRetentionJobsCadence: the leader purges hourly (then records
+// partition coverage) and cleans up daily, each with its own enforce flag;
+// a stand-by runs neither.
+func TestRetentionJobsCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(3 * time.Hour) // past any lease earlier tests left
+	now := func() time.Time { return clock }
+	f := &fakeRetention{}
+	s := scheduler.New(st, nil, inmem.New(), "ret-"+uuid.NewString(), quiet, nil).WithRetention(f, true, false)
+	s.SetClock(now)
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.purges, f.cleanups, f.cov})
+	clock = clock.Add(59 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{1, 1, 1}, [3]int{f.purges, f.cleanups, f.cov})
+	clock = clock.Add(2 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{2, 1, 2}, [3]int{f.purges, f.cleanups, f.cov}, "purge hourly")
+	clock = clock.Add(23 * time.Hour)
+	s.Step(ctx)
+	assert.Equal(t, [3]int{3, 2, 3}, [3]int{f.purges, f.cleanups, f.cov}, "cleanup daily")
+	assert.Equal(t, []bool{true, true, true}, f.purgeEnf)
+	assert.Equal(t, []bool{false, false}, f.cleanupEnf)
+
+	standby := &fakeRetention{}
+	b := scheduler.New(st, nil, inmem.New(), "retb-"+uuid.NewString(), quiet, nil).WithRetention(standby, true, true)
+	b.SetClock(now)
+	b.Step(ctx)
+	assert.False(t, b.IsLeader())
+	assert.Equal(t, 0, standby.purges+standby.cleanups+standby.cov)
 	require.NoError(t, s.Stop(ctx))
 }

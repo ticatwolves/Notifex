@@ -118,6 +118,9 @@ func (s *Store) VendorEvents() store.VendorEventStore { return vendorEvents{s.cl
 // Reputation implements store.Store.
 func (s *Store) Reputation() store.ReputationStore { return reputation{s.client} }
 
+// Retention implements store.Store.
+func (s *Store) Retention() store.RetentionStore { return retention{s.client} }
+
 // Leases implements store.Store.
 func (s *Store) Leases() store.LeaseStore { return leases{s.client} }
 

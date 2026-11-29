@@ -78,6 +78,7 @@ type Store interface {
 	Leases() LeaseStore
 	VendorEvents() VendorEventStore
 	Reputation() ReputationStore
+	Retention() RetentionStore
 	// WithTx runs fn in one transaction. The Store passed to fn is bound to it,
 	// so a mutation and its audit event commit or roll back together. fn's
 	// error rolls back; a panic rolls back and re-panics.
@@ -1280,4 +1281,26 @@ type NotificationKey struct {
 func (k NotificationKey) Notification() Notification {
 	return Notification{ID: k.ID, TenantID: k.TenantID, Channel: k.Channel, ApplicationID: k.ApplicationID,
 		EnvironmentID: k.EnvironmentID, WorkflowKey: k.WorkflowKey}
+}
+
+// ---- retention (ADR-006, ADR-016 §6)
+
+// RetentionStore runs the retention jobs. Every method works across tenants
+// (the scheduler leader runs them) and, with dryRun, only counts what it
+// would change. Each call handles at most limit rows.
+type RetentionStore interface {
+	// PurgeNotifications clears recipient, rendered_content and
+	// vendor_response (and sets purged_at) on notifications whose
+	// terminal_at is older than their tenant's payload retention (1-7 days,
+	// default 7). Notifications without terminal_at are never touched.
+	PurgeNotifications(ctx context.Context, now time.Time, limit int, dryRun bool) (int, error)
+	// PurgeRunPayloads clears a run's payload once none of its
+	// notifications still holds unpurged data.
+	PurgeRunPayloads(ctx context.Context, now time.Time, limit int, dryRun bool) (int, error)
+	// DeleteRunsBefore deletes runs created before t (their notifications'
+	// partitions are gone by then).
+	DeleteRunsBefore(ctx context.Context, t time.Time, limit int, dryRun bool) (int, error)
+	// DeleteUnreferencedSnapshots deletes config snapshots created before t
+	// that no run references.
+	DeleteUnreferencedSnapshots(ctx context.Context, t time.Time, limit int, dryRun bool) (int, error)
 }

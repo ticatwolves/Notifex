@@ -1,4 +1,4 @@
-h1:lcDlncLbI706wdltGauGm5U23212+bbyyjT59iAsq4I=
+h1:TjTO6D5uWJhfsXSaiDBp5vU9ZMMKAhs+gpwWBwwCgFA=
 20261127082446_init_core.up.sql h1:2Umsmqd8gIJFZr3/PL8rio99WbE8DYquRSbXUhYEKtg=
 20261127094332_console_sessions.up.sql h1:HCuWVemc3lO81j4EcFQcEpz7qIdmkmM5IUn2433aGyo=
 20261127121442_oauth_identities.up.sql h1:z21lOMF/PnOQC5VWKzd6q6ZXOsm9vXfsvIySiDUWkKU=
@@ -13,3 +13,4 @@ h1:lcDlncLbI706wdltGauGm5U23212+bbyyjT59iAsq4I=
 20261128094500_notifications_sent_index.up.sql h1:c02NuCEitoBYbBjsF3R27xFNIx3lnFGi5mu1QkCwgSA=
 20261128171134_observability.up.sql h1:a+sPuWM+9JMUaULLQYgErESNRHYm7TXnUdHw6/aOHRY=
 20261128171200_observability_partitioned.up.sql h1:xxkTt1yBeYfAMLr5Mq/L3NOWf6OZAzeL9JLW7xkd1Nw=
+20261129030621_retention_indexes.up.sql h1:nzvXj8W3Zb8rPbxOzB266I7BpeTK4PW4QII8HpL+VP4=

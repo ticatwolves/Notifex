@@ -27,5 +27,5 @@ func (ConfigSnapshot) Fields() []ent.Field {
 // Indexes of the ConfigSnapshot.
 func (ConfigSnapshot) Indexes() []ent.Index {
 	// Target of the runs (tenant_id, snapshot_hash) foreign key.
-	return []ent.Index{index.Fields("tenant_id", "hash").Unique()}
+	return []ent.Index{index.Fields("tenant_id", "hash").Unique(), index.Fields("created_at")}
 }

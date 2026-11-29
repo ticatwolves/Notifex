@@ -286,6 +286,11 @@ var (
 				Unique:  true,
 				Columns: []*schema.Column{ConfigSnapshotsColumns[1], ConfigSnapshotsColumns[2]},
 			},
+			{
+				Name:    "configsnapshot_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{ConfigSnapshotsColumns[4]},
+			},
 		},
 	}
 	// DispatchOutboxColumns holds the columns for the "dispatch_outbox" table.
@@ -765,6 +770,24 @@ var (
 				Name:    "run_tenant_id_application_id_environment_id_id",
 				Unique:  false,
 				Columns: []*schema.Column{RunsColumns[1], RunsColumns[4], RunsColumns[5], RunsColumns[0]},
+			},
+			{
+				Name:    "runs_payload_unpurged",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[2]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "purged_at IS NULL AND payload IS NOT NULL",
+				},
+			},
+			{
+				Name:    "run_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[2]},
+			},
+			{
+				Name:    "run_tenant_id_snapshot_hash",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[1], RunsColumns[8]},
 			},
 		},
 	}
