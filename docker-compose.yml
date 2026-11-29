@@ -103,6 +103,19 @@ services:
     command: ["/app/scheduler"]
     ports: ["9102:9100"]
 
+  web:
+    build:
+      context: web
+      dockerfile: ../deploy/docker/web.Dockerfile
+    image: notifex-web:local
+    ports: ["3000:3000"]
+    environment:
+      NOTIFEX_API_URL: http://api:8080       # internal: the browser never calls the API (ADR-017 §1)
+      CONSOLE_ORIGINS: http://localhost:3000 # CSRF Origin allowlist
+    depends_on:
+      api:
+        condition: service_healthy
+
   jaeger:
     profiles: [obs]
     image: jaegertracing/jaeger@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e

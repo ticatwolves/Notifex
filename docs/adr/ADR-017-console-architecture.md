@@ -87,3 +87,35 @@ Every console capability already exists in the Go API: auth, tenants, members, a
 - **`platform_sms` in tenant usage:** today's (UTC) reservations from the platform-SMS counter against the tenant's limit; `remaining` never goes below 0.
 - **Local OAuth redirect:** no change needed. `.env.example` already lists `http://localhost:3000/oauth/callback`, and no provider is configured locally.
 - **Tested:** viewers refused, developers allowed, a dev-environment run canceled from the console, the replay conflict and `payload_expired`, another application's path not found, idempotent cancel, both audit events attributed to the developer, `platform_sms` values and tenant isolation, response validation against the spec, and the two routes in the BOLA sweep (tenant A's run neither canceled nor replayed into). Mutation checks: six fail a test. Removing the console's own application check on cancel does not, because the trigger service's cancel also scopes by application; it is kept as a cheap early check.
+
+## Amendment (2026-11-29, Phase 6 slice 3): web scaffold as built
+- **Versions:**
+  - Next 16.4.6, React 19.3.1, Tailwind 4.3.5, openapi-typescript 7.13.0, openapi-fetch 0.17.0, Vitest 5.1.2, Playwright 1.65.1, Node 26 LTS (`.nvmrc`; `node:26-alpine` pinned by digest).
+  - **TypeScript 5.9.3, not 7.0:** openapi-typescript requires TypeScript 5.x.
+  - **ESLint 9.39.5, not 10:** some plugins in `eslint-config-next` don't declare ESLint 10 support yet.
+  - All versions are pinned exactly in `web/package.json`.
+- **`src/proxy.ts`** (Next 16's proxy runs on Node) does four things on every page request:
+  - generates the CSP nonce (production policy: no `unsafe-inline`, no `unsafe-eval`; development adds both for fast refresh only);
+  - sets `Cache-Control: no-store`;
+  - issues the `__Host-nfx_csrf` cookie when absent and forwards the token to rendering in a request header (overriding anything the client sent), because rendering can't set cookies;
+  - redirects to `/login?next=…` without a session cookie. Public pages are an explicit list matched exactly or by path prefix, so `/loginx` is not public.
+- **Static headers** come from `next.config.ts`: HSTS, `nosniff`, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, COOP, and no `X-Powered-By`.
+- **`src/server/`** is server-only:
+  - `api.ts` is the API client: the bearer token from the cookie, `no-store` fetch, and `unwrap` (a 401 redirects to `/login?expired=1`; other failures throw `ApiError` with the API's code and `Retry-After`);
+  - `csrf.ts` holds the Origin allowlist and the constant-time double-submit check;
+  - `action.ts`'s `guarded()` runs both checks before every server action body.
+- **The root layout reads request headers, so every route renders per request.** The build confirms every route is dynamic (`ƒ`) and nothing is prerendered.
+- **Typed client:** `web/src/api/schema.d.ts` is generated from `api/openapi.yaml` and committed; `npm run check:api` fails on drift.
+- **Image:** `deploy/docker/web.Dockerfile`, multi-stage, standalone server only, running as the `node` user, with a `HEALTHCHECK` on `/healthz`. That route never calls the API, so an API outage doesn't mark console tasks unhealthy. About 300 MiB, mostly the Node base image.
+- **Compose and Makefile:** compose's `web` service listens on :3000 with `NOTIFEX_API_URL=http://api:8080` and `CONSOLE_ORIGINS=http://localhost:3000`. New targets: `web-install`, `web-gen`, `web-check`, `web-e2e`, `web-image`.
+- **CI:**
+  - a `web` job: client drift, ESLint, `tsc`, Vitest, build, `npm audit --audit-level=high`;
+  - a `web-e2e` job: the Playwright smoke;
+  - the `image` job also builds and Trivy-scans the console image.
+- **Tested:**
+  - **Vitest (30 tests):** Origin rules (missing, lookalike, scheme, port, `null`, empty allowlist), token rules, the guard (redirect with `next`, public pages, lookalike paths), per-request CSP and its production policy, forwarded headers overriding client values, CSRF cookie attributes and reuse, the API client's bearer token, internal URL and `no-store`, and `unwrap`'s error and 401 handling.
+  - **Playwright, against the production build and against the compose container:** security headers, CSRF cookie attributes, every emitted script carrying the response's nonce with no CSP violations, the guard redirect, axe (WCAG 2.2 AA) on the login page, health.
+  - **Manual:** an invalid session cookie on `/` reaches the API, gets 401 and lands on `/login?expired=1`.
+  - **Mutation checks:** thirteen, each failing a Vitest test: the Origin allowlist, missing Origin, token comparison and missing token, public-path matching, the guard, CSRF token reuse, overriding client headers, `no-store` (proxy and its precedence in the fetch), `frame-ancestors`, the bearer token and the 401 redirect.
+- **Open:**
+  - **Inline style attributes** (some Radix components set `style`) need `style-src-attr` handling when those components arrive. They will be checked against the CSP then, not loosened ahead of time.
