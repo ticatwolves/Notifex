@@ -187,6 +187,7 @@ func toNotification(r *ent.Notification) store.Notification {
 		LastErrorCode: r.LastErrorCode, LastError: r.LastError, VendorMessageID: r.VendorMessageID,
 		RenderedContent: deref(r.RenderedContent), VendorResponse: deref(r.VendorResponse),
 		TerminalAt: r.TerminalAt, PurgedAt: r.PurgedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		WorkflowKey: r.WorkflowKey, ReplayOf: r.ReplayOf,
 	}
 }
 
@@ -206,7 +207,8 @@ func (s notifications) CreateBatch(ctx context.Context, tid store.TenantID, ns [
 			SetRecipientMasked(n.RecipientMasked).SetRecipientRef(n.RecipientRef).SetNillableCredentialID(n.CredentialID).
 			SetCredentialMode(n.CredentialMode).SetProvider(n.Provider).SetBillingBasis(n.BillingBasis).
 			SetSmsReserved(n.SMSReserved).SetLastErrorCode(n.LastErrorCode).SetLastError(n.LastError).
-			SetNillableNextAttemptAt(n.NextAttemptAt).SetNillableTerminalAt(n.TerminalAt)
+			SetNillableNextAttemptAt(n.NextAttemptAt).SetNillableTerminalAt(n.TerminalAt).
+			SetWorkflowKey(n.WorkflowKey).SetNillableReplayOf(n.ReplayOf)
 		if n.Recipient != nil {
 			c.SetRecipient(n.Recipient)
 		}
@@ -359,6 +361,15 @@ func (s events) Append(ctx context.Context, tid store.TenantID, evs []store.Noti
 		}
 		c := s.c.NotificationEvent.Create().SetID(e.ID).SetTenantID(tid.UUID()).SetCreatedAt(created).
 			SetNotificationID(e.NotificationID).SetType(e.Type)
+		if e.ApplicationID != uuid.Nil {
+			c.SetApplicationID(e.ApplicationID).SetEnvironmentID(e.EnvironmentID)
+		}
+		if e.WorkflowKey != "" {
+			c.SetWorkflowKey(e.WorkflowKey)
+		}
+		if e.Channel != "" {
+			c.SetChannel(e.Channel)
+		}
 		if e.Detail != nil {
 			c.SetDetail(e.Detail)
 		}
@@ -384,7 +395,20 @@ func (s events) List(ctx context.Context, tid store.TenantID, notificationID uui
 	}
 	out := make([]store.NotificationEvent, len(rows))
 	for i, r := range rows {
-		out[i] = store.NotificationEvent{ID: r.ID, NotificationID: r.NotificationID, Type: r.Type, Detail: r.Detail, CreatedAt: r.CreatedAt}
+		ev := store.NotificationEvent{ID: r.ID, NotificationID: r.NotificationID, Type: r.Type, Detail: r.Detail, CreatedAt: r.CreatedAt}
+		if r.ApplicationID != nil {
+			ev.ApplicationID = *r.ApplicationID
+		}
+		if r.EnvironmentID != nil {
+			ev.EnvironmentID = *r.EnvironmentID
+		}
+		if r.WorkflowKey != nil {
+			ev.WorkflowKey = *r.WorkflowKey
+		}
+		if r.Channel != nil {
+			ev.Channel = *r.Channel
+		}
+		out[i] = ev
 	}
 	return out, nil
 }

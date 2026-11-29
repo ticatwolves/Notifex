@@ -557,7 +557,7 @@ func (s *Service) buildNotifications(ctx context.Context, p auth.Principal, runI
 			addr, required := r.address(ch)
 			n := store.Notification{
 				ID: id, RunID: runID, ApplicationID: p.ApplicationID, EnvironmentID: p.EnvironmentID, ActionID: ap.action.ID,
-				Channel: ch, Status: initial, RecipientMasked: mask(ch, addr), RecipientRef: r.ID,
+				Channel: ch, Status: initial, RecipientMasked: mask(ch, addr), RecipientRef: r.ID, WorkflowKey: req.Workflow,
 				RecipientHash: hashAddress(s.cfg.RecipientHashKey, ch, addr),
 			}
 			if ap.cred != nil {
@@ -669,7 +669,7 @@ func acceptEvents(notifs []store.Notification) []store.NotificationEvent {
 		if n.LastErrorCode != "" {
 			detail["code"] = n.LastErrorCode
 		}
-		evs[i] = store.NotificationEvent{ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: "accepted", Detail: detail}
+		evs[i] = store.EventFor(n, "accepted", detail)
 		if n.Status == store.NotifFailed {
 			evs[i].Type = "rejected"
 		}

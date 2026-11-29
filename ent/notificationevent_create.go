@@ -51,6 +51,62 @@ func (_c *NotificationEventCreate) SetDetail(v map[string]interface{}) *Notifica
 	return _c
 }
 
+// SetApplicationID sets the "application_id" field.
+func (_c *NotificationEventCreate) SetApplicationID(v uuid.UUID) *NotificationEventCreate {
+	_c.mutation.SetApplicationID(v)
+	return _c
+}
+
+// SetNillableApplicationID sets the "application_id" field if the given value is not nil.
+func (_c *NotificationEventCreate) SetNillableApplicationID(v *uuid.UUID) *NotificationEventCreate {
+	if v != nil {
+		_c.SetApplicationID(*v)
+	}
+	return _c
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (_c *NotificationEventCreate) SetEnvironmentID(v uuid.UUID) *NotificationEventCreate {
+	_c.mutation.SetEnvironmentID(v)
+	return _c
+}
+
+// SetNillableEnvironmentID sets the "environment_id" field if the given value is not nil.
+func (_c *NotificationEventCreate) SetNillableEnvironmentID(v *uuid.UUID) *NotificationEventCreate {
+	if v != nil {
+		_c.SetEnvironmentID(*v)
+	}
+	return _c
+}
+
+// SetWorkflowKey sets the "workflow_key" field.
+func (_c *NotificationEventCreate) SetWorkflowKey(v string) *NotificationEventCreate {
+	_c.mutation.SetWorkflowKey(v)
+	return _c
+}
+
+// SetNillableWorkflowKey sets the "workflow_key" field if the given value is not nil.
+func (_c *NotificationEventCreate) SetNillableWorkflowKey(v *string) *NotificationEventCreate {
+	if v != nil {
+		_c.SetWorkflowKey(*v)
+	}
+	return _c
+}
+
+// SetChannel sets the "channel" field.
+func (_c *NotificationEventCreate) SetChannel(v string) *NotificationEventCreate {
+	_c.mutation.SetChannel(v)
+	return _c
+}
+
+// SetNillableChannel sets the "channel" field if the given value is not nil.
+func (_c *NotificationEventCreate) SetNillableChannel(v *string) *NotificationEventCreate {
+	if v != nil {
+		_c.SetChannel(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *NotificationEventCreate) SetID(v uuid.UUID) *NotificationEventCreate {
 	_c.mutation.SetID(v)
@@ -108,6 +164,16 @@ func (_c *NotificationEventCreate) check() error {
 			return &ValidationError{Name: "type", err: fmt.Errorf(`ent: validator failed for field "NotificationEvent.type": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.WorkflowKey(); ok {
+		if err := notificationevent.WorkflowKeyValidator(v); err != nil {
+			return &ValidationError{Name: "workflow_key", err: fmt.Errorf(`ent: validator failed for field "NotificationEvent.workflow_key": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.Channel(); ok {
+		if err := notificationevent.ChannelValidator(v); err != nil {
+			return &ValidationError{Name: "channel", err: fmt.Errorf(`ent: validator failed for field "NotificationEvent.channel": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -162,6 +228,22 @@ func (_c *NotificationEventCreate) createSpec() (*NotificationEvent, *sqlgraph.C
 	if value, ok := _c.mutation.Detail(); ok {
 		_spec.SetField(notificationevent.FieldDetail, field.TypeJSON, value)
 		_node.Detail = value
+	}
+	if value, ok := _c.mutation.ApplicationID(); ok {
+		_spec.SetField(notificationevent.FieldApplicationID, field.TypeUUID, value)
+		_node.ApplicationID = &value
+	}
+	if value, ok := _c.mutation.EnvironmentID(); ok {
+		_spec.SetField(notificationevent.FieldEnvironmentID, field.TypeUUID, value)
+		_node.EnvironmentID = &value
+	}
+	if value, ok := _c.mutation.WorkflowKey(); ok {
+		_spec.SetField(notificationevent.FieldWorkflowKey, field.TypeString, value)
+		_node.WorkflowKey = &value
+	}
+	if value, ok := _c.mutation.Channel(); ok {
+		_spec.SetField(notificationevent.FieldChannel, field.TypeString, value)
+		_node.Channel = &value
 	}
 	return _node, _spec
 }

@@ -18,6 +18,8 @@ type Tx struct {
 	APIKey *APIKeyClient
 	// Action is the client for interacting with the Action builders.
 	Action *ActionClient
+	// AlertRule is the client for interacting with the AlertRule builders.
+	AlertRule *AlertRuleClient
 	// Application is the client for interacting with the Application builders.
 	Application *ApplicationClient
 	// AuditEvent is the client for interacting with the AuditEvent builders.
@@ -36,6 +38,8 @@ type Tx struct {
 	EmailToken *EmailTokenClient
 	// Environment is the client for interacting with the Environment builders.
 	Environment *EnvironmentClient
+	// ErrorRollupDaily is the client for interacting with the ErrorRollupDaily builders.
+	ErrorRollupDaily *ErrorRollupDailyClient
 	// IdempotencyRecord is the client for interacting with the IdempotencyRecord builders.
 	IdempotencyRecord *IdempotencyRecordClient
 	// Invitation is the client for interacting with the Invitation builders.
@@ -46,6 +50,10 @@ type Tx struct {
 	Notification *NotificationClient
 	// NotificationEvent is the client for interacting with the NotificationEvent builders.
 	NotificationEvent *NotificationEventClient
+	// NotificationRollupDaily is the client for interacting with the NotificationRollupDaily builders.
+	NotificationRollupDaily *NotificationRollupDailyClient
+	// NotificationRollupHourly is the client for interacting with the NotificationRollupHourly builders.
+	NotificationRollupHourly *NotificationRollupHourlyClient
 	// OAuthState is the client for interacting with the OAuthState builders.
 	OAuthState *OAuthStateClient
 	// Operator is the client for interacting with the Operator builders.
@@ -72,6 +80,8 @@ type Tx struct {
 	Template *TemplateClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
+	// UsageDaily is the client for interacting with the UsageDaily builders.
+	UsageDaily *UsageDailyClient
 	// UsageRecord is the client for interacting with the UsageRecord builders.
 	UsageRecord *UsageRecordClient
 	// User is the client for interacting with the User builders.
@@ -215,6 +225,7 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.APIKey = NewAPIKeyClient(tx.config)
 	tx.Action = NewActionClient(tx.config)
+	tx.AlertRule = NewAlertRuleClient(tx.config)
 	tx.Application = NewApplicationClient(tx.config)
 	tx.AuditEvent = NewAuditEventClient(tx.config)
 	tx.AuthThrottle = NewAuthThrottleClient(tx.config)
@@ -224,11 +235,14 @@ func (tx *Tx) init() {
 	tx.DispatchOutbox = NewDispatchOutboxClient(tx.config)
 	tx.EmailToken = NewEmailTokenClient(tx.config)
 	tx.Environment = NewEnvironmentClient(tx.config)
+	tx.ErrorRollupDaily = NewErrorRollupDailyClient(tx.config)
 	tx.IdempotencyRecord = NewIdempotencyRecordClient(tx.config)
 	tx.Invitation = NewInvitationClient(tx.config)
 	tx.Membership = NewMembershipClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
 	tx.NotificationEvent = NewNotificationEventClient(tx.config)
+	tx.NotificationRollupDaily = NewNotificationRollupDailyClient(tx.config)
+	tx.NotificationRollupHourly = NewNotificationRollupHourlyClient(tx.config)
 	tx.OAuthState = NewOAuthStateClient(tx.config)
 	tx.Operator = NewOperatorClient(tx.config)
 	tx.OperatorSession = NewOperatorSessionClient(tx.config)
@@ -242,6 +256,7 @@ func (tx *Tx) init() {
 	tx.Session = NewSessionClient(tx.config)
 	tx.Template = NewTemplateClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
+	tx.UsageDaily = NewUsageDailyClient(tx.config)
 	tx.UsageRecord = NewUsageRecordClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserIdentity = NewUserIdentityClient(tx.config)

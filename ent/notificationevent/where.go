@@ -75,6 +75,26 @@ func Type(v string) predicate.NotificationEvent {
 	return predicate.NotificationEvent(sql.FieldEQ(FieldType, v))
 }
 
+// ApplicationID applies equality check predicate on the "application_id" field. It's identical to ApplicationIDEQ.
+func ApplicationID(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldApplicationID, v))
+}
+
+// EnvironmentID applies equality check predicate on the "environment_id" field. It's identical to EnvironmentIDEQ.
+func EnvironmentID(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// WorkflowKey applies equality check predicate on the "workflow_key" field. It's identical to WorkflowKeyEQ.
+func WorkflowKey(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldWorkflowKey, v))
+}
+
+// Channel applies equality check predicate on the "channel" field. It's identical to ChannelEQ.
+func Channel(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldChannel, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v uuid.UUID) predicate.NotificationEvent {
 	return predicate.NotificationEvent(sql.FieldEQ(FieldTenantID, v))
@@ -268,6 +288,256 @@ func DetailIsNil() predicate.NotificationEvent {
 // DetailNotNil applies the NotNil predicate on the "detail" field.
 func DetailNotNil() predicate.NotificationEvent {
 	return predicate.NotificationEvent(sql.FieldNotNull(FieldDetail))
+}
+
+// ApplicationIDEQ applies the EQ predicate on the "application_id" field.
+func ApplicationIDEQ(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldApplicationID, v))
+}
+
+// ApplicationIDNEQ applies the NEQ predicate on the "application_id" field.
+func ApplicationIDNEQ(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNEQ(FieldApplicationID, v))
+}
+
+// ApplicationIDIn applies the In predicate on the "application_id" field.
+func ApplicationIDIn(vs ...uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIn(FieldApplicationID, vs...))
+}
+
+// ApplicationIDNotIn applies the NotIn predicate on the "application_id" field.
+func ApplicationIDNotIn(vs ...uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotIn(FieldApplicationID, vs...))
+}
+
+// ApplicationIDGT applies the GT predicate on the "application_id" field.
+func ApplicationIDGT(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGT(FieldApplicationID, v))
+}
+
+// ApplicationIDGTE applies the GTE predicate on the "application_id" field.
+func ApplicationIDGTE(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGTE(FieldApplicationID, v))
+}
+
+// ApplicationIDLT applies the LT predicate on the "application_id" field.
+func ApplicationIDLT(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLT(FieldApplicationID, v))
+}
+
+// ApplicationIDLTE applies the LTE predicate on the "application_id" field.
+func ApplicationIDLTE(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLTE(FieldApplicationID, v))
+}
+
+// ApplicationIDIsNil applies the IsNil predicate on the "application_id" field.
+func ApplicationIDIsNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIsNull(FieldApplicationID))
+}
+
+// ApplicationIDNotNil applies the NotNil predicate on the "application_id" field.
+func ApplicationIDNotNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotNull(FieldApplicationID))
+}
+
+// EnvironmentIDEQ applies the EQ predicate on the "environment_id" field.
+func EnvironmentIDEQ(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDNEQ applies the NEQ predicate on the "environment_id" field.
+func EnvironmentIDNEQ(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDIn applies the In predicate on the "environment_id" field.
+func EnvironmentIDIn(vs ...uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentIDNotIn applies the NotIn predicate on the "environment_id" field.
+func EnvironmentIDNotIn(vs ...uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentIDGT applies the GT predicate on the "environment_id" field.
+func EnvironmentIDGT(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGT(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDGTE applies the GTE predicate on the "environment_id" field.
+func EnvironmentIDGTE(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGTE(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDLT applies the LT predicate on the "environment_id" field.
+func EnvironmentIDLT(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLT(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDLTE applies the LTE predicate on the "environment_id" field.
+func EnvironmentIDLTE(v uuid.UUID) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLTE(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDIsNil applies the IsNil predicate on the "environment_id" field.
+func EnvironmentIDIsNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIsNull(FieldEnvironmentID))
+}
+
+// EnvironmentIDNotNil applies the NotNil predicate on the "environment_id" field.
+func EnvironmentIDNotNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotNull(FieldEnvironmentID))
+}
+
+// WorkflowKeyEQ applies the EQ predicate on the "workflow_key" field.
+func WorkflowKeyEQ(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyNEQ applies the NEQ predicate on the "workflow_key" field.
+func WorkflowKeyNEQ(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNEQ(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyIn applies the In predicate on the "workflow_key" field.
+func WorkflowKeyIn(vs ...string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIn(FieldWorkflowKey, vs...))
+}
+
+// WorkflowKeyNotIn applies the NotIn predicate on the "workflow_key" field.
+func WorkflowKeyNotIn(vs ...string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotIn(FieldWorkflowKey, vs...))
+}
+
+// WorkflowKeyGT applies the GT predicate on the "workflow_key" field.
+func WorkflowKeyGT(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGT(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyGTE applies the GTE predicate on the "workflow_key" field.
+func WorkflowKeyGTE(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGTE(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyLT applies the LT predicate on the "workflow_key" field.
+func WorkflowKeyLT(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLT(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyLTE applies the LTE predicate on the "workflow_key" field.
+func WorkflowKeyLTE(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLTE(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyContains applies the Contains predicate on the "workflow_key" field.
+func WorkflowKeyContains(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldContains(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyHasPrefix applies the HasPrefix predicate on the "workflow_key" field.
+func WorkflowKeyHasPrefix(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldHasPrefix(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyHasSuffix applies the HasSuffix predicate on the "workflow_key" field.
+func WorkflowKeyHasSuffix(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldHasSuffix(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyIsNil applies the IsNil predicate on the "workflow_key" field.
+func WorkflowKeyIsNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIsNull(FieldWorkflowKey))
+}
+
+// WorkflowKeyNotNil applies the NotNil predicate on the "workflow_key" field.
+func WorkflowKeyNotNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotNull(FieldWorkflowKey))
+}
+
+// WorkflowKeyEqualFold applies the EqualFold predicate on the "workflow_key" field.
+func WorkflowKeyEqualFold(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEqualFold(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyContainsFold applies the ContainsFold predicate on the "workflow_key" field.
+func WorkflowKeyContainsFold(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldContainsFold(FieldWorkflowKey, v))
+}
+
+// ChannelEQ applies the EQ predicate on the "channel" field.
+func ChannelEQ(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEQ(FieldChannel, v))
+}
+
+// ChannelNEQ applies the NEQ predicate on the "channel" field.
+func ChannelNEQ(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNEQ(FieldChannel, v))
+}
+
+// ChannelIn applies the In predicate on the "channel" field.
+func ChannelIn(vs ...string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIn(FieldChannel, vs...))
+}
+
+// ChannelNotIn applies the NotIn predicate on the "channel" field.
+func ChannelNotIn(vs ...string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotIn(FieldChannel, vs...))
+}
+
+// ChannelGT applies the GT predicate on the "channel" field.
+func ChannelGT(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGT(FieldChannel, v))
+}
+
+// ChannelGTE applies the GTE predicate on the "channel" field.
+func ChannelGTE(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldGTE(FieldChannel, v))
+}
+
+// ChannelLT applies the LT predicate on the "channel" field.
+func ChannelLT(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLT(FieldChannel, v))
+}
+
+// ChannelLTE applies the LTE predicate on the "channel" field.
+func ChannelLTE(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldLTE(FieldChannel, v))
+}
+
+// ChannelContains applies the Contains predicate on the "channel" field.
+func ChannelContains(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldContains(FieldChannel, v))
+}
+
+// ChannelHasPrefix applies the HasPrefix predicate on the "channel" field.
+func ChannelHasPrefix(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldHasPrefix(FieldChannel, v))
+}
+
+// ChannelHasSuffix applies the HasSuffix predicate on the "channel" field.
+func ChannelHasSuffix(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldHasSuffix(FieldChannel, v))
+}
+
+// ChannelIsNil applies the IsNil predicate on the "channel" field.
+func ChannelIsNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldIsNull(FieldChannel))
+}
+
+// ChannelNotNil applies the NotNil predicate on the "channel" field.
+func ChannelNotNil() predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldNotNull(FieldChannel))
+}
+
+// ChannelEqualFold applies the EqualFold predicate on the "channel" field.
+func ChannelEqualFold(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldEqualFold(FieldChannel, v))
+}
+
+// ChannelContainsFold applies the ContainsFold predicate on the "channel" field.
+func ChannelContainsFold(v string) predicate.NotificationEvent {
+	return predicate.NotificationEvent(sql.FieldContainsFold(FieldChannel, v))
 }
 
 // And groups predicates with the AND operator between them.

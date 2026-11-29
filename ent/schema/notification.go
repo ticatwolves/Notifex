@@ -50,6 +50,10 @@ func (Notification) Fields() []ent.Field {
 		field.Bytes("vendor_response").Optional().Nillable().Sensitive(),
 		field.Time("terminal_at").Optional().Nillable(),
 		field.Time("purged_at").Optional().Nillable(),
+		// Written at accept (ADR-016 §2) so receipts and jobs need no run lookup.
+		field.String("workflow_key").Default("").MaxLen(63).Immutable(),
+		// The original notification of a replay (ADR-016 §5).
+		field.UUID("replay_of", uuid.UUID{}).Optional().Nillable().Immutable(),
 	}
 }
 

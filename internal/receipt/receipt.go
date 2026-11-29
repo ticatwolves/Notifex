@@ -255,11 +255,9 @@ func (s *Service) apply(ctx context.Context, ve store.VendorEvent, insert bool) 
 			}
 		}
 		// Transition and EventOnly: timeline event and reputation counters.
-		if err := tx.Events().Append(ctx, tid, []store.NotificationEvent{{
-			ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: eventType(ve.Type, d),
-			Detail: map[string]any{"source": "receipt", "provider": ve.Provider, "code": ve.Code,
-				"occurred_at": ve.OccurredAt.UTC().Format(time.RFC3339)},
-		}}); err != nil {
+		if err := tx.Events().Append(ctx, tid, []store.NotificationEvent{store.EventFor(n, eventType(ve.Type, d),
+			map[string]any{"source": "receipt", "provider": ve.Provider, "code": ve.Code,
+				"occurred_at": ve.OccurredAt.UTC().Format(time.RFC3339)})}); err != nil {
 			return err
 		}
 		if n.Channel == "email" && n.CredentialMode == "platform" {

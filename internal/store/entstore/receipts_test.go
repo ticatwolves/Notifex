@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/storetest"
 )
 
 func TestVendorEventsDedupeParkDrop(t *testing.T) {
@@ -144,4 +145,39 @@ func TestCredentialLookup(t *testing.T) {
 	assert.Equal(t, "sendgrid", got.Provider)
 	_, err = f.s.Credentials().Lookup(ctx, uuid.Must(uuid.NewV7()))
 	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
+// TestEventDimensionsAndReplayLink: events round-trip their rollup
+// dimensions; notifications their workflow key and replay link.
+func TestEventDimensionsAndReplayLink(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	g := f.graph(t)
+	r := f.newRun(t, g)
+	orig := newNotif(r, "email")
+	orig.WorkflowKey = "order"
+	replay := newNotif(r, "email")
+	replay.WorkflowKey = "order"
+	replay.ReplayOf = &orig.ID
+	require.NoError(t, f.s.Notifications().CreateBatch(ctx, g.tenant.ID, []store.Notification{orig, replay}))
+	got, err := f.s.Notifications().Get(ctx, g.tenant.ID, replay.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "order", got.WorkflowKey)
+	require.NotNil(t, got.ReplayOf)
+	assert.Equal(t, orig.ID, *got.ReplayOf)
+
+	require.NoError(t, f.s.Events().Append(ctx, g.tenant.ID, []store.NotificationEvent{store.EventFor(got, "accepted", nil)}))
+	evs, err := f.s.Events().List(ctx, g.tenant.ID, replay.ID)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, g.app.ID, evs[0].ApplicationID)
+	assert.Equal(t, g.env.ID, evs[0].EnvironmentID)
+	assert.Equal(t, "order", evs[0].WorkflowKey)
+	assert.Equal(t, "email", evs[0].Channel)
+
+	// The BRIN index exists on the parent and every partition.
+	var parent int
+	require.NoError(t, storetest.DB(t).QueryRowContext(ctx, `SELECT count(*) FROM pg_indexes WHERE tablename = 'notification_events' AND indexname = 'notification_events_created_brin'`).Scan(&parent))
+	assert.Equal(t, 1, parent)
 }

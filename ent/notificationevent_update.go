@@ -71,6 +71,18 @@ func (_u *NotificationEventUpdate) sqlSave(ctx context.Context) (_node int, err 
 	if _u.mutation.DetailCleared() {
 		_spec.ClearField(notificationevent.FieldDetail, field.TypeJSON)
 	}
+	if _u.mutation.ApplicationIDCleared() {
+		_spec.ClearField(notificationevent.FieldApplicationID, field.TypeUUID)
+	}
+	if _u.mutation.EnvironmentIDCleared() {
+		_spec.ClearField(notificationevent.FieldEnvironmentID, field.TypeUUID)
+	}
+	if _u.mutation.WorkflowKeyCleared() {
+		_spec.ClearField(notificationevent.FieldWorkflowKey, field.TypeString)
+	}
+	if _u.mutation.ChannelCleared() {
+		_spec.ClearField(notificationevent.FieldChannel, field.TypeString)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{notificationevent.Label}
@@ -164,6 +176,18 @@ func (_u *NotificationEventUpdateOne) sqlSave(ctx context.Context) (_node *Notif
 	}
 	if _u.mutation.DetailCleared() {
 		_spec.ClearField(notificationevent.FieldDetail, field.TypeJSON)
+	}
+	if _u.mutation.ApplicationIDCleared() {
+		_spec.ClearField(notificationevent.FieldApplicationID, field.TypeUUID)
+	}
+	if _u.mutation.EnvironmentIDCleared() {
+		_spec.ClearField(notificationevent.FieldEnvironmentID, field.TypeUUID)
+	}
+	if _u.mutation.WorkflowKeyCleared() {
+		_spec.ClearField(notificationevent.FieldWorkflowKey, field.TypeString)
+	}
+	if _u.mutation.ChannelCleared() {
+		_spec.ClearField(notificationevent.FieldChannel, field.TypeString)
 	}
 	_node = &NotificationEvent{config: _u.config}
 	_spec.Assign = _node.assignValues

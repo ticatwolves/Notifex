@@ -466,6 +466,9 @@ func (_u *NotificationUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if _u.mutation.PurgedAtCleared() {
 		_spec.ClearField(notification.FieldPurgedAt, field.TypeTime)
 	}
+	if _u.mutation.ReplayOfCleared() {
+		_spec.ClearField(notification.FieldReplayOf, field.TypeUUID)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{notification.Label}
@@ -953,6 +956,9 @@ func (_u *NotificationUpdateOne) sqlSave(ctx context.Context) (_node *Notificati
 	}
 	if _u.mutation.PurgedAtCleared() {
 		_spec.ClearField(notification.FieldPurgedAt, field.TypeTime)
+	}
+	if _u.mutation.ReplayOfCleared() {
+		_spec.ClearField(notification.FieldReplayOf, field.TypeUUID)
 	}
 	_node = &Notification{config: _u.config}
 	_spec.Assign = _node.assignValues

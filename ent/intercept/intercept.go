@@ -9,6 +9,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/action"
+	"github.com/ticatwolves/notifex/ent/alertrule"
 	"github.com/ticatwolves/notifex/ent/apikey"
 	"github.com/ticatwolves/notifex/ent/application"
 	"github.com/ticatwolves/notifex/ent/auditevent"
@@ -19,11 +20,14 @@ import (
 	"github.com/ticatwolves/notifex/ent/dispatchoutbox"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/ent/environment"
+	"github.com/ticatwolves/notifex/ent/errorrollupdaily"
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/ent/membership"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/notificationrollupdaily"
+	"github.com/ticatwolves/notifex/ent/notificationrolluphourly"
 	"github.com/ticatwolves/notifex/ent/oauthstate"
 	"github.com/ticatwolves/notifex/ent/operator"
 	"github.com/ticatwolves/notifex/ent/operatorsession"
@@ -38,6 +42,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
 	"github.com/ticatwolves/notifex/ent/tenant"
+	"github.com/ticatwolves/notifex/ent/usagedaily"
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
@@ -153,6 +158,33 @@ func (f TraverseAction) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.ActionQuery", q)
+}
+
+// The AlertRuleFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AlertRuleFunc func(context.Context, *ent.AlertRuleQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AlertRuleFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AlertRuleQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AlertRuleQuery", q)
+}
+
+// The TraverseAlertRule type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAlertRule func(context.Context, *ent.AlertRuleQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAlertRule) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAlertRule) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AlertRuleQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AlertRuleQuery", q)
 }
 
 // The ApplicationFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -398,6 +430,33 @@ func (f TraverseEnvironment) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentQuery", q)
 }
 
+// The ErrorRollupDailyFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ErrorRollupDailyFunc func(context.Context, *ent.ErrorRollupDailyQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ErrorRollupDailyFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ErrorRollupDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ErrorRollupDailyQuery", q)
+}
+
+// The TraverseErrorRollupDaily type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseErrorRollupDaily func(context.Context, *ent.ErrorRollupDailyQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseErrorRollupDaily) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseErrorRollupDaily) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ErrorRollupDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ErrorRollupDailyQuery", q)
+}
+
 // The IdempotencyRecordFunc type is an adapter to allow the use of ordinary function as a Querier.
 type IdempotencyRecordFunc func(context.Context, *ent.IdempotencyRecordQuery) (ent.Value, error)
 
@@ -531,6 +590,60 @@ func (f TraverseNotificationEvent) Traverse(ctx context.Context, q ent.Query) er
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.NotificationEventQuery", q)
+}
+
+// The NotificationRollupDailyFunc type is an adapter to allow the use of ordinary function as a Querier.
+type NotificationRollupDailyFunc func(context.Context, *ent.NotificationRollupDailyQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f NotificationRollupDailyFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.NotificationRollupDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.NotificationRollupDailyQuery", q)
+}
+
+// The TraverseNotificationRollupDaily type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseNotificationRollupDaily func(context.Context, *ent.NotificationRollupDailyQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseNotificationRollupDaily) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseNotificationRollupDaily) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.NotificationRollupDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.NotificationRollupDailyQuery", q)
+}
+
+// The NotificationRollupHourlyFunc type is an adapter to allow the use of ordinary function as a Querier.
+type NotificationRollupHourlyFunc func(context.Context, *ent.NotificationRollupHourlyQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f NotificationRollupHourlyFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.NotificationRollupHourlyQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.NotificationRollupHourlyQuery", q)
+}
+
+// The TraverseNotificationRollupHourly type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseNotificationRollupHourly func(context.Context, *ent.NotificationRollupHourlyQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseNotificationRollupHourly) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseNotificationRollupHourly) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.NotificationRollupHourlyQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.NotificationRollupHourlyQuery", q)
 }
 
 // The OAuthStateFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -884,6 +997,33 @@ func (f TraverseTenant) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.TenantQuery", q)
 }
 
+// The UsageDailyFunc type is an adapter to allow the use of ordinary function as a Querier.
+type UsageDailyFunc func(context.Context, *ent.UsageDailyQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f UsageDailyFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.UsageDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.UsageDailyQuery", q)
+}
+
+// The TraverseUsageDaily type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseUsageDaily func(context.Context, *ent.UsageDailyQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseUsageDaily) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseUsageDaily) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.UsageDailyQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.UsageDailyQuery", q)
+}
+
 // The UsageRecordFunc type is an adapter to allow the use of ordinary function as a Querier.
 type UsageRecordFunc func(context.Context, *ent.UsageRecordQuery) (ent.Value, error)
 
@@ -1026,6 +1166,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.APIKeyQuery, predicate.APIKey, apikey.OrderOption]{typ: ent.TypeAPIKey, tq: q}, nil
 	case *ent.ActionQuery:
 		return &query[*ent.ActionQuery, predicate.Action, action.OrderOption]{typ: ent.TypeAction, tq: q}, nil
+	case *ent.AlertRuleQuery:
+		return &query[*ent.AlertRuleQuery, predicate.AlertRule, alertrule.OrderOption]{typ: ent.TypeAlertRule, tq: q}, nil
 	case *ent.ApplicationQuery:
 		return &query[*ent.ApplicationQuery, predicate.Application, application.OrderOption]{typ: ent.TypeApplication, tq: q}, nil
 	case *ent.AuditEventQuery:
@@ -1044,6 +1186,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.EmailTokenQuery, predicate.EmailToken, emailtoken.OrderOption]{typ: ent.TypeEmailToken, tq: q}, nil
 	case *ent.EnvironmentQuery:
 		return &query[*ent.EnvironmentQuery, predicate.Environment, environment.OrderOption]{typ: ent.TypeEnvironment, tq: q}, nil
+	case *ent.ErrorRollupDailyQuery:
+		return &query[*ent.ErrorRollupDailyQuery, predicate.ErrorRollupDaily, errorrollupdaily.OrderOption]{typ: ent.TypeErrorRollupDaily, tq: q}, nil
 	case *ent.IdempotencyRecordQuery:
 		return &query[*ent.IdempotencyRecordQuery, predicate.IdempotencyRecord, idempotencyrecord.OrderOption]{typ: ent.TypeIdempotencyRecord, tq: q}, nil
 	case *ent.InvitationQuery:
@@ -1054,6 +1198,10 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.NotificationQuery, predicate.Notification, notification.OrderOption]{typ: ent.TypeNotification, tq: q}, nil
 	case *ent.NotificationEventQuery:
 		return &query[*ent.NotificationEventQuery, predicate.NotificationEvent, notificationevent.OrderOption]{typ: ent.TypeNotificationEvent, tq: q}, nil
+	case *ent.NotificationRollupDailyQuery:
+		return &query[*ent.NotificationRollupDailyQuery, predicate.NotificationRollupDaily, notificationrollupdaily.OrderOption]{typ: ent.TypeNotificationRollupDaily, tq: q}, nil
+	case *ent.NotificationRollupHourlyQuery:
+		return &query[*ent.NotificationRollupHourlyQuery, predicate.NotificationRollupHourly, notificationrolluphourly.OrderOption]{typ: ent.TypeNotificationRollupHourly, tq: q}, nil
 	case *ent.OAuthStateQuery:
 		return &query[*ent.OAuthStateQuery, predicate.OAuthState, oauthstate.OrderOption]{typ: ent.TypeOAuthState, tq: q}, nil
 	case *ent.OperatorQuery:
@@ -1080,6 +1228,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.TemplateQuery, predicate.Template, template.OrderOption]{typ: ent.TypeTemplate, tq: q}, nil
 	case *ent.TenantQuery:
 		return &query[*ent.TenantQuery, predicate.Tenant, tenant.OrderOption]{typ: ent.TypeTenant, tq: q}, nil
+	case *ent.UsageDailyQuery:
+		return &query[*ent.UsageDailyQuery, predicate.UsageDaily, usagedaily.OrderOption]{typ: ent.TypeUsageDaily, tq: q}, nil
 	case *ent.UsageRecordQuery:
 		return &query[*ent.UsageRecordQuery, predicate.UsageRecord, usagerecord.OrderOption]{typ: ent.TypeUsageRecord, tq: q}, nil
 	case *ent.UserQuery:

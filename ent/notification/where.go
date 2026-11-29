@@ -190,6 +190,16 @@ func PurgedAt(v time.Time) predicate.Notification {
 	return predicate.Notification(sql.FieldEQ(FieldPurgedAt, v))
 }
 
+// WorkflowKey applies equality check predicate on the "workflow_key" field. It's identical to WorkflowKeyEQ.
+func WorkflowKey(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldEQ(FieldWorkflowKey, v))
+}
+
+// ReplayOf applies equality check predicate on the "replay_of" field. It's identical to ReplayOfEQ.
+func ReplayOf(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldEQ(FieldReplayOf, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v uuid.UUID) predicate.Notification {
 	return predicate.Notification(sql.FieldEQ(FieldTenantID, v))
@@ -1593,6 +1603,121 @@ func PurgedAtIsNil() predicate.Notification {
 // PurgedAtNotNil applies the NotNil predicate on the "purged_at" field.
 func PurgedAtNotNil() predicate.Notification {
 	return predicate.Notification(sql.FieldNotNull(FieldPurgedAt))
+}
+
+// WorkflowKeyEQ applies the EQ predicate on the "workflow_key" field.
+func WorkflowKeyEQ(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldEQ(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyNEQ applies the NEQ predicate on the "workflow_key" field.
+func WorkflowKeyNEQ(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldNEQ(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyIn applies the In predicate on the "workflow_key" field.
+func WorkflowKeyIn(vs ...string) predicate.Notification {
+	return predicate.Notification(sql.FieldIn(FieldWorkflowKey, vs...))
+}
+
+// WorkflowKeyNotIn applies the NotIn predicate on the "workflow_key" field.
+func WorkflowKeyNotIn(vs ...string) predicate.Notification {
+	return predicate.Notification(sql.FieldNotIn(FieldWorkflowKey, vs...))
+}
+
+// WorkflowKeyGT applies the GT predicate on the "workflow_key" field.
+func WorkflowKeyGT(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldGT(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyGTE applies the GTE predicate on the "workflow_key" field.
+func WorkflowKeyGTE(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldGTE(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyLT applies the LT predicate on the "workflow_key" field.
+func WorkflowKeyLT(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldLT(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyLTE applies the LTE predicate on the "workflow_key" field.
+func WorkflowKeyLTE(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldLTE(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyContains applies the Contains predicate on the "workflow_key" field.
+func WorkflowKeyContains(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldContains(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyHasPrefix applies the HasPrefix predicate on the "workflow_key" field.
+func WorkflowKeyHasPrefix(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldHasPrefix(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyHasSuffix applies the HasSuffix predicate on the "workflow_key" field.
+func WorkflowKeyHasSuffix(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldHasSuffix(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyEqualFold applies the EqualFold predicate on the "workflow_key" field.
+func WorkflowKeyEqualFold(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldEqualFold(FieldWorkflowKey, v))
+}
+
+// WorkflowKeyContainsFold applies the ContainsFold predicate on the "workflow_key" field.
+func WorkflowKeyContainsFold(v string) predicate.Notification {
+	return predicate.Notification(sql.FieldContainsFold(FieldWorkflowKey, v))
+}
+
+// ReplayOfEQ applies the EQ predicate on the "replay_of" field.
+func ReplayOfEQ(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldEQ(FieldReplayOf, v))
+}
+
+// ReplayOfNEQ applies the NEQ predicate on the "replay_of" field.
+func ReplayOfNEQ(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldNEQ(FieldReplayOf, v))
+}
+
+// ReplayOfIn applies the In predicate on the "replay_of" field.
+func ReplayOfIn(vs ...uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldIn(FieldReplayOf, vs...))
+}
+
+// ReplayOfNotIn applies the NotIn predicate on the "replay_of" field.
+func ReplayOfNotIn(vs ...uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldNotIn(FieldReplayOf, vs...))
+}
+
+// ReplayOfGT applies the GT predicate on the "replay_of" field.
+func ReplayOfGT(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldGT(FieldReplayOf, v))
+}
+
+// ReplayOfGTE applies the GTE predicate on the "replay_of" field.
+func ReplayOfGTE(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldGTE(FieldReplayOf, v))
+}
+
+// ReplayOfLT applies the LT predicate on the "replay_of" field.
+func ReplayOfLT(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldLT(FieldReplayOf, v))
+}
+
+// ReplayOfLTE applies the LTE predicate on the "replay_of" field.
+func ReplayOfLTE(v uuid.UUID) predicate.Notification {
+	return predicate.Notification(sql.FieldLTE(FieldReplayOf, v))
+}
+
+// ReplayOfIsNil applies the IsNil predicate on the "replay_of" field.
+func ReplayOfIsNil() predicate.Notification {
+	return predicate.Notification(sql.FieldIsNull(FieldReplayOf))
+}
+
+// ReplayOfNotNil applies the NotNil predicate on the "replay_of" field.
+func ReplayOfNotNil() predicate.Notification {
+	return predicate.Notification(sql.FieldNotNull(FieldReplayOf))
 }
 
 // And groups predicates with the AND operator between them.

@@ -75,7 +75,11 @@ type Notification struct {
 	// TerminalAt holds the value of the "terminal_at" field.
 	TerminalAt *time.Time `json:"terminal_at,omitempty"`
 	// PurgedAt holds the value of the "purged_at" field.
-	PurgedAt     *time.Time `json:"purged_at,omitempty"`
+	PurgedAt *time.Time `json:"purged_at,omitempty"`
+	// WorkflowKey holds the value of the "workflow_key" field.
+	WorkflowKey string `json:"workflow_key,omitempty"`
+	// ReplayOf holds the value of the "replay_of" field.
+	ReplayOf     *uuid.UUID `json:"replay_of,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -84,7 +88,7 @@ func (*Notification) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case notification.FieldCredentialID:
+		case notification.FieldCredentialID, notification.FieldReplayOf:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case notification.FieldRecipient, notification.FieldRecipientHash, notification.FieldRenderedContent, notification.FieldVendorResponse:
 			values[i] = new([]byte)
@@ -92,7 +96,7 @@ func (*Notification) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case notification.FieldAttempt:
 			values[i] = new(sql.NullInt64)
-		case notification.FieldChannel, notification.FieldLocale, notification.FieldStatus, notification.FieldRecipientMasked, notification.FieldRecipientRef, notification.FieldCredentialMode, notification.FieldProvider, notification.FieldBillingBasis, notification.FieldLastErrorCode, notification.FieldLastError, notification.FieldVendorMessageID:
+		case notification.FieldChannel, notification.FieldLocale, notification.FieldStatus, notification.FieldRecipientMasked, notification.FieldRecipientRef, notification.FieldCredentialMode, notification.FieldProvider, notification.FieldBillingBasis, notification.FieldLastErrorCode, notification.FieldLastError, notification.FieldVendorMessageID, notification.FieldWorkflowKey:
 			values[i] = new(sql.NullString)
 		case notification.FieldCreatedAt, notification.FieldUpdatedAt, notification.FieldLeaseUntil, notification.FieldNextAttemptAt, notification.FieldTerminalAt, notification.FieldPurgedAt:
 			values[i] = new(sql.NullTime)
@@ -298,6 +302,19 @@ func (_m *Notification) assignValues(columns []string, values []any) error {
 				_m.PurgedAt = new(time.Time)
 				*_m.PurgedAt = value.Time
 			}
+		case notification.FieldWorkflowKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field workflow_key", values[i])
+			} else if value.Valid {
+				_m.WorkflowKey = value.String
+			}
+		case notification.FieldReplayOf:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field replay_of", values[i])
+			} else if value.Valid {
+				_m.ReplayOf = new(uuid.UUID)
+				*_m.ReplayOf = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -428,6 +445,14 @@ func (_m *Notification) String() string {
 	if v := _m.PurgedAt; v != nil {
 		builder.WriteString("purged_at=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("workflow_key=")
+	builder.WriteString(_m.WorkflowKey)
+	builder.WriteString(", ")
+	if v := _m.ReplayOf; v != nil {
+		builder.WriteString("replay_of=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')
 	return builder.String()

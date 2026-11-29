@@ -1002,6 +1002,10 @@ type Notification struct {
 	PurgedAt        *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// WorkflowKey is copied from the run at accept; ReplayOf links a replay
+	// to its original (ADR-016).
+	WorkflowKey string
+	ReplayOf    *uuid.UUID
 }
 
 // NotificationChange is a conditional update; nil fields are unchanged.
@@ -1053,6 +1057,17 @@ type NotificationEvent struct {
 	Type           string
 	Detail         map[string]any
 	CreatedAt      time.Time
+	// Rollup dimensions (ADR-016 §2); use EventFor so they're always set.
+	ApplicationID uuid.UUID
+	EnvironmentID uuid.UUID
+	WorkflowKey   string
+	Channel       string
+}
+
+// EventFor builds a timeline event for n, carrying its rollup dimensions.
+func EventFor(n Notification, typ string, detail map[string]any) NotificationEvent {
+	return NotificationEvent{ID: uuid.Must(uuid.NewV7()), NotificationID: n.ID, Type: typ, Detail: detail,
+		ApplicationID: n.ApplicationID, EnvironmentID: n.EnvironmentID, WorkflowKey: n.WorkflowKey, Channel: n.Channel}
 }
 
 // EventStore persists timelines (partitioned by day).
@@ -1253,7 +1268,16 @@ type ReputationStore interface {
 
 // NotificationKey identifies a notification across tenants.
 type NotificationKey struct {
-	TenantID TenantID
-	ID       uuid.UUID
-	Channel  string
+	TenantID      TenantID
+	ID            uuid.UUID
+	Channel       string
+	ApplicationID uuid.UUID
+	EnvironmentID uuid.UUID
+	WorkflowKey   string
+}
+
+// Notification returns the parts of n a job needs to write its events.
+func (k NotificationKey) Notification() Notification {
+	return Notification{ID: k.ID, TenantID: k.TenantID, Channel: k.Channel, ApplicationID: k.ApplicationID,
+		EnvironmentID: k.EnvironmentID, WorkflowKey: k.WorkflowKey}
 }

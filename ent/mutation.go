@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/ticatwolves/notifex/ent/action"
+	"github.com/ticatwolves/notifex/ent/alertrule"
 	"github.com/ticatwolves/notifex/ent/apikey"
 	"github.com/ticatwolves/notifex/ent/application"
 	"github.com/ticatwolves/notifex/ent/auditevent"
@@ -23,11 +24,14 @@ import (
 	"github.com/ticatwolves/notifex/ent/dispatchoutbox"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/ent/environment"
+	"github.com/ticatwolves/notifex/ent/errorrollupdaily"
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/ent/membership"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/notificationrollupdaily"
+	"github.com/ticatwolves/notifex/ent/notificationrolluphourly"
 	"github.com/ticatwolves/notifex/ent/oauthstate"
 	"github.com/ticatwolves/notifex/ent/operator"
 	"github.com/ticatwolves/notifex/ent/operatorsession"
@@ -42,6 +46,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/session"
 	"github.com/ticatwolves/notifex/ent/template"
 	"github.com/ticatwolves/notifex/ent/tenant"
+	"github.com/ticatwolves/notifex/ent/usagedaily"
 	"github.com/ticatwolves/notifex/ent/usagerecord"
 	"github.com/ticatwolves/notifex/ent/user"
 	"github.com/ticatwolves/notifex/ent/useridentity"
@@ -58,40 +63,45 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeAPIKey            = "APIKey"
-	TypeAction            = "Action"
-	TypeApplication       = "Application"
-	TypeAuditEvent        = "AuditEvent"
-	TypeAuthThrottle      = "AuthThrottle"
-	TypeBrandProfile      = "BrandProfile"
-	TypeChannelCredential = "ChannelCredential"
-	TypeConfigSnapshot    = "ConfigSnapshot"
-	TypeDispatchOutbox    = "DispatchOutbox"
-	TypeEmailToken        = "EmailToken"
-	TypeEnvironment       = "Environment"
-	TypeIdempotencyRecord = "IdempotencyRecord"
-	TypeInvitation        = "Invitation"
-	TypeMembership        = "Membership"
-	TypeNotification      = "Notification"
-	TypeNotificationEvent = "NotificationEvent"
-	TypeOAuthState        = "OAuthState"
-	TypeOperator          = "Operator"
-	TypeOperatorSession   = "OperatorSession"
-	TypePlatformSMSTotal  = "PlatformSMSTotal"
-	TypePlatformSMSUsage  = "PlatformSMSUsage"
-	TypeRun               = "Run"
-	TypeScheduledDispatch = "ScheduledDispatch"
-	TypeSchedulerLease    = "SchedulerLease"
-	TypeSenderReputation  = "SenderReputation"
-	TypeSendingPolicy     = "SendingPolicy"
-	TypeSession           = "Session"
-	TypeTemplate          = "Template"
-	TypeTenant            = "Tenant"
-	TypeUsageRecord       = "UsageRecord"
-	TypeUser              = "User"
-	TypeUserIdentity      = "UserIdentity"
-	TypeVendorEvent       = "VendorEvent"
-	TypeWorkflow          = "Workflow"
+	TypeAPIKey                   = "APIKey"
+	TypeAction                   = "Action"
+	TypeAlertRule                = "AlertRule"
+	TypeApplication              = "Application"
+	TypeAuditEvent               = "AuditEvent"
+	TypeAuthThrottle             = "AuthThrottle"
+	TypeBrandProfile             = "BrandProfile"
+	TypeChannelCredential        = "ChannelCredential"
+	TypeConfigSnapshot           = "ConfigSnapshot"
+	TypeDispatchOutbox           = "DispatchOutbox"
+	TypeEmailToken               = "EmailToken"
+	TypeEnvironment              = "Environment"
+	TypeErrorRollupDaily         = "ErrorRollupDaily"
+	TypeIdempotencyRecord        = "IdempotencyRecord"
+	TypeInvitation               = "Invitation"
+	TypeMembership               = "Membership"
+	TypeNotification             = "Notification"
+	TypeNotificationEvent        = "NotificationEvent"
+	TypeNotificationRollupDaily  = "NotificationRollupDaily"
+	TypeNotificationRollupHourly = "NotificationRollupHourly"
+	TypeOAuthState               = "OAuthState"
+	TypeOperator                 = "Operator"
+	TypeOperatorSession          = "OperatorSession"
+	TypePlatformSMSTotal         = "PlatformSMSTotal"
+	TypePlatformSMSUsage         = "PlatformSMSUsage"
+	TypeRun                      = "Run"
+	TypeScheduledDispatch        = "ScheduledDispatch"
+	TypeSchedulerLease           = "SchedulerLease"
+	TypeSenderReputation         = "SenderReputation"
+	TypeSendingPolicy            = "SendingPolicy"
+	TypeSession                  = "Session"
+	TypeTemplate                 = "Template"
+	TypeTenant                   = "Tenant"
+	TypeUsageDaily               = "UsageDaily"
+	TypeUsageRecord              = "UsageRecord"
+	TypeUser                     = "User"
+	TypeUserIdentity             = "UserIdentity"
+	TypeVendorEvent              = "VendorEvent"
+	TypeWorkflow                 = "Workflow"
 )
 
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
@@ -1696,6 +1706,1436 @@ func (m *ActionMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *ActionMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Action edge %s", name)
+}
+
+// AlertRuleMutation represents an operation that mutates the AlertRule nodes in the graph.
+type AlertRuleMutation struct {
+	config
+	op                  Op
+	typ                 string
+	id                  *uuid.UUID
+	tenant_id           *uuid.UUID
+	created_at          *time.Time
+	updated_at          *time.Time
+	application_id      *uuid.UUID
+	name                *string
+	metric              *alertrule.Metric
+	threshold           *float64
+	addthreshold        *float64
+	window_minutes      *int
+	addwindow_minutes   *int
+	cooldown_minutes    *int
+	addcooldown_minutes *int
+	filter_workflow     *string
+	filter_channel      *string
+	workflow            *string
+	enabled             *bool
+	state               *alertrule.State
+	last_fired_at       *time.Time
+	last_evaluated_at   *time.Time
+	last_value          *float64
+	addlast_value       *float64
+	clearedFields       map[string]struct{}
+	done                bool
+	oldValue            func(context.Context) (*AlertRule, error)
+	predicates          []predicate.AlertRule
+}
+
+var _ ent.Mutation = (*AlertRuleMutation)(nil)
+
+// alertruleOption allows management of the mutation configuration using functional options.
+type alertruleOption func(*AlertRuleMutation)
+
+// newAlertRuleMutation creates new mutation for the AlertRule entity.
+func newAlertRuleMutation(c config, op Op, opts ...alertruleOption) *AlertRuleMutation {
+	m := &AlertRuleMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeAlertRule,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withAlertRuleID sets the ID field of the mutation.
+func withAlertRuleID(id uuid.UUID) alertruleOption {
+	return func(m *AlertRuleMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *AlertRule
+		)
+		m.oldValue = func(ctx context.Context) (*AlertRule, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().AlertRule.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withAlertRule sets the old AlertRule of the mutation.
+func withAlertRule(node *AlertRule) alertruleOption {
+	return func(m *AlertRuleMutation) {
+		m.oldValue = func(context.Context) (*AlertRule, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m AlertRuleMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m AlertRuleMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of AlertRule entities.
+func (m *AlertRuleMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *AlertRuleMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *AlertRuleMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().AlertRule.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *AlertRuleMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *AlertRuleMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *AlertRuleMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *AlertRuleMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *AlertRuleMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *AlertRuleMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *AlertRuleMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *AlertRuleMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *AlertRuleMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetApplicationID sets the "application_id" field.
+func (m *AlertRuleMutation) SetApplicationID(u uuid.UUID) {
+	m.application_id = &u
+}
+
+// ApplicationID returns the value of the "application_id" field in the mutation.
+func (m *AlertRuleMutation) ApplicationID() (r uuid.UUID, exists bool) {
+	v := m.application_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApplicationID returns the old "application_id" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldApplicationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApplicationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApplicationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApplicationID: %w", err)
+	}
+	return oldValue.ApplicationID, nil
+}
+
+// ResetApplicationID resets all changes to the "application_id" field.
+func (m *AlertRuleMutation) ResetApplicationID() {
+	m.application_id = nil
+}
+
+// SetName sets the "name" field.
+func (m *AlertRuleMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *AlertRuleMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *AlertRuleMutation) ResetName() {
+	m.name = nil
+}
+
+// SetMetric sets the "metric" field.
+func (m *AlertRuleMutation) SetMetric(a alertrule.Metric) {
+	m.metric = &a
+}
+
+// Metric returns the value of the "metric" field in the mutation.
+func (m *AlertRuleMutation) Metric() (r alertrule.Metric, exists bool) {
+	v := m.metric
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMetric returns the old "metric" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldMetric(ctx context.Context) (v alertrule.Metric, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMetric is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMetric requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMetric: %w", err)
+	}
+	return oldValue.Metric, nil
+}
+
+// ResetMetric resets all changes to the "metric" field.
+func (m *AlertRuleMutation) ResetMetric() {
+	m.metric = nil
+}
+
+// SetThreshold sets the "threshold" field.
+func (m *AlertRuleMutation) SetThreshold(f float64) {
+	m.threshold = &f
+	m.addthreshold = nil
+}
+
+// Threshold returns the value of the "threshold" field in the mutation.
+func (m *AlertRuleMutation) Threshold() (r float64, exists bool) {
+	v := m.threshold
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldThreshold returns the old "threshold" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldThreshold(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldThreshold is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldThreshold requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldThreshold: %w", err)
+	}
+	return oldValue.Threshold, nil
+}
+
+// AddThreshold adds f to the "threshold" field.
+func (m *AlertRuleMutation) AddThreshold(f float64) {
+	if m.addthreshold != nil {
+		*m.addthreshold += f
+	} else {
+		m.addthreshold = &f
+	}
+}
+
+// AddedThreshold returns the value that was added to the "threshold" field in this mutation.
+func (m *AlertRuleMutation) AddedThreshold() (r float64, exists bool) {
+	v := m.addthreshold
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetThreshold resets all changes to the "threshold" field.
+func (m *AlertRuleMutation) ResetThreshold() {
+	m.threshold = nil
+	m.addthreshold = nil
+}
+
+// SetWindowMinutes sets the "window_minutes" field.
+func (m *AlertRuleMutation) SetWindowMinutes(i int) {
+	m.window_minutes = &i
+	m.addwindow_minutes = nil
+}
+
+// WindowMinutes returns the value of the "window_minutes" field in the mutation.
+func (m *AlertRuleMutation) WindowMinutes() (r int, exists bool) {
+	v := m.window_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWindowMinutes returns the old "window_minutes" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldWindowMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWindowMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWindowMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWindowMinutes: %w", err)
+	}
+	return oldValue.WindowMinutes, nil
+}
+
+// AddWindowMinutes adds i to the "window_minutes" field.
+func (m *AlertRuleMutation) AddWindowMinutes(i int) {
+	if m.addwindow_minutes != nil {
+		*m.addwindow_minutes += i
+	} else {
+		m.addwindow_minutes = &i
+	}
+}
+
+// AddedWindowMinutes returns the value that was added to the "window_minutes" field in this mutation.
+func (m *AlertRuleMutation) AddedWindowMinutes() (r int, exists bool) {
+	v := m.addwindow_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetWindowMinutes resets all changes to the "window_minutes" field.
+func (m *AlertRuleMutation) ResetWindowMinutes() {
+	m.window_minutes = nil
+	m.addwindow_minutes = nil
+}
+
+// SetCooldownMinutes sets the "cooldown_minutes" field.
+func (m *AlertRuleMutation) SetCooldownMinutes(i int) {
+	m.cooldown_minutes = &i
+	m.addcooldown_minutes = nil
+}
+
+// CooldownMinutes returns the value of the "cooldown_minutes" field in the mutation.
+func (m *AlertRuleMutation) CooldownMinutes() (r int, exists bool) {
+	v := m.cooldown_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCooldownMinutes returns the old "cooldown_minutes" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldCooldownMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCooldownMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCooldownMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCooldownMinutes: %w", err)
+	}
+	return oldValue.CooldownMinutes, nil
+}
+
+// AddCooldownMinutes adds i to the "cooldown_minutes" field.
+func (m *AlertRuleMutation) AddCooldownMinutes(i int) {
+	if m.addcooldown_minutes != nil {
+		*m.addcooldown_minutes += i
+	} else {
+		m.addcooldown_minutes = &i
+	}
+}
+
+// AddedCooldownMinutes returns the value that was added to the "cooldown_minutes" field in this mutation.
+func (m *AlertRuleMutation) AddedCooldownMinutes() (r int, exists bool) {
+	v := m.addcooldown_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCooldownMinutes resets all changes to the "cooldown_minutes" field.
+func (m *AlertRuleMutation) ResetCooldownMinutes() {
+	m.cooldown_minutes = nil
+	m.addcooldown_minutes = nil
+}
+
+// SetFilterWorkflow sets the "filter_workflow" field.
+func (m *AlertRuleMutation) SetFilterWorkflow(s string) {
+	m.filter_workflow = &s
+}
+
+// FilterWorkflow returns the value of the "filter_workflow" field in the mutation.
+func (m *AlertRuleMutation) FilterWorkflow() (r string, exists bool) {
+	v := m.filter_workflow
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFilterWorkflow returns the old "filter_workflow" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldFilterWorkflow(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFilterWorkflow is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFilterWorkflow requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFilterWorkflow: %w", err)
+	}
+	return oldValue.FilterWorkflow, nil
+}
+
+// ClearFilterWorkflow clears the value of the "filter_workflow" field.
+func (m *AlertRuleMutation) ClearFilterWorkflow() {
+	m.filter_workflow = nil
+	m.clearedFields[alertrule.FieldFilterWorkflow] = struct{}{}
+}
+
+// FilterWorkflowCleared returns if the "filter_workflow" field was cleared in this mutation.
+func (m *AlertRuleMutation) FilterWorkflowCleared() bool {
+	_, ok := m.clearedFields[alertrule.FieldFilterWorkflow]
+	return ok
+}
+
+// ResetFilterWorkflow resets all changes to the "filter_workflow" field.
+func (m *AlertRuleMutation) ResetFilterWorkflow() {
+	m.filter_workflow = nil
+	delete(m.clearedFields, alertrule.FieldFilterWorkflow)
+}
+
+// SetFilterChannel sets the "filter_channel" field.
+func (m *AlertRuleMutation) SetFilterChannel(s string) {
+	m.filter_channel = &s
+}
+
+// FilterChannel returns the value of the "filter_channel" field in the mutation.
+func (m *AlertRuleMutation) FilterChannel() (r string, exists bool) {
+	v := m.filter_channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFilterChannel returns the old "filter_channel" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldFilterChannel(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFilterChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFilterChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFilterChannel: %w", err)
+	}
+	return oldValue.FilterChannel, nil
+}
+
+// ClearFilterChannel clears the value of the "filter_channel" field.
+func (m *AlertRuleMutation) ClearFilterChannel() {
+	m.filter_channel = nil
+	m.clearedFields[alertrule.FieldFilterChannel] = struct{}{}
+}
+
+// FilterChannelCleared returns if the "filter_channel" field was cleared in this mutation.
+func (m *AlertRuleMutation) FilterChannelCleared() bool {
+	_, ok := m.clearedFields[alertrule.FieldFilterChannel]
+	return ok
+}
+
+// ResetFilterChannel resets all changes to the "filter_channel" field.
+func (m *AlertRuleMutation) ResetFilterChannel() {
+	m.filter_channel = nil
+	delete(m.clearedFields, alertrule.FieldFilterChannel)
+}
+
+// SetWorkflow sets the "workflow" field.
+func (m *AlertRuleMutation) SetWorkflow(s string) {
+	m.workflow = &s
+}
+
+// Workflow returns the value of the "workflow" field in the mutation.
+func (m *AlertRuleMutation) Workflow() (r string, exists bool) {
+	v := m.workflow
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflow returns the old "workflow" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldWorkflow(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflow is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflow requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflow: %w", err)
+	}
+	return oldValue.Workflow, nil
+}
+
+// ResetWorkflow resets all changes to the "workflow" field.
+func (m *AlertRuleMutation) ResetWorkflow() {
+	m.workflow = nil
+}
+
+// SetEnabled sets the "enabled" field.
+func (m *AlertRuleMutation) SetEnabled(b bool) {
+	m.enabled = &b
+}
+
+// Enabled returns the value of the "enabled" field in the mutation.
+func (m *AlertRuleMutation) Enabled() (r bool, exists bool) {
+	v := m.enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnabled returns the old "enabled" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnabled: %w", err)
+	}
+	return oldValue.Enabled, nil
+}
+
+// ResetEnabled resets all changes to the "enabled" field.
+func (m *AlertRuleMutation) ResetEnabled() {
+	m.enabled = nil
+}
+
+// SetState sets the "state" field.
+func (m *AlertRuleMutation) SetState(a alertrule.State) {
+	m.state = &a
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *AlertRuleMutation) State() (r alertrule.State, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldState(ctx context.Context) (v alertrule.State, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *AlertRuleMutation) ResetState() {
+	m.state = nil
+}
+
+// SetLastFiredAt sets the "last_fired_at" field.
+func (m *AlertRuleMutation) SetLastFiredAt(t time.Time) {
+	m.last_fired_at = &t
+}
+
+// LastFiredAt returns the value of the "last_fired_at" field in the mutation.
+func (m *AlertRuleMutation) LastFiredAt() (r time.Time, exists bool) {
+	v := m.last_fired_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastFiredAt returns the old "last_fired_at" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldLastFiredAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastFiredAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastFiredAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastFiredAt: %w", err)
+	}
+	return oldValue.LastFiredAt, nil
+}
+
+// ClearLastFiredAt clears the value of the "last_fired_at" field.
+func (m *AlertRuleMutation) ClearLastFiredAt() {
+	m.last_fired_at = nil
+	m.clearedFields[alertrule.FieldLastFiredAt] = struct{}{}
+}
+
+// LastFiredAtCleared returns if the "last_fired_at" field was cleared in this mutation.
+func (m *AlertRuleMutation) LastFiredAtCleared() bool {
+	_, ok := m.clearedFields[alertrule.FieldLastFiredAt]
+	return ok
+}
+
+// ResetLastFiredAt resets all changes to the "last_fired_at" field.
+func (m *AlertRuleMutation) ResetLastFiredAt() {
+	m.last_fired_at = nil
+	delete(m.clearedFields, alertrule.FieldLastFiredAt)
+}
+
+// SetLastEvaluatedAt sets the "last_evaluated_at" field.
+func (m *AlertRuleMutation) SetLastEvaluatedAt(t time.Time) {
+	m.last_evaluated_at = &t
+}
+
+// LastEvaluatedAt returns the value of the "last_evaluated_at" field in the mutation.
+func (m *AlertRuleMutation) LastEvaluatedAt() (r time.Time, exists bool) {
+	v := m.last_evaluated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastEvaluatedAt returns the old "last_evaluated_at" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldLastEvaluatedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastEvaluatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastEvaluatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastEvaluatedAt: %w", err)
+	}
+	return oldValue.LastEvaluatedAt, nil
+}
+
+// ClearLastEvaluatedAt clears the value of the "last_evaluated_at" field.
+func (m *AlertRuleMutation) ClearLastEvaluatedAt() {
+	m.last_evaluated_at = nil
+	m.clearedFields[alertrule.FieldLastEvaluatedAt] = struct{}{}
+}
+
+// LastEvaluatedAtCleared returns if the "last_evaluated_at" field was cleared in this mutation.
+func (m *AlertRuleMutation) LastEvaluatedAtCleared() bool {
+	_, ok := m.clearedFields[alertrule.FieldLastEvaluatedAt]
+	return ok
+}
+
+// ResetLastEvaluatedAt resets all changes to the "last_evaluated_at" field.
+func (m *AlertRuleMutation) ResetLastEvaluatedAt() {
+	m.last_evaluated_at = nil
+	delete(m.clearedFields, alertrule.FieldLastEvaluatedAt)
+}
+
+// SetLastValue sets the "last_value" field.
+func (m *AlertRuleMutation) SetLastValue(f float64) {
+	m.last_value = &f
+	m.addlast_value = nil
+}
+
+// LastValue returns the value of the "last_value" field in the mutation.
+func (m *AlertRuleMutation) LastValue() (r float64, exists bool) {
+	v := m.last_value
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastValue returns the old "last_value" field's value of the AlertRule entity.
+// If the AlertRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertRuleMutation) OldLastValue(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastValue is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastValue requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastValue: %w", err)
+	}
+	return oldValue.LastValue, nil
+}
+
+// AddLastValue adds f to the "last_value" field.
+func (m *AlertRuleMutation) AddLastValue(f float64) {
+	if m.addlast_value != nil {
+		*m.addlast_value += f
+	} else {
+		m.addlast_value = &f
+	}
+}
+
+// AddedLastValue returns the value that was added to the "last_value" field in this mutation.
+func (m *AlertRuleMutation) AddedLastValue() (r float64, exists bool) {
+	v := m.addlast_value
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearLastValue clears the value of the "last_value" field.
+func (m *AlertRuleMutation) ClearLastValue() {
+	m.last_value = nil
+	m.addlast_value = nil
+	m.clearedFields[alertrule.FieldLastValue] = struct{}{}
+}
+
+// LastValueCleared returns if the "last_value" field was cleared in this mutation.
+func (m *AlertRuleMutation) LastValueCleared() bool {
+	_, ok := m.clearedFields[alertrule.FieldLastValue]
+	return ok
+}
+
+// ResetLastValue resets all changes to the "last_value" field.
+func (m *AlertRuleMutation) ResetLastValue() {
+	m.last_value = nil
+	m.addlast_value = nil
+	delete(m.clearedFields, alertrule.FieldLastValue)
+}
+
+// Where appends a list predicates to the AlertRuleMutation builder.
+func (m *AlertRuleMutation) Where(ps ...predicate.AlertRule) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the AlertRuleMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *AlertRuleMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.AlertRule, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *AlertRuleMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *AlertRuleMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (AlertRule).
+func (m *AlertRuleMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *AlertRuleMutation) Fields() []string {
+	fields := make([]string, 0, 17)
+	if m.tenant_id != nil {
+		fields = append(fields, alertrule.FieldTenantID)
+	}
+	if m.created_at != nil {
+		fields = append(fields, alertrule.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, alertrule.FieldUpdatedAt)
+	}
+	if m.application_id != nil {
+		fields = append(fields, alertrule.FieldApplicationID)
+	}
+	if m.name != nil {
+		fields = append(fields, alertrule.FieldName)
+	}
+	if m.metric != nil {
+		fields = append(fields, alertrule.FieldMetric)
+	}
+	if m.threshold != nil {
+		fields = append(fields, alertrule.FieldThreshold)
+	}
+	if m.window_minutes != nil {
+		fields = append(fields, alertrule.FieldWindowMinutes)
+	}
+	if m.cooldown_minutes != nil {
+		fields = append(fields, alertrule.FieldCooldownMinutes)
+	}
+	if m.filter_workflow != nil {
+		fields = append(fields, alertrule.FieldFilterWorkflow)
+	}
+	if m.filter_channel != nil {
+		fields = append(fields, alertrule.FieldFilterChannel)
+	}
+	if m.workflow != nil {
+		fields = append(fields, alertrule.FieldWorkflow)
+	}
+	if m.enabled != nil {
+		fields = append(fields, alertrule.FieldEnabled)
+	}
+	if m.state != nil {
+		fields = append(fields, alertrule.FieldState)
+	}
+	if m.last_fired_at != nil {
+		fields = append(fields, alertrule.FieldLastFiredAt)
+	}
+	if m.last_evaluated_at != nil {
+		fields = append(fields, alertrule.FieldLastEvaluatedAt)
+	}
+	if m.last_value != nil {
+		fields = append(fields, alertrule.FieldLastValue)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *AlertRuleMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case alertrule.FieldTenantID:
+		return m.TenantID()
+	case alertrule.FieldCreatedAt:
+		return m.CreatedAt()
+	case alertrule.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case alertrule.FieldApplicationID:
+		return m.ApplicationID()
+	case alertrule.FieldName:
+		return m.Name()
+	case alertrule.FieldMetric:
+		return m.Metric()
+	case alertrule.FieldThreshold:
+		return m.Threshold()
+	case alertrule.FieldWindowMinutes:
+		return m.WindowMinutes()
+	case alertrule.FieldCooldownMinutes:
+		return m.CooldownMinutes()
+	case alertrule.FieldFilterWorkflow:
+		return m.FilterWorkflow()
+	case alertrule.FieldFilterChannel:
+		return m.FilterChannel()
+	case alertrule.FieldWorkflow:
+		return m.Workflow()
+	case alertrule.FieldEnabled:
+		return m.Enabled()
+	case alertrule.FieldState:
+		return m.State()
+	case alertrule.FieldLastFiredAt:
+		return m.LastFiredAt()
+	case alertrule.FieldLastEvaluatedAt:
+		return m.LastEvaluatedAt()
+	case alertrule.FieldLastValue:
+		return m.LastValue()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *AlertRuleMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case alertrule.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case alertrule.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case alertrule.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case alertrule.FieldApplicationID:
+		return m.OldApplicationID(ctx)
+	case alertrule.FieldName:
+		return m.OldName(ctx)
+	case alertrule.FieldMetric:
+		return m.OldMetric(ctx)
+	case alertrule.FieldThreshold:
+		return m.OldThreshold(ctx)
+	case alertrule.FieldWindowMinutes:
+		return m.OldWindowMinutes(ctx)
+	case alertrule.FieldCooldownMinutes:
+		return m.OldCooldownMinutes(ctx)
+	case alertrule.FieldFilterWorkflow:
+		return m.OldFilterWorkflow(ctx)
+	case alertrule.FieldFilterChannel:
+		return m.OldFilterChannel(ctx)
+	case alertrule.FieldWorkflow:
+		return m.OldWorkflow(ctx)
+	case alertrule.FieldEnabled:
+		return m.OldEnabled(ctx)
+	case alertrule.FieldState:
+		return m.OldState(ctx)
+	case alertrule.FieldLastFiredAt:
+		return m.OldLastFiredAt(ctx)
+	case alertrule.FieldLastEvaluatedAt:
+		return m.OldLastEvaluatedAt(ctx)
+	case alertrule.FieldLastValue:
+		return m.OldLastValue(ctx)
+	}
+	return nil, fmt.Errorf("unknown AlertRule field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *AlertRuleMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case alertrule.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case alertrule.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case alertrule.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case alertrule.FieldApplicationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApplicationID(v)
+		return nil
+	case alertrule.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case alertrule.FieldMetric:
+		v, ok := value.(alertrule.Metric)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMetric(v)
+		return nil
+	case alertrule.FieldThreshold:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetThreshold(v)
+		return nil
+	case alertrule.FieldWindowMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWindowMinutes(v)
+		return nil
+	case alertrule.FieldCooldownMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCooldownMinutes(v)
+		return nil
+	case alertrule.FieldFilterWorkflow:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFilterWorkflow(v)
+		return nil
+	case alertrule.FieldFilterChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFilterChannel(v)
+		return nil
+	case alertrule.FieldWorkflow:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflow(v)
+		return nil
+	case alertrule.FieldEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnabled(v)
+		return nil
+	case alertrule.FieldState:
+		v, ok := value.(alertrule.State)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	case alertrule.FieldLastFiredAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastFiredAt(v)
+		return nil
+	case alertrule.FieldLastEvaluatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastEvaluatedAt(v)
+		return nil
+	case alertrule.FieldLastValue:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastValue(v)
+		return nil
+	}
+	return fmt.Errorf("unknown AlertRule field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *AlertRuleMutation) AddedFields() []string {
+	var fields []string
+	if m.addthreshold != nil {
+		fields = append(fields, alertrule.FieldThreshold)
+	}
+	if m.addwindow_minutes != nil {
+		fields = append(fields, alertrule.FieldWindowMinutes)
+	}
+	if m.addcooldown_minutes != nil {
+		fields = append(fields, alertrule.FieldCooldownMinutes)
+	}
+	if m.addlast_value != nil {
+		fields = append(fields, alertrule.FieldLastValue)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *AlertRuleMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case alertrule.FieldThreshold:
+		return m.AddedThreshold()
+	case alertrule.FieldWindowMinutes:
+		return m.AddedWindowMinutes()
+	case alertrule.FieldCooldownMinutes:
+		return m.AddedCooldownMinutes()
+	case alertrule.FieldLastValue:
+		return m.AddedLastValue()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *AlertRuleMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case alertrule.FieldThreshold:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddThreshold(v)
+		return nil
+	case alertrule.FieldWindowMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddWindowMinutes(v)
+		return nil
+	case alertrule.FieldCooldownMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCooldownMinutes(v)
+		return nil
+	case alertrule.FieldLastValue:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLastValue(v)
+		return nil
+	}
+	return fmt.Errorf("unknown AlertRule numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *AlertRuleMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(alertrule.FieldFilterWorkflow) {
+		fields = append(fields, alertrule.FieldFilterWorkflow)
+	}
+	if m.FieldCleared(alertrule.FieldFilterChannel) {
+		fields = append(fields, alertrule.FieldFilterChannel)
+	}
+	if m.FieldCleared(alertrule.FieldLastFiredAt) {
+		fields = append(fields, alertrule.FieldLastFiredAt)
+	}
+	if m.FieldCleared(alertrule.FieldLastEvaluatedAt) {
+		fields = append(fields, alertrule.FieldLastEvaluatedAt)
+	}
+	if m.FieldCleared(alertrule.FieldLastValue) {
+		fields = append(fields, alertrule.FieldLastValue)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *AlertRuleMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *AlertRuleMutation) ClearField(name string) error {
+	switch name {
+	case alertrule.FieldFilterWorkflow:
+		m.ClearFilterWorkflow()
+		return nil
+	case alertrule.FieldFilterChannel:
+		m.ClearFilterChannel()
+		return nil
+	case alertrule.FieldLastFiredAt:
+		m.ClearLastFiredAt()
+		return nil
+	case alertrule.FieldLastEvaluatedAt:
+		m.ClearLastEvaluatedAt()
+		return nil
+	case alertrule.FieldLastValue:
+		m.ClearLastValue()
+		return nil
+	}
+	return fmt.Errorf("unknown AlertRule nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *AlertRuleMutation) ResetField(name string) error {
+	switch name {
+	case alertrule.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case alertrule.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case alertrule.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case alertrule.FieldApplicationID:
+		m.ResetApplicationID()
+		return nil
+	case alertrule.FieldName:
+		m.ResetName()
+		return nil
+	case alertrule.FieldMetric:
+		m.ResetMetric()
+		return nil
+	case alertrule.FieldThreshold:
+		m.ResetThreshold()
+		return nil
+	case alertrule.FieldWindowMinutes:
+		m.ResetWindowMinutes()
+		return nil
+	case alertrule.FieldCooldownMinutes:
+		m.ResetCooldownMinutes()
+		return nil
+	case alertrule.FieldFilterWorkflow:
+		m.ResetFilterWorkflow()
+		return nil
+	case alertrule.FieldFilterChannel:
+		m.ResetFilterChannel()
+		return nil
+	case alertrule.FieldWorkflow:
+		m.ResetWorkflow()
+		return nil
+	case alertrule.FieldEnabled:
+		m.ResetEnabled()
+		return nil
+	case alertrule.FieldState:
+		m.ResetState()
+		return nil
+	case alertrule.FieldLastFiredAt:
+		m.ResetLastFiredAt()
+		return nil
+	case alertrule.FieldLastEvaluatedAt:
+		m.ResetLastEvaluatedAt()
+		return nil
+	case alertrule.FieldLastValue:
+		m.ResetLastValue()
+		return nil
+	}
+	return fmt.Errorf("unknown AlertRule field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *AlertRuleMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *AlertRuleMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *AlertRuleMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *AlertRuleMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *AlertRuleMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *AlertRuleMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *AlertRuleMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown AlertRule unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *AlertRuleMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown AlertRule edge %s", name)
 }
 
 // ApplicationMutation represents an operation that mutates the Application nodes in the graph.
@@ -7931,6 +9371,806 @@ func (m *EnvironmentMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Environment edge %s", name)
 }
 
+// ErrorRollupDailyMutation represents an operation that mutates the ErrorRollupDaily nodes in the graph.
+type ErrorRollupDailyMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	tenant_id      *uuid.UUID
+	application_id *uuid.UUID
+	environment_id *uuid.UUID
+	workflow_key   *string
+	channel        *string
+	day            *time.Time
+	code           *string
+	count          *int64
+	addcount       *int64
+	computed_at    *time.Time
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*ErrorRollupDaily, error)
+	predicates     []predicate.ErrorRollupDaily
+}
+
+var _ ent.Mutation = (*ErrorRollupDailyMutation)(nil)
+
+// errorrollupdailyOption allows management of the mutation configuration using functional options.
+type errorrollupdailyOption func(*ErrorRollupDailyMutation)
+
+// newErrorRollupDailyMutation creates new mutation for the ErrorRollupDaily entity.
+func newErrorRollupDailyMutation(c config, op Op, opts ...errorrollupdailyOption) *ErrorRollupDailyMutation {
+	m := &ErrorRollupDailyMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeErrorRollupDaily,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withErrorRollupDailyID sets the ID field of the mutation.
+func withErrorRollupDailyID(id uuid.UUID) errorrollupdailyOption {
+	return func(m *ErrorRollupDailyMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ErrorRollupDaily
+		)
+		m.oldValue = func(ctx context.Context) (*ErrorRollupDaily, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ErrorRollupDaily.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withErrorRollupDaily sets the old ErrorRollupDaily of the mutation.
+func withErrorRollupDaily(node *ErrorRollupDaily) errorrollupdailyOption {
+	return func(m *ErrorRollupDailyMutation) {
+		m.oldValue = func(context.Context) (*ErrorRollupDaily, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ErrorRollupDailyMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ErrorRollupDailyMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ErrorRollupDaily entities.
+func (m *ErrorRollupDailyMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ErrorRollupDailyMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ErrorRollupDailyMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ErrorRollupDaily.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *ErrorRollupDailyMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *ErrorRollupDailyMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *ErrorRollupDailyMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetApplicationID sets the "application_id" field.
+func (m *ErrorRollupDailyMutation) SetApplicationID(u uuid.UUID) {
+	m.application_id = &u
+}
+
+// ApplicationID returns the value of the "application_id" field in the mutation.
+func (m *ErrorRollupDailyMutation) ApplicationID() (r uuid.UUID, exists bool) {
+	v := m.application_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApplicationID returns the old "application_id" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldApplicationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApplicationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApplicationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApplicationID: %w", err)
+	}
+	return oldValue.ApplicationID, nil
+}
+
+// ResetApplicationID resets all changes to the "application_id" field.
+func (m *ErrorRollupDailyMutation) ResetApplicationID() {
+	m.application_id = nil
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (m *ErrorRollupDailyMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment_id = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *ErrorRollupDailyMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *ErrorRollupDailyMutation) ResetEnvironmentID() {
+	m.environment_id = nil
+}
+
+// SetWorkflowKey sets the "workflow_key" field.
+func (m *ErrorRollupDailyMutation) SetWorkflowKey(s string) {
+	m.workflow_key = &s
+}
+
+// WorkflowKey returns the value of the "workflow_key" field in the mutation.
+func (m *ErrorRollupDailyMutation) WorkflowKey() (r string, exists bool) {
+	v := m.workflow_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflowKey returns the old "workflow_key" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldWorkflowKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflowKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflowKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflowKey: %w", err)
+	}
+	return oldValue.WorkflowKey, nil
+}
+
+// ResetWorkflowKey resets all changes to the "workflow_key" field.
+func (m *ErrorRollupDailyMutation) ResetWorkflowKey() {
+	m.workflow_key = nil
+}
+
+// SetChannel sets the "channel" field.
+func (m *ErrorRollupDailyMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *ErrorRollupDailyMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldChannel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *ErrorRollupDailyMutation) ResetChannel() {
+	m.channel = nil
+}
+
+// SetDay sets the "day" field.
+func (m *ErrorRollupDailyMutation) SetDay(t time.Time) {
+	m.day = &t
+}
+
+// Day returns the value of the "day" field in the mutation.
+func (m *ErrorRollupDailyMutation) Day() (r time.Time, exists bool) {
+	v := m.day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDay returns the old "day" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldDay(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDay: %w", err)
+	}
+	return oldValue.Day, nil
+}
+
+// ResetDay resets all changes to the "day" field.
+func (m *ErrorRollupDailyMutation) ResetDay() {
+	m.day = nil
+}
+
+// SetCode sets the "code" field.
+func (m *ErrorRollupDailyMutation) SetCode(s string) {
+	m.code = &s
+}
+
+// Code returns the value of the "code" field in the mutation.
+func (m *ErrorRollupDailyMutation) Code() (r string, exists bool) {
+	v := m.code
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCode returns the old "code" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldCode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCode: %w", err)
+	}
+	return oldValue.Code, nil
+}
+
+// ResetCode resets all changes to the "code" field.
+func (m *ErrorRollupDailyMutation) ResetCode() {
+	m.code = nil
+}
+
+// SetCount sets the "count" field.
+func (m *ErrorRollupDailyMutation) SetCount(i int64) {
+	m.count = &i
+	m.addcount = nil
+}
+
+// Count returns the value of the "count" field in the mutation.
+func (m *ErrorRollupDailyMutation) Count() (r int64, exists bool) {
+	v := m.count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCount returns the old "count" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldCount(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCount: %w", err)
+	}
+	return oldValue.Count, nil
+}
+
+// AddCount adds i to the "count" field.
+func (m *ErrorRollupDailyMutation) AddCount(i int64) {
+	if m.addcount != nil {
+		*m.addcount += i
+	} else {
+		m.addcount = &i
+	}
+}
+
+// AddedCount returns the value that was added to the "count" field in this mutation.
+func (m *ErrorRollupDailyMutation) AddedCount() (r int64, exists bool) {
+	v := m.addcount
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCount resets all changes to the "count" field.
+func (m *ErrorRollupDailyMutation) ResetCount() {
+	m.count = nil
+	m.addcount = nil
+}
+
+// SetComputedAt sets the "computed_at" field.
+func (m *ErrorRollupDailyMutation) SetComputedAt(t time.Time) {
+	m.computed_at = &t
+}
+
+// ComputedAt returns the value of the "computed_at" field in the mutation.
+func (m *ErrorRollupDailyMutation) ComputedAt() (r time.Time, exists bool) {
+	v := m.computed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComputedAt returns the old "computed_at" field's value of the ErrorRollupDaily entity.
+// If the ErrorRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorRollupDailyMutation) OldComputedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComputedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComputedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComputedAt: %w", err)
+	}
+	return oldValue.ComputedAt, nil
+}
+
+// ResetComputedAt resets all changes to the "computed_at" field.
+func (m *ErrorRollupDailyMutation) ResetComputedAt() {
+	m.computed_at = nil
+}
+
+// Where appends a list predicates to the ErrorRollupDailyMutation builder.
+func (m *ErrorRollupDailyMutation) Where(ps ...predicate.ErrorRollupDaily) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ErrorRollupDailyMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ErrorRollupDailyMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ErrorRollupDaily, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ErrorRollupDailyMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ErrorRollupDailyMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ErrorRollupDaily).
+func (m *ErrorRollupDailyMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ErrorRollupDailyMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.tenant_id != nil {
+		fields = append(fields, errorrollupdaily.FieldTenantID)
+	}
+	if m.application_id != nil {
+		fields = append(fields, errorrollupdaily.FieldApplicationID)
+	}
+	if m.environment_id != nil {
+		fields = append(fields, errorrollupdaily.FieldEnvironmentID)
+	}
+	if m.workflow_key != nil {
+		fields = append(fields, errorrollupdaily.FieldWorkflowKey)
+	}
+	if m.channel != nil {
+		fields = append(fields, errorrollupdaily.FieldChannel)
+	}
+	if m.day != nil {
+		fields = append(fields, errorrollupdaily.FieldDay)
+	}
+	if m.code != nil {
+		fields = append(fields, errorrollupdaily.FieldCode)
+	}
+	if m.count != nil {
+		fields = append(fields, errorrollupdaily.FieldCount)
+	}
+	if m.computed_at != nil {
+		fields = append(fields, errorrollupdaily.FieldComputedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ErrorRollupDailyMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case errorrollupdaily.FieldTenantID:
+		return m.TenantID()
+	case errorrollupdaily.FieldApplicationID:
+		return m.ApplicationID()
+	case errorrollupdaily.FieldEnvironmentID:
+		return m.EnvironmentID()
+	case errorrollupdaily.FieldWorkflowKey:
+		return m.WorkflowKey()
+	case errorrollupdaily.FieldChannel:
+		return m.Channel()
+	case errorrollupdaily.FieldDay:
+		return m.Day()
+	case errorrollupdaily.FieldCode:
+		return m.Code()
+	case errorrollupdaily.FieldCount:
+		return m.Count()
+	case errorrollupdaily.FieldComputedAt:
+		return m.ComputedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ErrorRollupDailyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case errorrollupdaily.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case errorrollupdaily.FieldApplicationID:
+		return m.OldApplicationID(ctx)
+	case errorrollupdaily.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
+	case errorrollupdaily.FieldWorkflowKey:
+		return m.OldWorkflowKey(ctx)
+	case errorrollupdaily.FieldChannel:
+		return m.OldChannel(ctx)
+	case errorrollupdaily.FieldDay:
+		return m.OldDay(ctx)
+	case errorrollupdaily.FieldCode:
+		return m.OldCode(ctx)
+	case errorrollupdaily.FieldCount:
+		return m.OldCount(ctx)
+	case errorrollupdaily.FieldComputedAt:
+		return m.OldComputedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown ErrorRollupDaily field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ErrorRollupDailyMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case errorrollupdaily.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case errorrollupdaily.FieldApplicationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApplicationID(v)
+		return nil
+	case errorrollupdaily.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
+		return nil
+	case errorrollupdaily.FieldWorkflowKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflowKey(v)
+		return nil
+	case errorrollupdaily.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
+	case errorrollupdaily.FieldDay:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDay(v)
+		return nil
+	case errorrollupdaily.FieldCode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCode(v)
+		return nil
+	case errorrollupdaily.FieldCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCount(v)
+		return nil
+	case errorrollupdaily.FieldComputedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComputedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ErrorRollupDaily field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ErrorRollupDailyMutation) AddedFields() []string {
+	var fields []string
+	if m.addcount != nil {
+		fields = append(fields, errorrollupdaily.FieldCount)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ErrorRollupDailyMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case errorrollupdaily.FieldCount:
+		return m.AddedCount()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ErrorRollupDailyMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case errorrollupdaily.FieldCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCount(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ErrorRollupDaily numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ErrorRollupDailyMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ErrorRollupDailyMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ErrorRollupDailyMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ErrorRollupDaily nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ErrorRollupDailyMutation) ResetField(name string) error {
+	switch name {
+	case errorrollupdaily.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case errorrollupdaily.FieldApplicationID:
+		m.ResetApplicationID()
+		return nil
+	case errorrollupdaily.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
+	case errorrollupdaily.FieldWorkflowKey:
+		m.ResetWorkflowKey()
+		return nil
+	case errorrollupdaily.FieldChannel:
+		m.ResetChannel()
+		return nil
+	case errorrollupdaily.FieldDay:
+		m.ResetDay()
+		return nil
+	case errorrollupdaily.FieldCode:
+		m.ResetCode()
+		return nil
+	case errorrollupdaily.FieldCount:
+		m.ResetCount()
+		return nil
+	case errorrollupdaily.FieldComputedAt:
+		m.ResetComputedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ErrorRollupDaily field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ErrorRollupDailyMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ErrorRollupDailyMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ErrorRollupDailyMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ErrorRollupDailyMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ErrorRollupDailyMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ErrorRollupDailyMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ErrorRollupDailyMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown ErrorRollupDaily unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ErrorRollupDailyMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown ErrorRollupDaily edge %s", name)
+}
+
 // IdempotencyRecordMutation represents an operation that mutates the IdempotencyRecord nodes in the graph.
 type IdempotencyRecordMutation struct {
 	config
@@ -10014,6 +12254,8 @@ type NotificationMutation struct {
 	vendor_response   *[]byte
 	terminal_at       *time.Time
 	purged_at         *time.Time
+	workflow_key      *string
+	replay_of         *uuid.UUID
 	clearedFields     map[string]struct{}
 	done              bool
 	oldValue          func(context.Context) (*Notification, error)
@@ -11305,6 +13547,91 @@ func (m *NotificationMutation) ResetPurgedAt() {
 	delete(m.clearedFields, notification.FieldPurgedAt)
 }
 
+// SetWorkflowKey sets the "workflow_key" field.
+func (m *NotificationMutation) SetWorkflowKey(s string) {
+	m.workflow_key = &s
+}
+
+// WorkflowKey returns the value of the "workflow_key" field in the mutation.
+func (m *NotificationMutation) WorkflowKey() (r string, exists bool) {
+	v := m.workflow_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflowKey returns the old "workflow_key" field's value of the Notification entity.
+// If the Notification object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationMutation) OldWorkflowKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflowKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflowKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflowKey: %w", err)
+	}
+	return oldValue.WorkflowKey, nil
+}
+
+// ResetWorkflowKey resets all changes to the "workflow_key" field.
+func (m *NotificationMutation) ResetWorkflowKey() {
+	m.workflow_key = nil
+}
+
+// SetReplayOf sets the "replay_of" field.
+func (m *NotificationMutation) SetReplayOf(u uuid.UUID) {
+	m.replay_of = &u
+}
+
+// ReplayOf returns the value of the "replay_of" field in the mutation.
+func (m *NotificationMutation) ReplayOf() (r uuid.UUID, exists bool) {
+	v := m.replay_of
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplayOf returns the old "replay_of" field's value of the Notification entity.
+// If the Notification object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationMutation) OldReplayOf(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplayOf is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplayOf requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplayOf: %w", err)
+	}
+	return oldValue.ReplayOf, nil
+}
+
+// ClearReplayOf clears the value of the "replay_of" field.
+func (m *NotificationMutation) ClearReplayOf() {
+	m.replay_of = nil
+	m.clearedFields[notification.FieldReplayOf] = struct{}{}
+}
+
+// ReplayOfCleared returns if the "replay_of" field was cleared in this mutation.
+func (m *NotificationMutation) ReplayOfCleared() bool {
+	_, ok := m.clearedFields[notification.FieldReplayOf]
+	return ok
+}
+
+// ResetReplayOf resets all changes to the "replay_of" field.
+func (m *NotificationMutation) ResetReplayOf() {
+	m.replay_of = nil
+	delete(m.clearedFields, notification.FieldReplayOf)
+}
+
 // Where appends a list predicates to the NotificationMutation builder.
 func (m *NotificationMutation) Where(ps ...predicate.Notification) {
 	m.predicates = append(m.predicates, ps...)
@@ -11339,7 +13666,7 @@ func (m *NotificationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *NotificationMutation) Fields() []string {
-	fields := make([]string, 0, 29)
+	fields := make([]string, 0, 31)
 	if m.tenant_id != nil {
 		fields = append(fields, notification.FieldTenantID)
 	}
@@ -11427,6 +13754,12 @@ func (m *NotificationMutation) Fields() []string {
 	if m.purged_at != nil {
 		fields = append(fields, notification.FieldPurgedAt)
 	}
+	if m.workflow_key != nil {
+		fields = append(fields, notification.FieldWorkflowKey)
+	}
+	if m.replay_of != nil {
+		fields = append(fields, notification.FieldReplayOf)
+	}
 	return fields
 }
 
@@ -11493,6 +13826,10 @@ func (m *NotificationMutation) Field(name string) (ent.Value, bool) {
 		return m.TerminalAt()
 	case notification.FieldPurgedAt:
 		return m.PurgedAt()
+	case notification.FieldWorkflowKey:
+		return m.WorkflowKey()
+	case notification.FieldReplayOf:
+		return m.ReplayOf()
 	}
 	return nil, false
 }
@@ -11560,6 +13897,10 @@ func (m *NotificationMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldTerminalAt(ctx)
 	case notification.FieldPurgedAt:
 		return m.OldPurgedAt(ctx)
+	case notification.FieldWorkflowKey:
+		return m.OldWorkflowKey(ctx)
+	case notification.FieldReplayOf:
+		return m.OldReplayOf(ctx)
 	}
 	return nil, fmt.Errorf("unknown Notification field %s", name)
 }
@@ -11772,6 +14113,20 @@ func (m *NotificationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPurgedAt(v)
 		return nil
+	case notification.FieldWorkflowKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflowKey(v)
+		return nil
+	case notification.FieldReplayOf:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplayOf(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Notification field %s", name)
 }
@@ -11844,6 +14199,9 @@ func (m *NotificationMutation) ClearedFields() []string {
 	if m.FieldCleared(notification.FieldPurgedAt) {
 		fields = append(fields, notification.FieldPurgedAt)
 	}
+	if m.FieldCleared(notification.FieldReplayOf) {
+		fields = append(fields, notification.FieldReplayOf)
+	}
 	return fields
 }
 
@@ -11884,6 +14242,9 @@ func (m *NotificationMutation) ClearField(name string) error {
 		return nil
 	case notification.FieldPurgedAt:
 		m.ClearPurgedAt()
+		return nil
+	case notification.FieldReplayOf:
+		m.ClearReplayOf()
 		return nil
 	}
 	return fmt.Errorf("unknown Notification nullable field %s", name)
@@ -11980,6 +14341,12 @@ func (m *NotificationMutation) ResetField(name string) error {
 	case notification.FieldPurgedAt:
 		m.ResetPurgedAt()
 		return nil
+	case notification.FieldWorkflowKey:
+		m.ResetWorkflowKey()
+		return nil
+	case notification.FieldReplayOf:
+		m.ResetReplayOf()
+		return nil
 	}
 	return fmt.Errorf("unknown Notification field %s", name)
 }
@@ -12043,6 +14410,10 @@ type NotificationEventMutation struct {
 	notification_id *uuid.UUID
 	_type           *string
 	detail          *map[string]interface{}
+	application_id  *uuid.UUID
+	environment_id  *uuid.UUID
+	workflow_key    *string
+	channel         *string
 	clearedFields   map[string]struct{}
 	done            bool
 	oldValue        func(context.Context) (*NotificationEvent, error)
@@ -12346,6 +14717,202 @@ func (m *NotificationEventMutation) ResetDetail() {
 	delete(m.clearedFields, notificationevent.FieldDetail)
 }
 
+// SetApplicationID sets the "application_id" field.
+func (m *NotificationEventMutation) SetApplicationID(u uuid.UUID) {
+	m.application_id = &u
+}
+
+// ApplicationID returns the value of the "application_id" field in the mutation.
+func (m *NotificationEventMutation) ApplicationID() (r uuid.UUID, exists bool) {
+	v := m.application_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApplicationID returns the old "application_id" field's value of the NotificationEvent entity.
+// If the NotificationEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationEventMutation) OldApplicationID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApplicationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApplicationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApplicationID: %w", err)
+	}
+	return oldValue.ApplicationID, nil
+}
+
+// ClearApplicationID clears the value of the "application_id" field.
+func (m *NotificationEventMutation) ClearApplicationID() {
+	m.application_id = nil
+	m.clearedFields[notificationevent.FieldApplicationID] = struct{}{}
+}
+
+// ApplicationIDCleared returns if the "application_id" field was cleared in this mutation.
+func (m *NotificationEventMutation) ApplicationIDCleared() bool {
+	_, ok := m.clearedFields[notificationevent.FieldApplicationID]
+	return ok
+}
+
+// ResetApplicationID resets all changes to the "application_id" field.
+func (m *NotificationEventMutation) ResetApplicationID() {
+	m.application_id = nil
+	delete(m.clearedFields, notificationevent.FieldApplicationID)
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (m *NotificationEventMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment_id = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *NotificationEventMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the NotificationEvent entity.
+// If the NotificationEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationEventMutation) OldEnvironmentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ClearEnvironmentID clears the value of the "environment_id" field.
+func (m *NotificationEventMutation) ClearEnvironmentID() {
+	m.environment_id = nil
+	m.clearedFields[notificationevent.FieldEnvironmentID] = struct{}{}
+}
+
+// EnvironmentIDCleared returns if the "environment_id" field was cleared in this mutation.
+func (m *NotificationEventMutation) EnvironmentIDCleared() bool {
+	_, ok := m.clearedFields[notificationevent.FieldEnvironmentID]
+	return ok
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *NotificationEventMutation) ResetEnvironmentID() {
+	m.environment_id = nil
+	delete(m.clearedFields, notificationevent.FieldEnvironmentID)
+}
+
+// SetWorkflowKey sets the "workflow_key" field.
+func (m *NotificationEventMutation) SetWorkflowKey(s string) {
+	m.workflow_key = &s
+}
+
+// WorkflowKey returns the value of the "workflow_key" field in the mutation.
+func (m *NotificationEventMutation) WorkflowKey() (r string, exists bool) {
+	v := m.workflow_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflowKey returns the old "workflow_key" field's value of the NotificationEvent entity.
+// If the NotificationEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationEventMutation) OldWorkflowKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflowKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflowKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflowKey: %w", err)
+	}
+	return oldValue.WorkflowKey, nil
+}
+
+// ClearWorkflowKey clears the value of the "workflow_key" field.
+func (m *NotificationEventMutation) ClearWorkflowKey() {
+	m.workflow_key = nil
+	m.clearedFields[notificationevent.FieldWorkflowKey] = struct{}{}
+}
+
+// WorkflowKeyCleared returns if the "workflow_key" field was cleared in this mutation.
+func (m *NotificationEventMutation) WorkflowKeyCleared() bool {
+	_, ok := m.clearedFields[notificationevent.FieldWorkflowKey]
+	return ok
+}
+
+// ResetWorkflowKey resets all changes to the "workflow_key" field.
+func (m *NotificationEventMutation) ResetWorkflowKey() {
+	m.workflow_key = nil
+	delete(m.clearedFields, notificationevent.FieldWorkflowKey)
+}
+
+// SetChannel sets the "channel" field.
+func (m *NotificationEventMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *NotificationEventMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the NotificationEvent entity.
+// If the NotificationEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationEventMutation) OldChannel(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ClearChannel clears the value of the "channel" field.
+func (m *NotificationEventMutation) ClearChannel() {
+	m.channel = nil
+	m.clearedFields[notificationevent.FieldChannel] = struct{}{}
+}
+
+// ChannelCleared returns if the "channel" field was cleared in this mutation.
+func (m *NotificationEventMutation) ChannelCleared() bool {
+	_, ok := m.clearedFields[notificationevent.FieldChannel]
+	return ok
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *NotificationEventMutation) ResetChannel() {
+	m.channel = nil
+	delete(m.clearedFields, notificationevent.FieldChannel)
+}
+
 // Where appends a list predicates to the NotificationEventMutation builder.
 func (m *NotificationEventMutation) Where(ps ...predicate.NotificationEvent) {
 	m.predicates = append(m.predicates, ps...)
@@ -12380,7 +14947,7 @@ func (m *NotificationEventMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *NotificationEventMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 9)
 	if m.tenant_id != nil {
 		fields = append(fields, notificationevent.FieldTenantID)
 	}
@@ -12395,6 +14962,18 @@ func (m *NotificationEventMutation) Fields() []string {
 	}
 	if m.detail != nil {
 		fields = append(fields, notificationevent.FieldDetail)
+	}
+	if m.application_id != nil {
+		fields = append(fields, notificationevent.FieldApplicationID)
+	}
+	if m.environment_id != nil {
+		fields = append(fields, notificationevent.FieldEnvironmentID)
+	}
+	if m.workflow_key != nil {
+		fields = append(fields, notificationevent.FieldWorkflowKey)
+	}
+	if m.channel != nil {
+		fields = append(fields, notificationevent.FieldChannel)
 	}
 	return fields
 }
@@ -12414,6 +14993,14 @@ func (m *NotificationEventMutation) Field(name string) (ent.Value, bool) {
 		return m.GetType()
 	case notificationevent.FieldDetail:
 		return m.Detail()
+	case notificationevent.FieldApplicationID:
+		return m.ApplicationID()
+	case notificationevent.FieldEnvironmentID:
+		return m.EnvironmentID()
+	case notificationevent.FieldWorkflowKey:
+		return m.WorkflowKey()
+	case notificationevent.FieldChannel:
+		return m.Channel()
 	}
 	return nil, false
 }
@@ -12433,6 +15020,14 @@ func (m *NotificationEventMutation) OldField(ctx context.Context, name string) (
 		return m.OldType(ctx)
 	case notificationevent.FieldDetail:
 		return m.OldDetail(ctx)
+	case notificationevent.FieldApplicationID:
+		return m.OldApplicationID(ctx)
+	case notificationevent.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
+	case notificationevent.FieldWorkflowKey:
+		return m.OldWorkflowKey(ctx)
+	case notificationevent.FieldChannel:
+		return m.OldChannel(ctx)
 	}
 	return nil, fmt.Errorf("unknown NotificationEvent field %s", name)
 }
@@ -12477,6 +15072,34 @@ func (m *NotificationEventMutation) SetField(name string, value ent.Value) error
 		}
 		m.SetDetail(v)
 		return nil
+	case notificationevent.FieldApplicationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApplicationID(v)
+		return nil
+	case notificationevent.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
+		return nil
+	case notificationevent.FieldWorkflowKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflowKey(v)
+		return nil
+	case notificationevent.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
 	}
 	return fmt.Errorf("unknown NotificationEvent field %s", name)
 }
@@ -12510,6 +15133,18 @@ func (m *NotificationEventMutation) ClearedFields() []string {
 	if m.FieldCleared(notificationevent.FieldDetail) {
 		fields = append(fields, notificationevent.FieldDetail)
 	}
+	if m.FieldCleared(notificationevent.FieldApplicationID) {
+		fields = append(fields, notificationevent.FieldApplicationID)
+	}
+	if m.FieldCleared(notificationevent.FieldEnvironmentID) {
+		fields = append(fields, notificationevent.FieldEnvironmentID)
+	}
+	if m.FieldCleared(notificationevent.FieldWorkflowKey) {
+		fields = append(fields, notificationevent.FieldWorkflowKey)
+	}
+	if m.FieldCleared(notificationevent.FieldChannel) {
+		fields = append(fields, notificationevent.FieldChannel)
+	}
 	return fields
 }
 
@@ -12526,6 +15161,18 @@ func (m *NotificationEventMutation) ClearField(name string) error {
 	switch name {
 	case notificationevent.FieldDetail:
 		m.ClearDetail()
+		return nil
+	case notificationevent.FieldApplicationID:
+		m.ClearApplicationID()
+		return nil
+	case notificationevent.FieldEnvironmentID:
+		m.ClearEnvironmentID()
+		return nil
+	case notificationevent.FieldWorkflowKey:
+		m.ClearWorkflowKey()
+		return nil
+	case notificationevent.FieldChannel:
+		m.ClearChannel()
 		return nil
 	}
 	return fmt.Errorf("unknown NotificationEvent nullable field %s", name)
@@ -12549,6 +15196,18 @@ func (m *NotificationEventMutation) ResetField(name string) error {
 		return nil
 	case notificationevent.FieldDetail:
 		m.ResetDetail()
+		return nil
+	case notificationevent.FieldApplicationID:
+		m.ResetApplicationID()
+		return nil
+	case notificationevent.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
+	case notificationevent.FieldWorkflowKey:
+		m.ResetWorkflowKey()
+		return nil
+	case notificationevent.FieldChannel:
+		m.ResetChannel()
 		return nil
 	}
 	return fmt.Errorf("unknown NotificationEvent field %s", name)
@@ -12600,6 +15259,3256 @@ func (m *NotificationEventMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *NotificationEventMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown NotificationEvent edge %s", name)
+}
+
+// NotificationRollupDailyMutation represents an operation that mutates the NotificationRollupDaily nodes in the graph.
+type NotificationRollupDailyMutation struct {
+	config
+	op                     Op
+	typ                    string
+	id                     *uuid.UUID
+	tenant_id              *uuid.UUID
+	application_id         *uuid.UUID
+	environment_id         *uuid.UUID
+	workflow_key           *string
+	channel                *string
+	day                    *time.Time
+	accepted               *int64
+	addaccepted            *int64
+	sent                   *int64
+	addsent                *int64
+	delivered              *int64
+	adddelivered           *int64
+	failed                 *int64
+	addfailed              *int64
+	sent_unconfirmed       *int64
+	addsent_unconfirmed    *int64
+	expired                *int64
+	addexpired             *int64
+	canceled               *int64
+	addcanceled            *int64
+	deferred               *int64
+	adddeferred            *int64
+	retrying               *int64
+	addretrying            *int64
+	dispatch_latency       *[]int64
+	appenddispatch_latency []int64
+	delivery_latency       *[]int64
+	appenddelivery_latency []int64
+	computed_at            *time.Time
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*NotificationRollupDaily, error)
+	predicates             []predicate.NotificationRollupDaily
+}
+
+var _ ent.Mutation = (*NotificationRollupDailyMutation)(nil)
+
+// notificationrollupdailyOption allows management of the mutation configuration using functional options.
+type notificationrollupdailyOption func(*NotificationRollupDailyMutation)
+
+// newNotificationRollupDailyMutation creates new mutation for the NotificationRollupDaily entity.
+func newNotificationRollupDailyMutation(c config, op Op, opts ...notificationrollupdailyOption) *NotificationRollupDailyMutation {
+	m := &NotificationRollupDailyMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeNotificationRollupDaily,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withNotificationRollupDailyID sets the ID field of the mutation.
+func withNotificationRollupDailyID(id uuid.UUID) notificationrollupdailyOption {
+	return func(m *NotificationRollupDailyMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *NotificationRollupDaily
+		)
+		m.oldValue = func(ctx context.Context) (*NotificationRollupDaily, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().NotificationRollupDaily.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withNotificationRollupDaily sets the old NotificationRollupDaily of the mutation.
+func withNotificationRollupDaily(node *NotificationRollupDaily) notificationrollupdailyOption {
+	return func(m *NotificationRollupDailyMutation) {
+		m.oldValue = func(context.Context) (*NotificationRollupDaily, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m NotificationRollupDailyMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m NotificationRollupDailyMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of NotificationRollupDaily entities.
+func (m *NotificationRollupDailyMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *NotificationRollupDailyMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *NotificationRollupDailyMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().NotificationRollupDaily.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *NotificationRollupDailyMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *NotificationRollupDailyMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *NotificationRollupDailyMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetApplicationID sets the "application_id" field.
+func (m *NotificationRollupDailyMutation) SetApplicationID(u uuid.UUID) {
+	m.application_id = &u
+}
+
+// ApplicationID returns the value of the "application_id" field in the mutation.
+func (m *NotificationRollupDailyMutation) ApplicationID() (r uuid.UUID, exists bool) {
+	v := m.application_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApplicationID returns the old "application_id" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldApplicationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApplicationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApplicationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApplicationID: %w", err)
+	}
+	return oldValue.ApplicationID, nil
+}
+
+// ResetApplicationID resets all changes to the "application_id" field.
+func (m *NotificationRollupDailyMutation) ResetApplicationID() {
+	m.application_id = nil
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (m *NotificationRollupDailyMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment_id = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *NotificationRollupDailyMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *NotificationRollupDailyMutation) ResetEnvironmentID() {
+	m.environment_id = nil
+}
+
+// SetWorkflowKey sets the "workflow_key" field.
+func (m *NotificationRollupDailyMutation) SetWorkflowKey(s string) {
+	m.workflow_key = &s
+}
+
+// WorkflowKey returns the value of the "workflow_key" field in the mutation.
+func (m *NotificationRollupDailyMutation) WorkflowKey() (r string, exists bool) {
+	v := m.workflow_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflowKey returns the old "workflow_key" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldWorkflowKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflowKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflowKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflowKey: %w", err)
+	}
+	return oldValue.WorkflowKey, nil
+}
+
+// ResetWorkflowKey resets all changes to the "workflow_key" field.
+func (m *NotificationRollupDailyMutation) ResetWorkflowKey() {
+	m.workflow_key = nil
+}
+
+// SetChannel sets the "channel" field.
+func (m *NotificationRollupDailyMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *NotificationRollupDailyMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldChannel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *NotificationRollupDailyMutation) ResetChannel() {
+	m.channel = nil
+}
+
+// SetDay sets the "day" field.
+func (m *NotificationRollupDailyMutation) SetDay(t time.Time) {
+	m.day = &t
+}
+
+// Day returns the value of the "day" field in the mutation.
+func (m *NotificationRollupDailyMutation) Day() (r time.Time, exists bool) {
+	v := m.day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDay returns the old "day" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldDay(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDay: %w", err)
+	}
+	return oldValue.Day, nil
+}
+
+// ResetDay resets all changes to the "day" field.
+func (m *NotificationRollupDailyMutation) ResetDay() {
+	m.day = nil
+}
+
+// SetAccepted sets the "accepted" field.
+func (m *NotificationRollupDailyMutation) SetAccepted(i int64) {
+	m.accepted = &i
+	m.addaccepted = nil
+}
+
+// Accepted returns the value of the "accepted" field in the mutation.
+func (m *NotificationRollupDailyMutation) Accepted() (r int64, exists bool) {
+	v := m.accepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccepted returns the old "accepted" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldAccepted(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccepted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccepted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccepted: %w", err)
+	}
+	return oldValue.Accepted, nil
+}
+
+// AddAccepted adds i to the "accepted" field.
+func (m *NotificationRollupDailyMutation) AddAccepted(i int64) {
+	if m.addaccepted != nil {
+		*m.addaccepted += i
+	} else {
+		m.addaccepted = &i
+	}
+}
+
+// AddedAccepted returns the value that was added to the "accepted" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedAccepted() (r int64, exists bool) {
+	v := m.addaccepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccepted resets all changes to the "accepted" field.
+func (m *NotificationRollupDailyMutation) ResetAccepted() {
+	m.accepted = nil
+	m.addaccepted = nil
+}
+
+// SetSent sets the "sent" field.
+func (m *NotificationRollupDailyMutation) SetSent(i int64) {
+	m.sent = &i
+	m.addsent = nil
+}
+
+// Sent returns the value of the "sent" field in the mutation.
+func (m *NotificationRollupDailyMutation) Sent() (r int64, exists bool) {
+	v := m.sent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSent returns the old "sent" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldSent(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSent: %w", err)
+	}
+	return oldValue.Sent, nil
+}
+
+// AddSent adds i to the "sent" field.
+func (m *NotificationRollupDailyMutation) AddSent(i int64) {
+	if m.addsent != nil {
+		*m.addsent += i
+	} else {
+		m.addsent = &i
+	}
+}
+
+// AddedSent returns the value that was added to the "sent" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedSent() (r int64, exists bool) {
+	v := m.addsent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSent resets all changes to the "sent" field.
+func (m *NotificationRollupDailyMutation) ResetSent() {
+	m.sent = nil
+	m.addsent = nil
+}
+
+// SetDelivered sets the "delivered" field.
+func (m *NotificationRollupDailyMutation) SetDelivered(i int64) {
+	m.delivered = &i
+	m.adddelivered = nil
+}
+
+// Delivered returns the value of the "delivered" field in the mutation.
+func (m *NotificationRollupDailyMutation) Delivered() (r int64, exists bool) {
+	v := m.delivered
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDelivered returns the old "delivered" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldDelivered(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDelivered is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDelivered requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDelivered: %w", err)
+	}
+	return oldValue.Delivered, nil
+}
+
+// AddDelivered adds i to the "delivered" field.
+func (m *NotificationRollupDailyMutation) AddDelivered(i int64) {
+	if m.adddelivered != nil {
+		*m.adddelivered += i
+	} else {
+		m.adddelivered = &i
+	}
+}
+
+// AddedDelivered returns the value that was added to the "delivered" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedDelivered() (r int64, exists bool) {
+	v := m.adddelivered
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDelivered resets all changes to the "delivered" field.
+func (m *NotificationRollupDailyMutation) ResetDelivered() {
+	m.delivered = nil
+	m.adddelivered = nil
+}
+
+// SetFailed sets the "failed" field.
+func (m *NotificationRollupDailyMutation) SetFailed(i int64) {
+	m.failed = &i
+	m.addfailed = nil
+}
+
+// Failed returns the value of the "failed" field in the mutation.
+func (m *NotificationRollupDailyMutation) Failed() (r int64, exists bool) {
+	v := m.failed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailed returns the old "failed" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldFailed(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailed: %w", err)
+	}
+	return oldValue.Failed, nil
+}
+
+// AddFailed adds i to the "failed" field.
+func (m *NotificationRollupDailyMutation) AddFailed(i int64) {
+	if m.addfailed != nil {
+		*m.addfailed += i
+	} else {
+		m.addfailed = &i
+	}
+}
+
+// AddedFailed returns the value that was added to the "failed" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedFailed() (r int64, exists bool) {
+	v := m.addfailed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFailed resets all changes to the "failed" field.
+func (m *NotificationRollupDailyMutation) ResetFailed() {
+	m.failed = nil
+	m.addfailed = nil
+}
+
+// SetSentUnconfirmed sets the "sent_unconfirmed" field.
+func (m *NotificationRollupDailyMutation) SetSentUnconfirmed(i int64) {
+	m.sent_unconfirmed = &i
+	m.addsent_unconfirmed = nil
+}
+
+// SentUnconfirmed returns the value of the "sent_unconfirmed" field in the mutation.
+func (m *NotificationRollupDailyMutation) SentUnconfirmed() (r int64, exists bool) {
+	v := m.sent_unconfirmed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSentUnconfirmed returns the old "sent_unconfirmed" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldSentUnconfirmed(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSentUnconfirmed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSentUnconfirmed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSentUnconfirmed: %w", err)
+	}
+	return oldValue.SentUnconfirmed, nil
+}
+
+// AddSentUnconfirmed adds i to the "sent_unconfirmed" field.
+func (m *NotificationRollupDailyMutation) AddSentUnconfirmed(i int64) {
+	if m.addsent_unconfirmed != nil {
+		*m.addsent_unconfirmed += i
+	} else {
+		m.addsent_unconfirmed = &i
+	}
+}
+
+// AddedSentUnconfirmed returns the value that was added to the "sent_unconfirmed" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedSentUnconfirmed() (r int64, exists bool) {
+	v := m.addsent_unconfirmed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSentUnconfirmed resets all changes to the "sent_unconfirmed" field.
+func (m *NotificationRollupDailyMutation) ResetSentUnconfirmed() {
+	m.sent_unconfirmed = nil
+	m.addsent_unconfirmed = nil
+}
+
+// SetExpired sets the "expired" field.
+func (m *NotificationRollupDailyMutation) SetExpired(i int64) {
+	m.expired = &i
+	m.addexpired = nil
+}
+
+// Expired returns the value of the "expired" field in the mutation.
+func (m *NotificationRollupDailyMutation) Expired() (r int64, exists bool) {
+	v := m.expired
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpired returns the old "expired" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldExpired(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpired is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpired requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpired: %w", err)
+	}
+	return oldValue.Expired, nil
+}
+
+// AddExpired adds i to the "expired" field.
+func (m *NotificationRollupDailyMutation) AddExpired(i int64) {
+	if m.addexpired != nil {
+		*m.addexpired += i
+	} else {
+		m.addexpired = &i
+	}
+}
+
+// AddedExpired returns the value that was added to the "expired" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedExpired() (r int64, exists bool) {
+	v := m.addexpired
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExpired resets all changes to the "expired" field.
+func (m *NotificationRollupDailyMutation) ResetExpired() {
+	m.expired = nil
+	m.addexpired = nil
+}
+
+// SetCanceled sets the "canceled" field.
+func (m *NotificationRollupDailyMutation) SetCanceled(i int64) {
+	m.canceled = &i
+	m.addcanceled = nil
+}
+
+// Canceled returns the value of the "canceled" field in the mutation.
+func (m *NotificationRollupDailyMutation) Canceled() (r int64, exists bool) {
+	v := m.canceled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCanceled returns the old "canceled" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldCanceled(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCanceled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCanceled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCanceled: %w", err)
+	}
+	return oldValue.Canceled, nil
+}
+
+// AddCanceled adds i to the "canceled" field.
+func (m *NotificationRollupDailyMutation) AddCanceled(i int64) {
+	if m.addcanceled != nil {
+		*m.addcanceled += i
+	} else {
+		m.addcanceled = &i
+	}
+}
+
+// AddedCanceled returns the value that was added to the "canceled" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedCanceled() (r int64, exists bool) {
+	v := m.addcanceled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCanceled resets all changes to the "canceled" field.
+func (m *NotificationRollupDailyMutation) ResetCanceled() {
+	m.canceled = nil
+	m.addcanceled = nil
+}
+
+// SetDeferred sets the "deferred" field.
+func (m *NotificationRollupDailyMutation) SetDeferred(i int64) {
+	m.deferred = &i
+	m.adddeferred = nil
+}
+
+// Deferred returns the value of the "deferred" field in the mutation.
+func (m *NotificationRollupDailyMutation) Deferred() (r int64, exists bool) {
+	v := m.deferred
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeferred returns the old "deferred" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldDeferred(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeferred is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeferred requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeferred: %w", err)
+	}
+	return oldValue.Deferred, nil
+}
+
+// AddDeferred adds i to the "deferred" field.
+func (m *NotificationRollupDailyMutation) AddDeferred(i int64) {
+	if m.adddeferred != nil {
+		*m.adddeferred += i
+	} else {
+		m.adddeferred = &i
+	}
+}
+
+// AddedDeferred returns the value that was added to the "deferred" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedDeferred() (r int64, exists bool) {
+	v := m.adddeferred
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDeferred resets all changes to the "deferred" field.
+func (m *NotificationRollupDailyMutation) ResetDeferred() {
+	m.deferred = nil
+	m.adddeferred = nil
+}
+
+// SetRetrying sets the "retrying" field.
+func (m *NotificationRollupDailyMutation) SetRetrying(i int64) {
+	m.retrying = &i
+	m.addretrying = nil
+}
+
+// Retrying returns the value of the "retrying" field in the mutation.
+func (m *NotificationRollupDailyMutation) Retrying() (r int64, exists bool) {
+	v := m.retrying
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetrying returns the old "retrying" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldRetrying(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetrying is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetrying requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetrying: %w", err)
+	}
+	return oldValue.Retrying, nil
+}
+
+// AddRetrying adds i to the "retrying" field.
+func (m *NotificationRollupDailyMutation) AddRetrying(i int64) {
+	if m.addretrying != nil {
+		*m.addretrying += i
+	} else {
+		m.addretrying = &i
+	}
+}
+
+// AddedRetrying returns the value that was added to the "retrying" field in this mutation.
+func (m *NotificationRollupDailyMutation) AddedRetrying() (r int64, exists bool) {
+	v := m.addretrying
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRetrying resets all changes to the "retrying" field.
+func (m *NotificationRollupDailyMutation) ResetRetrying() {
+	m.retrying = nil
+	m.addretrying = nil
+}
+
+// SetDispatchLatency sets the "dispatch_latency" field.
+func (m *NotificationRollupDailyMutation) SetDispatchLatency(i []int64) {
+	m.dispatch_latency = &i
+	m.appenddispatch_latency = nil
+}
+
+// DispatchLatency returns the value of the "dispatch_latency" field in the mutation.
+func (m *NotificationRollupDailyMutation) DispatchLatency() (r []int64, exists bool) {
+	v := m.dispatch_latency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDispatchLatency returns the old "dispatch_latency" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldDispatchLatency(ctx context.Context) (v []int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDispatchLatency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDispatchLatency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDispatchLatency: %w", err)
+	}
+	return oldValue.DispatchLatency, nil
+}
+
+// AppendDispatchLatency adds i to the "dispatch_latency" field.
+func (m *NotificationRollupDailyMutation) AppendDispatchLatency(i []int64) {
+	m.appenddispatch_latency = append(m.appenddispatch_latency, i...)
+}
+
+// AppendedDispatchLatency returns the list of values that were appended to the "dispatch_latency" field in this mutation.
+func (m *NotificationRollupDailyMutation) AppendedDispatchLatency() ([]int64, bool) {
+	if len(m.appenddispatch_latency) == 0 {
+		return nil, false
+	}
+	return m.appenddispatch_latency, true
+}
+
+// ClearDispatchLatency clears the value of the "dispatch_latency" field.
+func (m *NotificationRollupDailyMutation) ClearDispatchLatency() {
+	m.dispatch_latency = nil
+	m.appenddispatch_latency = nil
+	m.clearedFields[notificationrollupdaily.FieldDispatchLatency] = struct{}{}
+}
+
+// DispatchLatencyCleared returns if the "dispatch_latency" field was cleared in this mutation.
+func (m *NotificationRollupDailyMutation) DispatchLatencyCleared() bool {
+	_, ok := m.clearedFields[notificationrollupdaily.FieldDispatchLatency]
+	return ok
+}
+
+// ResetDispatchLatency resets all changes to the "dispatch_latency" field.
+func (m *NotificationRollupDailyMutation) ResetDispatchLatency() {
+	m.dispatch_latency = nil
+	m.appenddispatch_latency = nil
+	delete(m.clearedFields, notificationrollupdaily.FieldDispatchLatency)
+}
+
+// SetDeliveryLatency sets the "delivery_latency" field.
+func (m *NotificationRollupDailyMutation) SetDeliveryLatency(i []int64) {
+	m.delivery_latency = &i
+	m.appenddelivery_latency = nil
+}
+
+// DeliveryLatency returns the value of the "delivery_latency" field in the mutation.
+func (m *NotificationRollupDailyMutation) DeliveryLatency() (r []int64, exists bool) {
+	v := m.delivery_latency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeliveryLatency returns the old "delivery_latency" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldDeliveryLatency(ctx context.Context) (v []int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeliveryLatency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeliveryLatency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeliveryLatency: %w", err)
+	}
+	return oldValue.DeliveryLatency, nil
+}
+
+// AppendDeliveryLatency adds i to the "delivery_latency" field.
+func (m *NotificationRollupDailyMutation) AppendDeliveryLatency(i []int64) {
+	m.appenddelivery_latency = append(m.appenddelivery_latency, i...)
+}
+
+// AppendedDeliveryLatency returns the list of values that were appended to the "delivery_latency" field in this mutation.
+func (m *NotificationRollupDailyMutation) AppendedDeliveryLatency() ([]int64, bool) {
+	if len(m.appenddelivery_latency) == 0 {
+		return nil, false
+	}
+	return m.appenddelivery_latency, true
+}
+
+// ClearDeliveryLatency clears the value of the "delivery_latency" field.
+func (m *NotificationRollupDailyMutation) ClearDeliveryLatency() {
+	m.delivery_latency = nil
+	m.appenddelivery_latency = nil
+	m.clearedFields[notificationrollupdaily.FieldDeliveryLatency] = struct{}{}
+}
+
+// DeliveryLatencyCleared returns if the "delivery_latency" field was cleared in this mutation.
+func (m *NotificationRollupDailyMutation) DeliveryLatencyCleared() bool {
+	_, ok := m.clearedFields[notificationrollupdaily.FieldDeliveryLatency]
+	return ok
+}
+
+// ResetDeliveryLatency resets all changes to the "delivery_latency" field.
+func (m *NotificationRollupDailyMutation) ResetDeliveryLatency() {
+	m.delivery_latency = nil
+	m.appenddelivery_latency = nil
+	delete(m.clearedFields, notificationrollupdaily.FieldDeliveryLatency)
+}
+
+// SetComputedAt sets the "computed_at" field.
+func (m *NotificationRollupDailyMutation) SetComputedAt(t time.Time) {
+	m.computed_at = &t
+}
+
+// ComputedAt returns the value of the "computed_at" field in the mutation.
+func (m *NotificationRollupDailyMutation) ComputedAt() (r time.Time, exists bool) {
+	v := m.computed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComputedAt returns the old "computed_at" field's value of the NotificationRollupDaily entity.
+// If the NotificationRollupDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupDailyMutation) OldComputedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComputedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComputedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComputedAt: %w", err)
+	}
+	return oldValue.ComputedAt, nil
+}
+
+// ResetComputedAt resets all changes to the "computed_at" field.
+func (m *NotificationRollupDailyMutation) ResetComputedAt() {
+	m.computed_at = nil
+}
+
+// Where appends a list predicates to the NotificationRollupDailyMutation builder.
+func (m *NotificationRollupDailyMutation) Where(ps ...predicate.NotificationRollupDaily) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the NotificationRollupDailyMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *NotificationRollupDailyMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.NotificationRollupDaily, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *NotificationRollupDailyMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *NotificationRollupDailyMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (NotificationRollupDaily).
+func (m *NotificationRollupDailyMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *NotificationRollupDailyMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.tenant_id != nil {
+		fields = append(fields, notificationrollupdaily.FieldTenantID)
+	}
+	if m.application_id != nil {
+		fields = append(fields, notificationrollupdaily.FieldApplicationID)
+	}
+	if m.environment_id != nil {
+		fields = append(fields, notificationrollupdaily.FieldEnvironmentID)
+	}
+	if m.workflow_key != nil {
+		fields = append(fields, notificationrollupdaily.FieldWorkflowKey)
+	}
+	if m.channel != nil {
+		fields = append(fields, notificationrollupdaily.FieldChannel)
+	}
+	if m.day != nil {
+		fields = append(fields, notificationrollupdaily.FieldDay)
+	}
+	if m.accepted != nil {
+		fields = append(fields, notificationrollupdaily.FieldAccepted)
+	}
+	if m.sent != nil {
+		fields = append(fields, notificationrollupdaily.FieldSent)
+	}
+	if m.delivered != nil {
+		fields = append(fields, notificationrollupdaily.FieldDelivered)
+	}
+	if m.failed != nil {
+		fields = append(fields, notificationrollupdaily.FieldFailed)
+	}
+	if m.sent_unconfirmed != nil {
+		fields = append(fields, notificationrollupdaily.FieldSentUnconfirmed)
+	}
+	if m.expired != nil {
+		fields = append(fields, notificationrollupdaily.FieldExpired)
+	}
+	if m.canceled != nil {
+		fields = append(fields, notificationrollupdaily.FieldCanceled)
+	}
+	if m.deferred != nil {
+		fields = append(fields, notificationrollupdaily.FieldDeferred)
+	}
+	if m.retrying != nil {
+		fields = append(fields, notificationrollupdaily.FieldRetrying)
+	}
+	if m.dispatch_latency != nil {
+		fields = append(fields, notificationrollupdaily.FieldDispatchLatency)
+	}
+	if m.delivery_latency != nil {
+		fields = append(fields, notificationrollupdaily.FieldDeliveryLatency)
+	}
+	if m.computed_at != nil {
+		fields = append(fields, notificationrollupdaily.FieldComputedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *NotificationRollupDailyMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case notificationrollupdaily.FieldTenantID:
+		return m.TenantID()
+	case notificationrollupdaily.FieldApplicationID:
+		return m.ApplicationID()
+	case notificationrollupdaily.FieldEnvironmentID:
+		return m.EnvironmentID()
+	case notificationrollupdaily.FieldWorkflowKey:
+		return m.WorkflowKey()
+	case notificationrollupdaily.FieldChannel:
+		return m.Channel()
+	case notificationrollupdaily.FieldDay:
+		return m.Day()
+	case notificationrollupdaily.FieldAccepted:
+		return m.Accepted()
+	case notificationrollupdaily.FieldSent:
+		return m.Sent()
+	case notificationrollupdaily.FieldDelivered:
+		return m.Delivered()
+	case notificationrollupdaily.FieldFailed:
+		return m.Failed()
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		return m.SentUnconfirmed()
+	case notificationrollupdaily.FieldExpired:
+		return m.Expired()
+	case notificationrollupdaily.FieldCanceled:
+		return m.Canceled()
+	case notificationrollupdaily.FieldDeferred:
+		return m.Deferred()
+	case notificationrollupdaily.FieldRetrying:
+		return m.Retrying()
+	case notificationrollupdaily.FieldDispatchLatency:
+		return m.DispatchLatency()
+	case notificationrollupdaily.FieldDeliveryLatency:
+		return m.DeliveryLatency()
+	case notificationrollupdaily.FieldComputedAt:
+		return m.ComputedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *NotificationRollupDailyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case notificationrollupdaily.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case notificationrollupdaily.FieldApplicationID:
+		return m.OldApplicationID(ctx)
+	case notificationrollupdaily.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
+	case notificationrollupdaily.FieldWorkflowKey:
+		return m.OldWorkflowKey(ctx)
+	case notificationrollupdaily.FieldChannel:
+		return m.OldChannel(ctx)
+	case notificationrollupdaily.FieldDay:
+		return m.OldDay(ctx)
+	case notificationrollupdaily.FieldAccepted:
+		return m.OldAccepted(ctx)
+	case notificationrollupdaily.FieldSent:
+		return m.OldSent(ctx)
+	case notificationrollupdaily.FieldDelivered:
+		return m.OldDelivered(ctx)
+	case notificationrollupdaily.FieldFailed:
+		return m.OldFailed(ctx)
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		return m.OldSentUnconfirmed(ctx)
+	case notificationrollupdaily.FieldExpired:
+		return m.OldExpired(ctx)
+	case notificationrollupdaily.FieldCanceled:
+		return m.OldCanceled(ctx)
+	case notificationrollupdaily.FieldDeferred:
+		return m.OldDeferred(ctx)
+	case notificationrollupdaily.FieldRetrying:
+		return m.OldRetrying(ctx)
+	case notificationrollupdaily.FieldDispatchLatency:
+		return m.OldDispatchLatency(ctx)
+	case notificationrollupdaily.FieldDeliveryLatency:
+		return m.OldDeliveryLatency(ctx)
+	case notificationrollupdaily.FieldComputedAt:
+		return m.OldComputedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown NotificationRollupDaily field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *NotificationRollupDailyMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case notificationrollupdaily.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case notificationrollupdaily.FieldApplicationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApplicationID(v)
+		return nil
+	case notificationrollupdaily.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
+		return nil
+	case notificationrollupdaily.FieldWorkflowKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflowKey(v)
+		return nil
+	case notificationrollupdaily.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
+	case notificationrollupdaily.FieldDay:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDay(v)
+		return nil
+	case notificationrollupdaily.FieldAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccepted(v)
+		return nil
+	case notificationrollupdaily.FieldSent:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSent(v)
+		return nil
+	case notificationrollupdaily.FieldDelivered:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDelivered(v)
+		return nil
+	case notificationrollupdaily.FieldFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailed(v)
+		return nil
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSentUnconfirmed(v)
+		return nil
+	case notificationrollupdaily.FieldExpired:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpired(v)
+		return nil
+	case notificationrollupdaily.FieldCanceled:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCanceled(v)
+		return nil
+	case notificationrollupdaily.FieldDeferred:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeferred(v)
+		return nil
+	case notificationrollupdaily.FieldRetrying:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetrying(v)
+		return nil
+	case notificationrollupdaily.FieldDispatchLatency:
+		v, ok := value.([]int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDispatchLatency(v)
+		return nil
+	case notificationrollupdaily.FieldDeliveryLatency:
+		v, ok := value.([]int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeliveryLatency(v)
+		return nil
+	case notificationrollupdaily.FieldComputedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComputedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupDaily field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *NotificationRollupDailyMutation) AddedFields() []string {
+	var fields []string
+	if m.addaccepted != nil {
+		fields = append(fields, notificationrollupdaily.FieldAccepted)
+	}
+	if m.addsent != nil {
+		fields = append(fields, notificationrollupdaily.FieldSent)
+	}
+	if m.adddelivered != nil {
+		fields = append(fields, notificationrollupdaily.FieldDelivered)
+	}
+	if m.addfailed != nil {
+		fields = append(fields, notificationrollupdaily.FieldFailed)
+	}
+	if m.addsent_unconfirmed != nil {
+		fields = append(fields, notificationrollupdaily.FieldSentUnconfirmed)
+	}
+	if m.addexpired != nil {
+		fields = append(fields, notificationrollupdaily.FieldExpired)
+	}
+	if m.addcanceled != nil {
+		fields = append(fields, notificationrollupdaily.FieldCanceled)
+	}
+	if m.adddeferred != nil {
+		fields = append(fields, notificationrollupdaily.FieldDeferred)
+	}
+	if m.addretrying != nil {
+		fields = append(fields, notificationrollupdaily.FieldRetrying)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *NotificationRollupDailyMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case notificationrollupdaily.FieldAccepted:
+		return m.AddedAccepted()
+	case notificationrollupdaily.FieldSent:
+		return m.AddedSent()
+	case notificationrollupdaily.FieldDelivered:
+		return m.AddedDelivered()
+	case notificationrollupdaily.FieldFailed:
+		return m.AddedFailed()
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		return m.AddedSentUnconfirmed()
+	case notificationrollupdaily.FieldExpired:
+		return m.AddedExpired()
+	case notificationrollupdaily.FieldCanceled:
+		return m.AddedCanceled()
+	case notificationrollupdaily.FieldDeferred:
+		return m.AddedDeferred()
+	case notificationrollupdaily.FieldRetrying:
+		return m.AddedRetrying()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *NotificationRollupDailyMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case notificationrollupdaily.FieldAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccepted(v)
+		return nil
+	case notificationrollupdaily.FieldSent:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSent(v)
+		return nil
+	case notificationrollupdaily.FieldDelivered:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDelivered(v)
+		return nil
+	case notificationrollupdaily.FieldFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFailed(v)
+		return nil
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSentUnconfirmed(v)
+		return nil
+	case notificationrollupdaily.FieldExpired:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExpired(v)
+		return nil
+	case notificationrollupdaily.FieldCanceled:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCanceled(v)
+		return nil
+	case notificationrollupdaily.FieldDeferred:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDeferred(v)
+		return nil
+	case notificationrollupdaily.FieldRetrying:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRetrying(v)
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupDaily numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *NotificationRollupDailyMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(notificationrollupdaily.FieldDispatchLatency) {
+		fields = append(fields, notificationrollupdaily.FieldDispatchLatency)
+	}
+	if m.FieldCleared(notificationrollupdaily.FieldDeliveryLatency) {
+		fields = append(fields, notificationrollupdaily.FieldDeliveryLatency)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *NotificationRollupDailyMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *NotificationRollupDailyMutation) ClearField(name string) error {
+	switch name {
+	case notificationrollupdaily.FieldDispatchLatency:
+		m.ClearDispatchLatency()
+		return nil
+	case notificationrollupdaily.FieldDeliveryLatency:
+		m.ClearDeliveryLatency()
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupDaily nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *NotificationRollupDailyMutation) ResetField(name string) error {
+	switch name {
+	case notificationrollupdaily.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case notificationrollupdaily.FieldApplicationID:
+		m.ResetApplicationID()
+		return nil
+	case notificationrollupdaily.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
+	case notificationrollupdaily.FieldWorkflowKey:
+		m.ResetWorkflowKey()
+		return nil
+	case notificationrollupdaily.FieldChannel:
+		m.ResetChannel()
+		return nil
+	case notificationrollupdaily.FieldDay:
+		m.ResetDay()
+		return nil
+	case notificationrollupdaily.FieldAccepted:
+		m.ResetAccepted()
+		return nil
+	case notificationrollupdaily.FieldSent:
+		m.ResetSent()
+		return nil
+	case notificationrollupdaily.FieldDelivered:
+		m.ResetDelivered()
+		return nil
+	case notificationrollupdaily.FieldFailed:
+		m.ResetFailed()
+		return nil
+	case notificationrollupdaily.FieldSentUnconfirmed:
+		m.ResetSentUnconfirmed()
+		return nil
+	case notificationrollupdaily.FieldExpired:
+		m.ResetExpired()
+		return nil
+	case notificationrollupdaily.FieldCanceled:
+		m.ResetCanceled()
+		return nil
+	case notificationrollupdaily.FieldDeferred:
+		m.ResetDeferred()
+		return nil
+	case notificationrollupdaily.FieldRetrying:
+		m.ResetRetrying()
+		return nil
+	case notificationrollupdaily.FieldDispatchLatency:
+		m.ResetDispatchLatency()
+		return nil
+	case notificationrollupdaily.FieldDeliveryLatency:
+		m.ResetDeliveryLatency()
+		return nil
+	case notificationrollupdaily.FieldComputedAt:
+		m.ResetComputedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupDaily field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *NotificationRollupDailyMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *NotificationRollupDailyMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *NotificationRollupDailyMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *NotificationRollupDailyMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *NotificationRollupDailyMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *NotificationRollupDailyMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *NotificationRollupDailyMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown NotificationRollupDaily unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *NotificationRollupDailyMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown NotificationRollupDaily edge %s", name)
+}
+
+// NotificationRollupHourlyMutation represents an operation that mutates the NotificationRollupHourly nodes in the graph.
+type NotificationRollupHourlyMutation struct {
+	config
+	op                     Op
+	typ                    string
+	id                     *uuid.UUID
+	tenant_id              *uuid.UUID
+	application_id         *uuid.UUID
+	environment_id         *uuid.UUID
+	workflow_key           *string
+	channel                *string
+	hour                   *time.Time
+	accepted               *int64
+	addaccepted            *int64
+	sent                   *int64
+	addsent                *int64
+	delivered              *int64
+	adddelivered           *int64
+	failed                 *int64
+	addfailed              *int64
+	sent_unconfirmed       *int64
+	addsent_unconfirmed    *int64
+	expired                *int64
+	addexpired             *int64
+	canceled               *int64
+	addcanceled            *int64
+	deferred               *int64
+	adddeferred            *int64
+	retrying               *int64
+	addretrying            *int64
+	dispatch_latency       *[]int64
+	appenddispatch_latency []int64
+	delivery_latency       *[]int64
+	appenddelivery_latency []int64
+	computed_at            *time.Time
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*NotificationRollupHourly, error)
+	predicates             []predicate.NotificationRollupHourly
+}
+
+var _ ent.Mutation = (*NotificationRollupHourlyMutation)(nil)
+
+// notificationrolluphourlyOption allows management of the mutation configuration using functional options.
+type notificationrolluphourlyOption func(*NotificationRollupHourlyMutation)
+
+// newNotificationRollupHourlyMutation creates new mutation for the NotificationRollupHourly entity.
+func newNotificationRollupHourlyMutation(c config, op Op, opts ...notificationrolluphourlyOption) *NotificationRollupHourlyMutation {
+	m := &NotificationRollupHourlyMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeNotificationRollupHourly,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withNotificationRollupHourlyID sets the ID field of the mutation.
+func withNotificationRollupHourlyID(id uuid.UUID) notificationrolluphourlyOption {
+	return func(m *NotificationRollupHourlyMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *NotificationRollupHourly
+		)
+		m.oldValue = func(ctx context.Context) (*NotificationRollupHourly, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().NotificationRollupHourly.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withNotificationRollupHourly sets the old NotificationRollupHourly of the mutation.
+func withNotificationRollupHourly(node *NotificationRollupHourly) notificationrolluphourlyOption {
+	return func(m *NotificationRollupHourlyMutation) {
+		m.oldValue = func(context.Context) (*NotificationRollupHourly, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m NotificationRollupHourlyMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m NotificationRollupHourlyMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of NotificationRollupHourly entities.
+func (m *NotificationRollupHourlyMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *NotificationRollupHourlyMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *NotificationRollupHourlyMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().NotificationRollupHourly.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *NotificationRollupHourlyMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *NotificationRollupHourlyMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *NotificationRollupHourlyMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetApplicationID sets the "application_id" field.
+func (m *NotificationRollupHourlyMutation) SetApplicationID(u uuid.UUID) {
+	m.application_id = &u
+}
+
+// ApplicationID returns the value of the "application_id" field in the mutation.
+func (m *NotificationRollupHourlyMutation) ApplicationID() (r uuid.UUID, exists bool) {
+	v := m.application_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApplicationID returns the old "application_id" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldApplicationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApplicationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApplicationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApplicationID: %w", err)
+	}
+	return oldValue.ApplicationID, nil
+}
+
+// ResetApplicationID resets all changes to the "application_id" field.
+func (m *NotificationRollupHourlyMutation) ResetApplicationID() {
+	m.application_id = nil
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (m *NotificationRollupHourlyMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment_id = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *NotificationRollupHourlyMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *NotificationRollupHourlyMutation) ResetEnvironmentID() {
+	m.environment_id = nil
+}
+
+// SetWorkflowKey sets the "workflow_key" field.
+func (m *NotificationRollupHourlyMutation) SetWorkflowKey(s string) {
+	m.workflow_key = &s
+}
+
+// WorkflowKey returns the value of the "workflow_key" field in the mutation.
+func (m *NotificationRollupHourlyMutation) WorkflowKey() (r string, exists bool) {
+	v := m.workflow_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWorkflowKey returns the old "workflow_key" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldWorkflowKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWorkflowKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWorkflowKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWorkflowKey: %w", err)
+	}
+	return oldValue.WorkflowKey, nil
+}
+
+// ResetWorkflowKey resets all changes to the "workflow_key" field.
+func (m *NotificationRollupHourlyMutation) ResetWorkflowKey() {
+	m.workflow_key = nil
+}
+
+// SetChannel sets the "channel" field.
+func (m *NotificationRollupHourlyMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldChannel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *NotificationRollupHourlyMutation) ResetChannel() {
+	m.channel = nil
+}
+
+// SetHour sets the "hour" field.
+func (m *NotificationRollupHourlyMutation) SetHour(t time.Time) {
+	m.hour = &t
+}
+
+// Hour returns the value of the "hour" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Hour() (r time.Time, exists bool) {
+	v := m.hour
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHour returns the old "hour" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldHour(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHour is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHour requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHour: %w", err)
+	}
+	return oldValue.Hour, nil
+}
+
+// ResetHour resets all changes to the "hour" field.
+func (m *NotificationRollupHourlyMutation) ResetHour() {
+	m.hour = nil
+}
+
+// SetAccepted sets the "accepted" field.
+func (m *NotificationRollupHourlyMutation) SetAccepted(i int64) {
+	m.accepted = &i
+	m.addaccepted = nil
+}
+
+// Accepted returns the value of the "accepted" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Accepted() (r int64, exists bool) {
+	v := m.accepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccepted returns the old "accepted" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldAccepted(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccepted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccepted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccepted: %w", err)
+	}
+	return oldValue.Accepted, nil
+}
+
+// AddAccepted adds i to the "accepted" field.
+func (m *NotificationRollupHourlyMutation) AddAccepted(i int64) {
+	if m.addaccepted != nil {
+		*m.addaccepted += i
+	} else {
+		m.addaccepted = &i
+	}
+}
+
+// AddedAccepted returns the value that was added to the "accepted" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedAccepted() (r int64, exists bool) {
+	v := m.addaccepted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccepted resets all changes to the "accepted" field.
+func (m *NotificationRollupHourlyMutation) ResetAccepted() {
+	m.accepted = nil
+	m.addaccepted = nil
+}
+
+// SetSent sets the "sent" field.
+func (m *NotificationRollupHourlyMutation) SetSent(i int64) {
+	m.sent = &i
+	m.addsent = nil
+}
+
+// Sent returns the value of the "sent" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Sent() (r int64, exists bool) {
+	v := m.sent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSent returns the old "sent" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldSent(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSent: %w", err)
+	}
+	return oldValue.Sent, nil
+}
+
+// AddSent adds i to the "sent" field.
+func (m *NotificationRollupHourlyMutation) AddSent(i int64) {
+	if m.addsent != nil {
+		*m.addsent += i
+	} else {
+		m.addsent = &i
+	}
+}
+
+// AddedSent returns the value that was added to the "sent" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedSent() (r int64, exists bool) {
+	v := m.addsent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSent resets all changes to the "sent" field.
+func (m *NotificationRollupHourlyMutation) ResetSent() {
+	m.sent = nil
+	m.addsent = nil
+}
+
+// SetDelivered sets the "delivered" field.
+func (m *NotificationRollupHourlyMutation) SetDelivered(i int64) {
+	m.delivered = &i
+	m.adddelivered = nil
+}
+
+// Delivered returns the value of the "delivered" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Delivered() (r int64, exists bool) {
+	v := m.delivered
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDelivered returns the old "delivered" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldDelivered(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDelivered is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDelivered requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDelivered: %w", err)
+	}
+	return oldValue.Delivered, nil
+}
+
+// AddDelivered adds i to the "delivered" field.
+func (m *NotificationRollupHourlyMutation) AddDelivered(i int64) {
+	if m.adddelivered != nil {
+		*m.adddelivered += i
+	} else {
+		m.adddelivered = &i
+	}
+}
+
+// AddedDelivered returns the value that was added to the "delivered" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedDelivered() (r int64, exists bool) {
+	v := m.adddelivered
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDelivered resets all changes to the "delivered" field.
+func (m *NotificationRollupHourlyMutation) ResetDelivered() {
+	m.delivered = nil
+	m.adddelivered = nil
+}
+
+// SetFailed sets the "failed" field.
+func (m *NotificationRollupHourlyMutation) SetFailed(i int64) {
+	m.failed = &i
+	m.addfailed = nil
+}
+
+// Failed returns the value of the "failed" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Failed() (r int64, exists bool) {
+	v := m.failed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailed returns the old "failed" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldFailed(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailed: %w", err)
+	}
+	return oldValue.Failed, nil
+}
+
+// AddFailed adds i to the "failed" field.
+func (m *NotificationRollupHourlyMutation) AddFailed(i int64) {
+	if m.addfailed != nil {
+		*m.addfailed += i
+	} else {
+		m.addfailed = &i
+	}
+}
+
+// AddedFailed returns the value that was added to the "failed" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedFailed() (r int64, exists bool) {
+	v := m.addfailed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFailed resets all changes to the "failed" field.
+func (m *NotificationRollupHourlyMutation) ResetFailed() {
+	m.failed = nil
+	m.addfailed = nil
+}
+
+// SetSentUnconfirmed sets the "sent_unconfirmed" field.
+func (m *NotificationRollupHourlyMutation) SetSentUnconfirmed(i int64) {
+	m.sent_unconfirmed = &i
+	m.addsent_unconfirmed = nil
+}
+
+// SentUnconfirmed returns the value of the "sent_unconfirmed" field in the mutation.
+func (m *NotificationRollupHourlyMutation) SentUnconfirmed() (r int64, exists bool) {
+	v := m.sent_unconfirmed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSentUnconfirmed returns the old "sent_unconfirmed" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldSentUnconfirmed(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSentUnconfirmed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSentUnconfirmed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSentUnconfirmed: %w", err)
+	}
+	return oldValue.SentUnconfirmed, nil
+}
+
+// AddSentUnconfirmed adds i to the "sent_unconfirmed" field.
+func (m *NotificationRollupHourlyMutation) AddSentUnconfirmed(i int64) {
+	if m.addsent_unconfirmed != nil {
+		*m.addsent_unconfirmed += i
+	} else {
+		m.addsent_unconfirmed = &i
+	}
+}
+
+// AddedSentUnconfirmed returns the value that was added to the "sent_unconfirmed" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedSentUnconfirmed() (r int64, exists bool) {
+	v := m.addsent_unconfirmed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSentUnconfirmed resets all changes to the "sent_unconfirmed" field.
+func (m *NotificationRollupHourlyMutation) ResetSentUnconfirmed() {
+	m.sent_unconfirmed = nil
+	m.addsent_unconfirmed = nil
+}
+
+// SetExpired sets the "expired" field.
+func (m *NotificationRollupHourlyMutation) SetExpired(i int64) {
+	m.expired = &i
+	m.addexpired = nil
+}
+
+// Expired returns the value of the "expired" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Expired() (r int64, exists bool) {
+	v := m.expired
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpired returns the old "expired" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldExpired(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpired is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpired requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpired: %w", err)
+	}
+	return oldValue.Expired, nil
+}
+
+// AddExpired adds i to the "expired" field.
+func (m *NotificationRollupHourlyMutation) AddExpired(i int64) {
+	if m.addexpired != nil {
+		*m.addexpired += i
+	} else {
+		m.addexpired = &i
+	}
+}
+
+// AddedExpired returns the value that was added to the "expired" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedExpired() (r int64, exists bool) {
+	v := m.addexpired
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExpired resets all changes to the "expired" field.
+func (m *NotificationRollupHourlyMutation) ResetExpired() {
+	m.expired = nil
+	m.addexpired = nil
+}
+
+// SetCanceled sets the "canceled" field.
+func (m *NotificationRollupHourlyMutation) SetCanceled(i int64) {
+	m.canceled = &i
+	m.addcanceled = nil
+}
+
+// Canceled returns the value of the "canceled" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Canceled() (r int64, exists bool) {
+	v := m.canceled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCanceled returns the old "canceled" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldCanceled(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCanceled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCanceled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCanceled: %w", err)
+	}
+	return oldValue.Canceled, nil
+}
+
+// AddCanceled adds i to the "canceled" field.
+func (m *NotificationRollupHourlyMutation) AddCanceled(i int64) {
+	if m.addcanceled != nil {
+		*m.addcanceled += i
+	} else {
+		m.addcanceled = &i
+	}
+}
+
+// AddedCanceled returns the value that was added to the "canceled" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedCanceled() (r int64, exists bool) {
+	v := m.addcanceled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCanceled resets all changes to the "canceled" field.
+func (m *NotificationRollupHourlyMutation) ResetCanceled() {
+	m.canceled = nil
+	m.addcanceled = nil
+}
+
+// SetDeferred sets the "deferred" field.
+func (m *NotificationRollupHourlyMutation) SetDeferred(i int64) {
+	m.deferred = &i
+	m.adddeferred = nil
+}
+
+// Deferred returns the value of the "deferred" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Deferred() (r int64, exists bool) {
+	v := m.deferred
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeferred returns the old "deferred" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldDeferred(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeferred is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeferred requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeferred: %w", err)
+	}
+	return oldValue.Deferred, nil
+}
+
+// AddDeferred adds i to the "deferred" field.
+func (m *NotificationRollupHourlyMutation) AddDeferred(i int64) {
+	if m.adddeferred != nil {
+		*m.adddeferred += i
+	} else {
+		m.adddeferred = &i
+	}
+}
+
+// AddedDeferred returns the value that was added to the "deferred" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedDeferred() (r int64, exists bool) {
+	v := m.adddeferred
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDeferred resets all changes to the "deferred" field.
+func (m *NotificationRollupHourlyMutation) ResetDeferred() {
+	m.deferred = nil
+	m.adddeferred = nil
+}
+
+// SetRetrying sets the "retrying" field.
+func (m *NotificationRollupHourlyMutation) SetRetrying(i int64) {
+	m.retrying = &i
+	m.addretrying = nil
+}
+
+// Retrying returns the value of the "retrying" field in the mutation.
+func (m *NotificationRollupHourlyMutation) Retrying() (r int64, exists bool) {
+	v := m.retrying
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetrying returns the old "retrying" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldRetrying(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetrying is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetrying requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetrying: %w", err)
+	}
+	return oldValue.Retrying, nil
+}
+
+// AddRetrying adds i to the "retrying" field.
+func (m *NotificationRollupHourlyMutation) AddRetrying(i int64) {
+	if m.addretrying != nil {
+		*m.addretrying += i
+	} else {
+		m.addretrying = &i
+	}
+}
+
+// AddedRetrying returns the value that was added to the "retrying" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedRetrying() (r int64, exists bool) {
+	v := m.addretrying
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRetrying resets all changes to the "retrying" field.
+func (m *NotificationRollupHourlyMutation) ResetRetrying() {
+	m.retrying = nil
+	m.addretrying = nil
+}
+
+// SetDispatchLatency sets the "dispatch_latency" field.
+func (m *NotificationRollupHourlyMutation) SetDispatchLatency(i []int64) {
+	m.dispatch_latency = &i
+	m.appenddispatch_latency = nil
+}
+
+// DispatchLatency returns the value of the "dispatch_latency" field in the mutation.
+func (m *NotificationRollupHourlyMutation) DispatchLatency() (r []int64, exists bool) {
+	v := m.dispatch_latency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDispatchLatency returns the old "dispatch_latency" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldDispatchLatency(ctx context.Context) (v []int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDispatchLatency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDispatchLatency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDispatchLatency: %w", err)
+	}
+	return oldValue.DispatchLatency, nil
+}
+
+// AppendDispatchLatency adds i to the "dispatch_latency" field.
+func (m *NotificationRollupHourlyMutation) AppendDispatchLatency(i []int64) {
+	m.appenddispatch_latency = append(m.appenddispatch_latency, i...)
+}
+
+// AppendedDispatchLatency returns the list of values that were appended to the "dispatch_latency" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AppendedDispatchLatency() ([]int64, bool) {
+	if len(m.appenddispatch_latency) == 0 {
+		return nil, false
+	}
+	return m.appenddispatch_latency, true
+}
+
+// ClearDispatchLatency clears the value of the "dispatch_latency" field.
+func (m *NotificationRollupHourlyMutation) ClearDispatchLatency() {
+	m.dispatch_latency = nil
+	m.appenddispatch_latency = nil
+	m.clearedFields[notificationrolluphourly.FieldDispatchLatency] = struct{}{}
+}
+
+// DispatchLatencyCleared returns if the "dispatch_latency" field was cleared in this mutation.
+func (m *NotificationRollupHourlyMutation) DispatchLatencyCleared() bool {
+	_, ok := m.clearedFields[notificationrolluphourly.FieldDispatchLatency]
+	return ok
+}
+
+// ResetDispatchLatency resets all changes to the "dispatch_latency" field.
+func (m *NotificationRollupHourlyMutation) ResetDispatchLatency() {
+	m.dispatch_latency = nil
+	m.appenddispatch_latency = nil
+	delete(m.clearedFields, notificationrolluphourly.FieldDispatchLatency)
+}
+
+// SetDeliveryLatency sets the "delivery_latency" field.
+func (m *NotificationRollupHourlyMutation) SetDeliveryLatency(i []int64) {
+	m.delivery_latency = &i
+	m.appenddelivery_latency = nil
+}
+
+// DeliveryLatency returns the value of the "delivery_latency" field in the mutation.
+func (m *NotificationRollupHourlyMutation) DeliveryLatency() (r []int64, exists bool) {
+	v := m.delivery_latency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeliveryLatency returns the old "delivery_latency" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldDeliveryLatency(ctx context.Context) (v []int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeliveryLatency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeliveryLatency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeliveryLatency: %w", err)
+	}
+	return oldValue.DeliveryLatency, nil
+}
+
+// AppendDeliveryLatency adds i to the "delivery_latency" field.
+func (m *NotificationRollupHourlyMutation) AppendDeliveryLatency(i []int64) {
+	m.appenddelivery_latency = append(m.appenddelivery_latency, i...)
+}
+
+// AppendedDeliveryLatency returns the list of values that were appended to the "delivery_latency" field in this mutation.
+func (m *NotificationRollupHourlyMutation) AppendedDeliveryLatency() ([]int64, bool) {
+	if len(m.appenddelivery_latency) == 0 {
+		return nil, false
+	}
+	return m.appenddelivery_latency, true
+}
+
+// ClearDeliveryLatency clears the value of the "delivery_latency" field.
+func (m *NotificationRollupHourlyMutation) ClearDeliveryLatency() {
+	m.delivery_latency = nil
+	m.appenddelivery_latency = nil
+	m.clearedFields[notificationrolluphourly.FieldDeliveryLatency] = struct{}{}
+}
+
+// DeliveryLatencyCleared returns if the "delivery_latency" field was cleared in this mutation.
+func (m *NotificationRollupHourlyMutation) DeliveryLatencyCleared() bool {
+	_, ok := m.clearedFields[notificationrolluphourly.FieldDeliveryLatency]
+	return ok
+}
+
+// ResetDeliveryLatency resets all changes to the "delivery_latency" field.
+func (m *NotificationRollupHourlyMutation) ResetDeliveryLatency() {
+	m.delivery_latency = nil
+	m.appenddelivery_latency = nil
+	delete(m.clearedFields, notificationrolluphourly.FieldDeliveryLatency)
+}
+
+// SetComputedAt sets the "computed_at" field.
+func (m *NotificationRollupHourlyMutation) SetComputedAt(t time.Time) {
+	m.computed_at = &t
+}
+
+// ComputedAt returns the value of the "computed_at" field in the mutation.
+func (m *NotificationRollupHourlyMutation) ComputedAt() (r time.Time, exists bool) {
+	v := m.computed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComputedAt returns the old "computed_at" field's value of the NotificationRollupHourly entity.
+// If the NotificationRollupHourly object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NotificationRollupHourlyMutation) OldComputedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComputedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComputedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComputedAt: %w", err)
+	}
+	return oldValue.ComputedAt, nil
+}
+
+// ResetComputedAt resets all changes to the "computed_at" field.
+func (m *NotificationRollupHourlyMutation) ResetComputedAt() {
+	m.computed_at = nil
+}
+
+// Where appends a list predicates to the NotificationRollupHourlyMutation builder.
+func (m *NotificationRollupHourlyMutation) Where(ps ...predicate.NotificationRollupHourly) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the NotificationRollupHourlyMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *NotificationRollupHourlyMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.NotificationRollupHourly, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *NotificationRollupHourlyMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *NotificationRollupHourlyMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (NotificationRollupHourly).
+func (m *NotificationRollupHourlyMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *NotificationRollupHourlyMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.tenant_id != nil {
+		fields = append(fields, notificationrolluphourly.FieldTenantID)
+	}
+	if m.application_id != nil {
+		fields = append(fields, notificationrolluphourly.FieldApplicationID)
+	}
+	if m.environment_id != nil {
+		fields = append(fields, notificationrolluphourly.FieldEnvironmentID)
+	}
+	if m.workflow_key != nil {
+		fields = append(fields, notificationrolluphourly.FieldWorkflowKey)
+	}
+	if m.channel != nil {
+		fields = append(fields, notificationrolluphourly.FieldChannel)
+	}
+	if m.hour != nil {
+		fields = append(fields, notificationrolluphourly.FieldHour)
+	}
+	if m.accepted != nil {
+		fields = append(fields, notificationrolluphourly.FieldAccepted)
+	}
+	if m.sent != nil {
+		fields = append(fields, notificationrolluphourly.FieldSent)
+	}
+	if m.delivered != nil {
+		fields = append(fields, notificationrolluphourly.FieldDelivered)
+	}
+	if m.failed != nil {
+		fields = append(fields, notificationrolluphourly.FieldFailed)
+	}
+	if m.sent_unconfirmed != nil {
+		fields = append(fields, notificationrolluphourly.FieldSentUnconfirmed)
+	}
+	if m.expired != nil {
+		fields = append(fields, notificationrolluphourly.FieldExpired)
+	}
+	if m.canceled != nil {
+		fields = append(fields, notificationrolluphourly.FieldCanceled)
+	}
+	if m.deferred != nil {
+		fields = append(fields, notificationrolluphourly.FieldDeferred)
+	}
+	if m.retrying != nil {
+		fields = append(fields, notificationrolluphourly.FieldRetrying)
+	}
+	if m.dispatch_latency != nil {
+		fields = append(fields, notificationrolluphourly.FieldDispatchLatency)
+	}
+	if m.delivery_latency != nil {
+		fields = append(fields, notificationrolluphourly.FieldDeliveryLatency)
+	}
+	if m.computed_at != nil {
+		fields = append(fields, notificationrolluphourly.FieldComputedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *NotificationRollupHourlyMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case notificationrolluphourly.FieldTenantID:
+		return m.TenantID()
+	case notificationrolluphourly.FieldApplicationID:
+		return m.ApplicationID()
+	case notificationrolluphourly.FieldEnvironmentID:
+		return m.EnvironmentID()
+	case notificationrolluphourly.FieldWorkflowKey:
+		return m.WorkflowKey()
+	case notificationrolluphourly.FieldChannel:
+		return m.Channel()
+	case notificationrolluphourly.FieldHour:
+		return m.Hour()
+	case notificationrolluphourly.FieldAccepted:
+		return m.Accepted()
+	case notificationrolluphourly.FieldSent:
+		return m.Sent()
+	case notificationrolluphourly.FieldDelivered:
+		return m.Delivered()
+	case notificationrolluphourly.FieldFailed:
+		return m.Failed()
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		return m.SentUnconfirmed()
+	case notificationrolluphourly.FieldExpired:
+		return m.Expired()
+	case notificationrolluphourly.FieldCanceled:
+		return m.Canceled()
+	case notificationrolluphourly.FieldDeferred:
+		return m.Deferred()
+	case notificationrolluphourly.FieldRetrying:
+		return m.Retrying()
+	case notificationrolluphourly.FieldDispatchLatency:
+		return m.DispatchLatency()
+	case notificationrolluphourly.FieldDeliveryLatency:
+		return m.DeliveryLatency()
+	case notificationrolluphourly.FieldComputedAt:
+		return m.ComputedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *NotificationRollupHourlyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case notificationrolluphourly.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case notificationrolluphourly.FieldApplicationID:
+		return m.OldApplicationID(ctx)
+	case notificationrolluphourly.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
+	case notificationrolluphourly.FieldWorkflowKey:
+		return m.OldWorkflowKey(ctx)
+	case notificationrolluphourly.FieldChannel:
+		return m.OldChannel(ctx)
+	case notificationrolluphourly.FieldHour:
+		return m.OldHour(ctx)
+	case notificationrolluphourly.FieldAccepted:
+		return m.OldAccepted(ctx)
+	case notificationrolluphourly.FieldSent:
+		return m.OldSent(ctx)
+	case notificationrolluphourly.FieldDelivered:
+		return m.OldDelivered(ctx)
+	case notificationrolluphourly.FieldFailed:
+		return m.OldFailed(ctx)
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		return m.OldSentUnconfirmed(ctx)
+	case notificationrolluphourly.FieldExpired:
+		return m.OldExpired(ctx)
+	case notificationrolluphourly.FieldCanceled:
+		return m.OldCanceled(ctx)
+	case notificationrolluphourly.FieldDeferred:
+		return m.OldDeferred(ctx)
+	case notificationrolluphourly.FieldRetrying:
+		return m.OldRetrying(ctx)
+	case notificationrolluphourly.FieldDispatchLatency:
+		return m.OldDispatchLatency(ctx)
+	case notificationrolluphourly.FieldDeliveryLatency:
+		return m.OldDeliveryLatency(ctx)
+	case notificationrolluphourly.FieldComputedAt:
+		return m.OldComputedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown NotificationRollupHourly field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *NotificationRollupHourlyMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case notificationrolluphourly.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case notificationrolluphourly.FieldApplicationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApplicationID(v)
+		return nil
+	case notificationrolluphourly.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
+		return nil
+	case notificationrolluphourly.FieldWorkflowKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWorkflowKey(v)
+		return nil
+	case notificationrolluphourly.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
+	case notificationrolluphourly.FieldHour:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHour(v)
+		return nil
+	case notificationrolluphourly.FieldAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccepted(v)
+		return nil
+	case notificationrolluphourly.FieldSent:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSent(v)
+		return nil
+	case notificationrolluphourly.FieldDelivered:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDelivered(v)
+		return nil
+	case notificationrolluphourly.FieldFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailed(v)
+		return nil
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSentUnconfirmed(v)
+		return nil
+	case notificationrolluphourly.FieldExpired:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpired(v)
+		return nil
+	case notificationrolluphourly.FieldCanceled:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCanceled(v)
+		return nil
+	case notificationrolluphourly.FieldDeferred:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeferred(v)
+		return nil
+	case notificationrolluphourly.FieldRetrying:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetrying(v)
+		return nil
+	case notificationrolluphourly.FieldDispatchLatency:
+		v, ok := value.([]int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDispatchLatency(v)
+		return nil
+	case notificationrolluphourly.FieldDeliveryLatency:
+		v, ok := value.([]int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeliveryLatency(v)
+		return nil
+	case notificationrolluphourly.FieldComputedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComputedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupHourly field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *NotificationRollupHourlyMutation) AddedFields() []string {
+	var fields []string
+	if m.addaccepted != nil {
+		fields = append(fields, notificationrolluphourly.FieldAccepted)
+	}
+	if m.addsent != nil {
+		fields = append(fields, notificationrolluphourly.FieldSent)
+	}
+	if m.adddelivered != nil {
+		fields = append(fields, notificationrolluphourly.FieldDelivered)
+	}
+	if m.addfailed != nil {
+		fields = append(fields, notificationrolluphourly.FieldFailed)
+	}
+	if m.addsent_unconfirmed != nil {
+		fields = append(fields, notificationrolluphourly.FieldSentUnconfirmed)
+	}
+	if m.addexpired != nil {
+		fields = append(fields, notificationrolluphourly.FieldExpired)
+	}
+	if m.addcanceled != nil {
+		fields = append(fields, notificationrolluphourly.FieldCanceled)
+	}
+	if m.adddeferred != nil {
+		fields = append(fields, notificationrolluphourly.FieldDeferred)
+	}
+	if m.addretrying != nil {
+		fields = append(fields, notificationrolluphourly.FieldRetrying)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *NotificationRollupHourlyMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case notificationrolluphourly.FieldAccepted:
+		return m.AddedAccepted()
+	case notificationrolluphourly.FieldSent:
+		return m.AddedSent()
+	case notificationrolluphourly.FieldDelivered:
+		return m.AddedDelivered()
+	case notificationrolluphourly.FieldFailed:
+		return m.AddedFailed()
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		return m.AddedSentUnconfirmed()
+	case notificationrolluphourly.FieldExpired:
+		return m.AddedExpired()
+	case notificationrolluphourly.FieldCanceled:
+		return m.AddedCanceled()
+	case notificationrolluphourly.FieldDeferred:
+		return m.AddedDeferred()
+	case notificationrolluphourly.FieldRetrying:
+		return m.AddedRetrying()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *NotificationRollupHourlyMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case notificationrolluphourly.FieldAccepted:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccepted(v)
+		return nil
+	case notificationrolluphourly.FieldSent:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSent(v)
+		return nil
+	case notificationrolluphourly.FieldDelivered:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDelivered(v)
+		return nil
+	case notificationrolluphourly.FieldFailed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFailed(v)
+		return nil
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSentUnconfirmed(v)
+		return nil
+	case notificationrolluphourly.FieldExpired:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExpired(v)
+		return nil
+	case notificationrolluphourly.FieldCanceled:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCanceled(v)
+		return nil
+	case notificationrolluphourly.FieldDeferred:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDeferred(v)
+		return nil
+	case notificationrolluphourly.FieldRetrying:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRetrying(v)
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupHourly numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *NotificationRollupHourlyMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(notificationrolluphourly.FieldDispatchLatency) {
+		fields = append(fields, notificationrolluphourly.FieldDispatchLatency)
+	}
+	if m.FieldCleared(notificationrolluphourly.FieldDeliveryLatency) {
+		fields = append(fields, notificationrolluphourly.FieldDeliveryLatency)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *NotificationRollupHourlyMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *NotificationRollupHourlyMutation) ClearField(name string) error {
+	switch name {
+	case notificationrolluphourly.FieldDispatchLatency:
+		m.ClearDispatchLatency()
+		return nil
+	case notificationrolluphourly.FieldDeliveryLatency:
+		m.ClearDeliveryLatency()
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupHourly nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *NotificationRollupHourlyMutation) ResetField(name string) error {
+	switch name {
+	case notificationrolluphourly.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case notificationrolluphourly.FieldApplicationID:
+		m.ResetApplicationID()
+		return nil
+	case notificationrolluphourly.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
+	case notificationrolluphourly.FieldWorkflowKey:
+		m.ResetWorkflowKey()
+		return nil
+	case notificationrolluphourly.FieldChannel:
+		m.ResetChannel()
+		return nil
+	case notificationrolluphourly.FieldHour:
+		m.ResetHour()
+		return nil
+	case notificationrolluphourly.FieldAccepted:
+		m.ResetAccepted()
+		return nil
+	case notificationrolluphourly.FieldSent:
+		m.ResetSent()
+		return nil
+	case notificationrolluphourly.FieldDelivered:
+		m.ResetDelivered()
+		return nil
+	case notificationrolluphourly.FieldFailed:
+		m.ResetFailed()
+		return nil
+	case notificationrolluphourly.FieldSentUnconfirmed:
+		m.ResetSentUnconfirmed()
+		return nil
+	case notificationrolluphourly.FieldExpired:
+		m.ResetExpired()
+		return nil
+	case notificationrolluphourly.FieldCanceled:
+		m.ResetCanceled()
+		return nil
+	case notificationrolluphourly.FieldDeferred:
+		m.ResetDeferred()
+		return nil
+	case notificationrolluphourly.FieldRetrying:
+		m.ResetRetrying()
+		return nil
+	case notificationrolluphourly.FieldDispatchLatency:
+		m.ResetDispatchLatency()
+		return nil
+	case notificationrolluphourly.FieldDeliveryLatency:
+		m.ResetDeliveryLatency()
+		return nil
+	case notificationrolluphourly.FieldComputedAt:
+		m.ResetComputedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown NotificationRollupHourly field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *NotificationRollupHourlyMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *NotificationRollupHourlyMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *NotificationRollupHourlyMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *NotificationRollupHourlyMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *NotificationRollupHourlyMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *NotificationRollupHourlyMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown NotificationRollupHourly unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *NotificationRollupHourlyMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown NotificationRollupHourly edge %s", name)
 }
 
 // OAuthStateMutation represents an operation that mutates the OAuthState nodes in the graph.
@@ -22269,6 +28178,698 @@ func (m *TenantMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *TenantMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Tenant edge %s", name)
+}
+
+// UsageDailyMutation represents an operation that mutates the UsageDaily nodes in the graph.
+type UsageDailyMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	tenant_id       *uuid.UUID
+	day             *time.Time
+	channel         *string
+	credential_mode *string
+	billing_basis   *string
+	count           *int64
+	addcount        *int64
+	computed_at     *time.Time
+	clearedFields   map[string]struct{}
+	done            bool
+	oldValue        func(context.Context) (*UsageDaily, error)
+	predicates      []predicate.UsageDaily
+}
+
+var _ ent.Mutation = (*UsageDailyMutation)(nil)
+
+// usagedailyOption allows management of the mutation configuration using functional options.
+type usagedailyOption func(*UsageDailyMutation)
+
+// newUsageDailyMutation creates new mutation for the UsageDaily entity.
+func newUsageDailyMutation(c config, op Op, opts ...usagedailyOption) *UsageDailyMutation {
+	m := &UsageDailyMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeUsageDaily,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withUsageDailyID sets the ID field of the mutation.
+func withUsageDailyID(id uuid.UUID) usagedailyOption {
+	return func(m *UsageDailyMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *UsageDaily
+		)
+		m.oldValue = func(ctx context.Context) (*UsageDaily, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().UsageDaily.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withUsageDaily sets the old UsageDaily of the mutation.
+func withUsageDaily(node *UsageDaily) usagedailyOption {
+	return func(m *UsageDailyMutation) {
+		m.oldValue = func(context.Context) (*UsageDaily, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m UsageDailyMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m UsageDailyMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of UsageDaily entities.
+func (m *UsageDailyMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *UsageDailyMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *UsageDailyMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().UsageDaily.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *UsageDailyMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *UsageDailyMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *UsageDailyMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetDay sets the "day" field.
+func (m *UsageDailyMutation) SetDay(t time.Time) {
+	m.day = &t
+}
+
+// Day returns the value of the "day" field in the mutation.
+func (m *UsageDailyMutation) Day() (r time.Time, exists bool) {
+	v := m.day
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDay returns the old "day" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldDay(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDay: %w", err)
+	}
+	return oldValue.Day, nil
+}
+
+// ResetDay resets all changes to the "day" field.
+func (m *UsageDailyMutation) ResetDay() {
+	m.day = nil
+}
+
+// SetChannel sets the "channel" field.
+func (m *UsageDailyMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *UsageDailyMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldChannel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *UsageDailyMutation) ResetChannel() {
+	m.channel = nil
+}
+
+// SetCredentialMode sets the "credential_mode" field.
+func (m *UsageDailyMutation) SetCredentialMode(s string) {
+	m.credential_mode = &s
+}
+
+// CredentialMode returns the value of the "credential_mode" field in the mutation.
+func (m *UsageDailyMutation) CredentialMode() (r string, exists bool) {
+	v := m.credential_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialMode returns the old "credential_mode" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldCredentialMode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialMode: %w", err)
+	}
+	return oldValue.CredentialMode, nil
+}
+
+// ResetCredentialMode resets all changes to the "credential_mode" field.
+func (m *UsageDailyMutation) ResetCredentialMode() {
+	m.credential_mode = nil
+}
+
+// SetBillingBasis sets the "billing_basis" field.
+func (m *UsageDailyMutation) SetBillingBasis(s string) {
+	m.billing_basis = &s
+}
+
+// BillingBasis returns the value of the "billing_basis" field in the mutation.
+func (m *UsageDailyMutation) BillingBasis() (r string, exists bool) {
+	v := m.billing_basis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBillingBasis returns the old "billing_basis" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldBillingBasis(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBillingBasis is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBillingBasis requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBillingBasis: %w", err)
+	}
+	return oldValue.BillingBasis, nil
+}
+
+// ResetBillingBasis resets all changes to the "billing_basis" field.
+func (m *UsageDailyMutation) ResetBillingBasis() {
+	m.billing_basis = nil
+}
+
+// SetCount sets the "count" field.
+func (m *UsageDailyMutation) SetCount(i int64) {
+	m.count = &i
+	m.addcount = nil
+}
+
+// Count returns the value of the "count" field in the mutation.
+func (m *UsageDailyMutation) Count() (r int64, exists bool) {
+	v := m.count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCount returns the old "count" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldCount(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCount: %w", err)
+	}
+	return oldValue.Count, nil
+}
+
+// AddCount adds i to the "count" field.
+func (m *UsageDailyMutation) AddCount(i int64) {
+	if m.addcount != nil {
+		*m.addcount += i
+	} else {
+		m.addcount = &i
+	}
+}
+
+// AddedCount returns the value that was added to the "count" field in this mutation.
+func (m *UsageDailyMutation) AddedCount() (r int64, exists bool) {
+	v := m.addcount
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCount resets all changes to the "count" field.
+func (m *UsageDailyMutation) ResetCount() {
+	m.count = nil
+	m.addcount = nil
+}
+
+// SetComputedAt sets the "computed_at" field.
+func (m *UsageDailyMutation) SetComputedAt(t time.Time) {
+	m.computed_at = &t
+}
+
+// ComputedAt returns the value of the "computed_at" field in the mutation.
+func (m *UsageDailyMutation) ComputedAt() (r time.Time, exists bool) {
+	v := m.computed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldComputedAt returns the old "computed_at" field's value of the UsageDaily entity.
+// If the UsageDaily object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageDailyMutation) OldComputedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldComputedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldComputedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldComputedAt: %w", err)
+	}
+	return oldValue.ComputedAt, nil
+}
+
+// ResetComputedAt resets all changes to the "computed_at" field.
+func (m *UsageDailyMutation) ResetComputedAt() {
+	m.computed_at = nil
+}
+
+// Where appends a list predicates to the UsageDailyMutation builder.
+func (m *UsageDailyMutation) Where(ps ...predicate.UsageDaily) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the UsageDailyMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *UsageDailyMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.UsageDaily, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *UsageDailyMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *UsageDailyMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (UsageDaily).
+func (m *UsageDailyMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *UsageDailyMutation) Fields() []string {
+	fields := make([]string, 0, 7)
+	if m.tenant_id != nil {
+		fields = append(fields, usagedaily.FieldTenantID)
+	}
+	if m.day != nil {
+		fields = append(fields, usagedaily.FieldDay)
+	}
+	if m.channel != nil {
+		fields = append(fields, usagedaily.FieldChannel)
+	}
+	if m.credential_mode != nil {
+		fields = append(fields, usagedaily.FieldCredentialMode)
+	}
+	if m.billing_basis != nil {
+		fields = append(fields, usagedaily.FieldBillingBasis)
+	}
+	if m.count != nil {
+		fields = append(fields, usagedaily.FieldCount)
+	}
+	if m.computed_at != nil {
+		fields = append(fields, usagedaily.FieldComputedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *UsageDailyMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case usagedaily.FieldTenantID:
+		return m.TenantID()
+	case usagedaily.FieldDay:
+		return m.Day()
+	case usagedaily.FieldChannel:
+		return m.Channel()
+	case usagedaily.FieldCredentialMode:
+		return m.CredentialMode()
+	case usagedaily.FieldBillingBasis:
+		return m.BillingBasis()
+	case usagedaily.FieldCount:
+		return m.Count()
+	case usagedaily.FieldComputedAt:
+		return m.ComputedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *UsageDailyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case usagedaily.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case usagedaily.FieldDay:
+		return m.OldDay(ctx)
+	case usagedaily.FieldChannel:
+		return m.OldChannel(ctx)
+	case usagedaily.FieldCredentialMode:
+		return m.OldCredentialMode(ctx)
+	case usagedaily.FieldBillingBasis:
+		return m.OldBillingBasis(ctx)
+	case usagedaily.FieldCount:
+		return m.OldCount(ctx)
+	case usagedaily.FieldComputedAt:
+		return m.OldComputedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown UsageDaily field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *UsageDailyMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case usagedaily.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case usagedaily.FieldDay:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDay(v)
+		return nil
+	case usagedaily.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
+	case usagedaily.FieldCredentialMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialMode(v)
+		return nil
+	case usagedaily.FieldBillingBasis:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBillingBasis(v)
+		return nil
+	case usagedaily.FieldCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCount(v)
+		return nil
+	case usagedaily.FieldComputedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetComputedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown UsageDaily field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *UsageDailyMutation) AddedFields() []string {
+	var fields []string
+	if m.addcount != nil {
+		fields = append(fields, usagedaily.FieldCount)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *UsageDailyMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case usagedaily.FieldCount:
+		return m.AddedCount()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *UsageDailyMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case usagedaily.FieldCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCount(v)
+		return nil
+	}
+	return fmt.Errorf("unknown UsageDaily numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *UsageDailyMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *UsageDailyMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *UsageDailyMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown UsageDaily nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *UsageDailyMutation) ResetField(name string) error {
+	switch name {
+	case usagedaily.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case usagedaily.FieldDay:
+		m.ResetDay()
+		return nil
+	case usagedaily.FieldChannel:
+		m.ResetChannel()
+		return nil
+	case usagedaily.FieldCredentialMode:
+		m.ResetCredentialMode()
+		return nil
+	case usagedaily.FieldBillingBasis:
+		m.ResetBillingBasis()
+		return nil
+	case usagedaily.FieldCount:
+		m.ResetCount()
+		return nil
+	case usagedaily.FieldComputedAt:
+		m.ResetComputedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown UsageDaily field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *UsageDailyMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *UsageDailyMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *UsageDailyMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *UsageDailyMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *UsageDailyMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *UsageDailyMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *UsageDailyMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown UsageDaily unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *UsageDailyMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown UsageDaily edge %s", name)
 }
 
 // UsageRecordMutation represents an operation that mutates the UsageRecord nodes in the graph.

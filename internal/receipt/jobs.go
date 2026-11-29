@@ -91,8 +91,8 @@ func (s *Service) unconfirm(ctx context.Context, k store.NotificationKey, now ti
 			return err
 		}
 		changed = true
-		return tx.Events().Append(ctx, k.TenantID, []store.NotificationEvent{{ID: uuid.Must(uuid.NewV7()), NotificationID: k.ID,
-			Type: store.NotifSentUnconfirmed, Detail: map[string]any{"after_hours": int(UnconfirmedAfter.Hours())}}})
+		return tx.Events().Append(ctx, k.TenantID, []store.NotificationEvent{store.EventFor(k.Notification(),
+			store.NotifSentUnconfirmed, map[string]any{"after_hours": int(UnconfirmedAfter.Hours())})})
 	})
 	if err != nil {
 		return false, fmt.Errorf("receipt: unconfirm: %w", err)

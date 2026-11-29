@@ -28,7 +28,15 @@ type NotificationEvent struct {
 	// Type holds the value of the "type" field.
 	Type string `json:"type,omitempty"`
 	// Detail holds the value of the "detail" field.
-	Detail       map[string]interface{} `json:"detail,omitempty"`
+	Detail map[string]interface{} `json:"detail,omitempty"`
+	// ApplicationID holds the value of the "application_id" field.
+	ApplicationID *uuid.UUID `json:"application_id,omitempty"`
+	// EnvironmentID holds the value of the "environment_id" field.
+	EnvironmentID *uuid.UUID `json:"environment_id,omitempty"`
+	// WorkflowKey holds the value of the "workflow_key" field.
+	WorkflowKey *string `json:"workflow_key,omitempty"`
+	// Channel holds the value of the "channel" field.
+	Channel      *string `json:"channel,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -37,9 +45,11 @@ func (*NotificationEvent) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case notificationevent.FieldApplicationID, notificationevent.FieldEnvironmentID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case notificationevent.FieldDetail:
 			values[i] = new([]byte)
-		case notificationevent.FieldType:
+		case notificationevent.FieldType, notificationevent.FieldWorkflowKey, notificationevent.FieldChannel:
 			values[i] = new(sql.NullString)
 		case notificationevent.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -98,6 +108,34 @@ func (_m *NotificationEvent) assignValues(columns []string, values []any) error 
 					return fmt.Errorf("unmarshal field detail: %w", err)
 				}
 			}
+		case notificationevent.FieldApplicationID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field application_id", values[i])
+			} else if value.Valid {
+				_m.ApplicationID = new(uuid.UUID)
+				*_m.ApplicationID = *value.S.(*uuid.UUID)
+			}
+		case notificationevent.FieldEnvironmentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+			} else if value.Valid {
+				_m.EnvironmentID = new(uuid.UUID)
+				*_m.EnvironmentID = *value.S.(*uuid.UUID)
+			}
+		case notificationevent.FieldWorkflowKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field workflow_key", values[i])
+			} else if value.Valid {
+				_m.WorkflowKey = new(string)
+				*_m.WorkflowKey = value.String
+			}
+		case notificationevent.FieldChannel:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field channel", values[i])
+			} else if value.Valid {
+				_m.Channel = new(string)
+				*_m.Channel = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -148,6 +186,26 @@ func (_m *NotificationEvent) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("detail=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Detail))
+	builder.WriteString(", ")
+	if v := _m.ApplicationID; v != nil {
+		builder.WriteString("application_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.EnvironmentID; v != nil {
+		builder.WriteString("environment_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.WorkflowKey; v != nil {
+		builder.WriteString("workflow_key=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.Channel; v != nil {
+		builder.WriteString("channel=")
+		builder.WriteString(*v)
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }
