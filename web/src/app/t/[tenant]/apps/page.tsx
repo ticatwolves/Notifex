@@ -36,7 +36,7 @@ export default async function Apps({ params }: { params: Promise<{ tenant: strin
           <ActionForm action={createApp} csrf={csrf} submit="Create application">
             <input type="hidden" name="tenant" value={tenant.id} />
             <Field name="name" label="Name" required maxLength={200} />
-            <Field name="key" label="Key" required maxLength={63} pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+            <Field name="key" label="Key" required maxLength={63} pattern="[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?"
               hint="Lowercase letters, digits and hyphens; unique in this tenant." />
             <Field name="description" label="Description" maxLength={2000} />
           </ActionForm>

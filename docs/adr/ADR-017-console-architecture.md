@@ -182,3 +182,37 @@ Every console capability already exists in the Go API: auth, tenants, members, a
     - plus the slice 3–4 tests.
   - **Mutation checks, each failing a journey:** the server-side confirmation check, re-running after re-auth, the rotate result surviving the revoke, unique field ids.
   - **A lesson from the mutation run:** a mutation that doesn't compile leaves Docker serving the previous image. The first run of one mutation "survived" for that reason. The script now stops when the build fails.
+
+## Amendment (2026-11-29, Phase 6 slice 6): workflows, templates and previews as built
+- **Pages:**
+  - per application, Overview, Workflows and Settings tabs;
+  - **workflows:** list and create; detail with status (draft → active → archived), channels (add, enable or disable, remove, per-locale templates), payload schema editor (JSON; empty removes it), details and delete;
+  - **template editor:** one per channel and locale;
+  - **application settings:** the brand and policy overrides deferred from slice 5, with the effective values shown.
+- **Template editor:**
+  - **Fields per channel** (ADR-012 §3): email and Outlook subject, HTML and text (email also "no layout"); SMS text; Slack text and blocks; webhook body; push title, body and data; WhatsApp template name, language and parameters.
+  - **Live preview:** debounced (400 ms) through the API's preview endpoint, with warnings (for example paths the payload schema doesn't define), the rendered SMS encoding and segments, and JSON outputs. The sample payload starts from the payload schema's properties.
+  - **Stale previews:** previews can finish out of order, so each carries a sequence number and only the latest result is shown. An end-to-end test had intermittently caught an older render replacing a newer one.
+- **SMS counter:** a port of the API's `render.SMSSegments` (GSM-7 160/153, UCS-2 70/67, escape sequences and surrogate pairs never split), unit-tested against the same cases as the Go tests. It counts the template as typed; the preview's count, on rendered text, is authoritative.
+- **Email preview, changed from §7.** A `srcdoc` iframe inherits the console's CSP, which blocks the inline styles and remote logos real emails use, and loosening the console's CSP for everything would weaken it. Instead:
+  - the editor posts its fields through a hidden form into an iframe with `sandbox=""` (no scripts, opaque origin);
+  - `POST /preview/email` runs the same CSRF checks as every mutation, asks the API to render, and returns the sanitized HTML under its own policy: `default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox`, with `X-Frame-Options: SAMEORIGIN` for this path only;
+  - the preview HTML never enters the console's document, and the console's CSP is unchanged.
+- **Form patterns:** browsers compile `pattern` attributes in Unicode-sets (`v`) mode, where an unescaped trailing `-` in a character class is invalid. The pattern is then silently ignored and validates nothing. The tenant slug and application key patterns were invalid; they now escape it, and a unit test compiles every `pattern` in the source in `v` mode.
+- **Contract details met while building:**
+  - in `PolicyOverrideInput`, null and omitted both mean "inherit", so an application can override quiet hours with its own window but can't switch them off;
+  - the generated types type free-form JSON (payload schema, Slack blocks, push data, sample payload) as `Record<string, never>`, so those values are passed with a cast;
+  - `ActionCreate.enabled` is sent explicitly, because a field with a default is generated as required.
+- **Copy matches behaviour:**
+  - only active workflows accept triggers (`workflow_not_active`);
+  - a deleted workflow's triggers fail with `workflow_not_found`;
+  - a deleted locale falls back to the base language, then the brand default, then `template_missing`.
+- **Tested:**
+  - **Playwright, 22 tests against the compose stack, stable over three runs:**
+    - a workflow built entirely in the console: invalid schema refused, schema saved, SMS template with the live counter (UCS-2 because of ₹) and the rendered preview, an undefined-path warning, save; a trigger refused while draft (`409 workflow_not_active`) and accepted after activating (202, SMS notification);
+    - the email preview's frame response has its own CSP with no script source and `sandbox`, the rendered HTML has the content but no `<script>` or `onerror`, no dialog ever opens, the iframe is sandboxed, and a forged POST to the frame route is refused;
+    - application brand and policy overrides saved, shown as effective, and removed;
+    - axe on the workflow pages and the template editor (the sandboxed frame is excluded: nothing, not even Playwright, can run scripts in it);
+    - plus the slice 3–5 tests.
+  - **Vitest (74 tests):** the SMS counter's parity cases, and every form pattern compiled in `v` mode.
+  - **Mutation checks:** seven, each failing a test: extension characters, multipart sizes, surrogate-pair width and segment splitting in the counter; the frame CSP's `sandbox`, the frame route's CSRF check and the iframe's sandbox attribute.

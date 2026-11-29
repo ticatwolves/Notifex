@@ -203,21 +203,73 @@ function opt(form: FormData, name: string): string | undefined {
   return str(form, name) || undefined;
 }
 
+function brandFromForm(form: FormData) {
+  const colors = Object.fromEntries((["primary", "secondary", "background", "text"] as const)
+    .map((c) => [c, opt(form, `color_${c}`)]).filter(([, v]) => v));
+  const email = { from_name: opt(form, "from_name"), reply_to: opt(form, "reply_to") };
+  return {
+    display_name: opt(form, "display_name"), logo_url: opt(form, "logo_url"), support_url: opt(form, "support_url"),
+    footer_text: opt(form, "footer_text"), legal_text: opt(form, "legal_text"), default_locale: opt(form, "default_locale"),
+    colors: Object.keys(colors).length ? colors : undefined,
+    email: email.from_name || email.reply_to ? email : undefined,
+  };
+}
+
 export async function saveBrand(_p: FormState, form: FormData): Promise<FormState> {
   return run(form, async () => {
-    const colors = Object.fromEntries((["primary", "secondary", "background", "text"] as const)
-      .map((c) => [c, opt(form, `color_${c}`)]).filter(([, v]) => v));
-    const email = { from_name: opt(form, "from_name"), reply_to: opt(form, "reply_to") };
-    unwrap(await (await api()).PUT("/v1/admin/tenants/{tenant_id}/brand", {
-      params: { path: { tenant_id: T(form) } },
+    unwrap(await (await api()).PUT("/v1/admin/tenants/{tenant_id}/brand", { params: { path: { tenant_id: T(form) } }, body: brandFromForm(form) }));
+    return { ok: true, message: "Brand saved." };
+  });
+}
+
+// ---- application overrides (blank inherits from the tenant)
+
+const appPath = (form: FormData) => ({ tenant_id: T(form), application_id: str(form, "app") });
+
+export async function saveAppBrand(_p: FormState, form: FormData): Promise<FormState> {
+  return run(form, async () => {
+    unwrap(await (await api()).PUT("/v1/admin/tenants/{tenant_id}/applications/{application_id}/brand", { params: { path: appPath(form) }, body: brandFromForm(form) }));
+    return { ok: true, message: "Brand override saved." };
+  });
+}
+
+export async function clearAppBrand(_p: FormState, form: FormData): Promise<FormState> {
+  return run(form, async () => {
+    unwrap(await (await api()).DELETE("/v1/admin/tenants/{tenant_id}/applications/{application_id}/brand", { params: { path: appPath(form) } }));
+    return { ok: true, message: "Override removed; the tenant brand applies." };
+  });
+}
+
+export async function saveAppPolicy(_p: FormState, form: FormData): Promise<FormState> {
+  return run(form, async () => {
+    const custom = str(form, "channels_mode") === "custom";
+    const allowed = form.getAll("allowed_channels").filter((c): c is Channel => CHANNELS.includes(c as Channel));
+    const limits: Partial<Record<Channel, number>> = {};
+    for (const c of CHANNELS) {
+      const v = str(form, `rate_${c}`);
+      if (v) limits[c] = Number(v);
+    }
+    const quiet = str(form, "quiet_mode") === "custom"
+      ? { start: str(form, "quiet_start"), end: str(form, "quiet_end"), timezone: str(form, "quiet_timezone"), use_recipient_timezone: str(form, "quiet_recipient_tz") === "on" }
+      : undefined;
+    const attempts = str(form, "max_attempts");
+    unwrap(await (await api()).PUT("/v1/admin/tenants/{tenant_id}/applications/{application_id}/policy", {
+      params: { path: appPath(form) },
       body: {
-        display_name: opt(form, "display_name"), logo_url: opt(form, "logo_url"), support_url: opt(form, "support_url"),
-        footer_text: opt(form, "footer_text"), legal_text: opt(form, "legal_text"), default_locale: opt(form, "default_locale"),
-        colors: Object.keys(colors).length ? colors : undefined,
-        email: email.from_name || email.reply_to ? email : undefined,
+        allowed_channels: custom ? allowed : undefined,
+        quiet_hours: quiet,
+        rate_limits_per_minute: Object.keys(limits).length ? limits : undefined,
+        max_attempts: attempts ? Number(attempts) : undefined,
       },
     }));
-    return { ok: true, message: "Brand saved." };
+    return { ok: true, message: "Policy override saved." };
+  });
+}
+
+export async function clearAppPolicy(_p: FormState, form: FormData): Promise<FormState> {
+  return run(form, async () => {
+    unwrap(await (await api()).DELETE("/v1/admin/tenants/{tenant_id}/applications/{application_id}/policy", { params: { path: appPath(form) } }));
+    return { ok: true, message: "Override removed; the tenant policy applies." };
   });
 }
 

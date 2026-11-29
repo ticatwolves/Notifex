@@ -6,11 +6,11 @@ import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { deleteTenant, renameTenant, saveBrand, savePolicy } from "../actions";
 import { RetentionSlider } from "./retention";
+import { BrandFields } from "@/components/brand-fields";
 
 export const metadata = { title: "Settings" };
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
-const box = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm";
 
 export default async function Settings({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: tid } = await params;
@@ -40,26 +40,7 @@ export default async function Settings({ params }: { params: Promise<{ tenant: s
         <fieldset disabled={!admin} className="contents">
           <ActionForm action={saveBrand} csrf={csrf} submit="Save brand">
             {t}
-            <Field name="display_name" label="Display name" maxLength={100} defaultValue={brand.display_name} />
-            <Field name="logo_url" label="Logo URL" type="url" pattern="https://.*" maxLength={2048} defaultValue={brand.logo_url} hint="https only." />
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {(["primary", "secondary", "background", "text"] as const).map((c) => (
-                <Field key={c} name={`color_${c}`} label={`${c[0]!.toUpperCase()}${c.slice(1)} color`} pattern="#[0-9a-fA-F]{6}" maxLength={7}
-                  defaultValue={brand.colors?.[c]} hint="#RRGGBB" />
-              ))}
-            </div>
-            <Field name="from_name" label="Email sender name" maxLength={100} defaultValue={brand.email?.from_name} hint="The address comes from the email credential." />
-            <Field name="reply_to" label="Reply-to address" type="email" maxLength={254} defaultValue={brand.email?.reply_to} />
-            <Field name="support_url" label="Support URL" type="url" pattern="https://.*" maxLength={2048} defaultValue={brand.support_url} />
-            <div className="space-y-1">
-              <label htmlFor="f-footer" className="block text-sm font-medium">Footer text</label>
-              <textarea id="f-footer" name="footer_text" maxLength={2000} defaultValue={brand.footer_text} rows={3} className={box} />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="f-legal" className="block text-sm font-medium">Legal text</label>
-              <textarea id="f-legal" name="legal_text" maxLength={4000} defaultValue={brand.legal_text} rows={3} className={box} />
-            </div>
-            <Field name="default_locale" label="Default locale" maxLength={16} defaultValue={brand.default_locale} hint="e.g. en, en-IN, hi" />
+            <BrandFields value={brand} />
           </ActionForm>
         </fieldset>
       </Section>

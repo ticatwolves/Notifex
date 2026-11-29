@@ -44,6 +44,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
+  // The email preview frame sets its own (script-free) policy.
+  if (pathname === "/preview/email") {
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV === "development");
   const existing = request.cookies.get(CSRF_COOKIE)?.value;

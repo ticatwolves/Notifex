@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { AppTabs } from "@/components/app-tabs";
 import { Field } from "@/components/form";
 import { Empty, PageHeader, Section, When } from "@/components/page";
 import { api, found, unwrap } from "@/server/api";
@@ -28,6 +29,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
   return (
     <main>
       <PageHeader title={app.name} description={`Key ${app.key}`} />
+      <AppTabs tenant={tenant.id} app={app.id} current="overview" />
 
       {atLeast(role, "developer") ? (
         <Section title="Details" id="details">
