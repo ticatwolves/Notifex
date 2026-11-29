@@ -17,6 +17,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
     ["Overview", base],
     ["Applications", `${base}/apps`],
     ["Members", `${base}/members`],
+    ["Credentials", `${base}/credentials`],
     ["Settings", `${base}/settings`],
     ["Audit log", `${base}/audit`],
   ] as const;

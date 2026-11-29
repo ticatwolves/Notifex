@@ -24,20 +24,20 @@ test("applications, environments and API keys: shown once, rotate, revoke", asyn
   const keys = section(page, "API keys");
   await keys.getByLabel("Name").fill("orders-service");
   await keys.getByRole("button", { name: "Create key" }).click();
-  const shown = keys.getByLabel("API key", { exact: true });
+  const shown = keys.getByLabel("Secret value", { exact: true });
   await expect(shown).toBeVisible();
   const key1 = (await shown.textContent())!;
   expect(key1).toMatch(/^nfx_/);
   expect(await whoami(page.request, key1)).toBe(200);
   await page.reload();
-  await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0); // shown once, never again
+  await expect(page.getByLabel("Secret value", { exact: true })).toHaveCount(0); // shown once, never again
   expect(await page.content()).not.toContain(key1);
 
   // Rotate with no grace: the old key stops at once, the new one works.
   const row = keys.getByRole("listitem").filter({ hasText: "orders-service" });
   await row.getByLabel("Old key keeps working for").selectOption("0");
   await row.getByRole("button", { name: "Rotate" }).click();
-  const key2 = (await keys.getByLabel("API key", { exact: true }).textContent())!;
+  const key2 = (await keys.getByLabel("Secret value", { exact: true }).textContent())!;
   expect(key2).not.toBe(key1);
   expect(await whoami(page.request, key1)).toBe(401);
   expect(await whoami(page.request, key2)).toBe(200);
@@ -166,7 +166,7 @@ test("deleting a tenant needs the slug and a fresh password", async ({ page, con
     const keys = section(page, "API keys");
     await keys.getByLabel("Name").fill("k");
     await keys.getByRole("button", { name: "Create key" }).click();
-    return (await keys.getByLabel("API key", { exact: true }).textContent())!;
+    return (await keys.getByLabel("Secret value", { exact: true }).textContent())!;
   })();
   expect(await whoami(page.request, key)).toBe(200);
 

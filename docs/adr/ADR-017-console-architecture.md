@@ -216,3 +216,27 @@ Every console capability already exists in the Go API: auth, tenants, members, a
     - plus the slice 3–5 tests.
   - **Vitest (74 tests):** the SMS counter's parity cases, and every form pattern compiled in `v` mode.
   - **Mutation checks:** seven, each failing a test: extension characters, multipart sizes, surrogate-pair width and segment splitting in the counter; the frame CSP's `sandbox`, the frame route's CSRF check and the iframe's sandbox attribute.
+
+## Amendment (2026-11-29, Phase 6 slice 7): channel credentials as built
+- **Pages:**
+  - **list:** channel, provider and mode, scope by name, secret hint, status; developers and up see it (`credentials.view_metadata`);
+  - **add credential** (admin, owner): choose a provider from the catalog grouped by channel, then a form generated from `/channel-providers`;
+  - **detail:** settings, enable or disable, rotate, and delete with a typed name;
+  - **resolution view:** which credential a channel would use in an application environment, and at what level.
+- **Forms come from the catalog.** Config fields are typed inputs: `string` → text, `integer` → number, `enum` → select. Secret fields are write-only: password inputs, or a multi-line box for service-account JSON and PEM keys, never given a value. Server actions re-read the catalog to type and check each field instead of trusting the form.
+- **Scope:** "One environment" carries its application (`app|env`) so the pair can't mismatch. The resolution view derives the application from the chosen environment.
+- **Secrets never come back.** On a failed submit only the name and config fields are echoed; secrets are not, in the page or in the server action's response (tested on the network response, because echoed values don't always reach the DOM). A generated webhook signing secret is shown once, via the shown-once panel, whose value is now labelled "Secret value" for both API keys and signing secrets.
+- **Copy matches ADR-013 and the code:**
+  - a disabled credential is skipped by resolution;
+  - deleting one makes already-accepted notifications that reference it fail at dispatch, so disabling is the reversible option (ADR-013 §7);
+  - credentials scoped to an application or environment block deleting it, now stated on the application page too, correcting slice 5's copy;
+  - webhook deliveries are signed in a `webhook-signature` header over `webhook-id`, `webhook-timestamp` and the body. A first draft named a non-existent header.
+- **Tested:**
+  - **Playwright, 27 tests against the compose stack, stable over two runs:**
+    - **write-only BYO secret:** a Slack webhook secret appears in no page (detail, list, after a reload, audit log) and not in the API's list, only its last 4 characters; rotation updates the hint and clears the field; disable, enable, delete;
+    - **generated secret:** a webhook signing secret is shown once and is absent afterwards;
+    - **resolution:** a tenant-level credential, then an environment-level one winning, then "no usable credential" for push;
+    - **failed submit:** the name is kept and the secret is in neither the page nor the action response;
+    - **accessibility:** axe on the list, the provider picker, the SMTP and FCM forms and a detail page;
+    - plus the slice 3–6 tests.
+  - **Mutation checks:** three, each failing a journey: echoing secrets on error, environment-scope parsing, and the resolution view's application lookup.

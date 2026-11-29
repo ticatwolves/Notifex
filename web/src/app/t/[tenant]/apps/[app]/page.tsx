@@ -41,7 +41,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
         </Section>
       ) : null}
 
-      <Section title="Environments" id="envs" description="API keys belong to one environment. An environment can be deleted once its keys are revoked.">
+      <Section title="Environments" id="envs" description="API keys belong to one environment. An environment can be deleted once its keys are revoked and no channel credential is scoped to it.">
         {envs.data.length === 0 ? <Empty>No environments yet.</Empty> : (
           <ul className="divide-y divide-border rounded border border-border bg-panel">
             {envs.data.map((e) => (
@@ -133,7 +133,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
       ) : null}
 
       {atLeast(role, "admin") ? (
-        <Section title="Delete application" id="danger" description="An application can be deleted once it has no environments. Delete its environments first (an environment can be deleted once its keys are revoked).">
+        <Section title="Delete application" id="danger" description="An application can be deleted once it has no environments and no channel credentials scoped to it. Delete those first (an environment can be deleted once its keys are revoked and no credential is scoped to it).">
           <ActionForm action={deleteApp} csrf={csrf} submit="Delete application" tone="danger" confirm={{ label: `Type ${app.key} to confirm`, expect: app.key }}>
             {hidden}<input type="hidden" name="key" value={app.key} />
           </ActionForm>

@@ -95,7 +95,7 @@ function OneTime({ secret }: { secret: { label: string; value: string } }) {
       <p className="text-sm font-medium">{secret.label}</p>
       <p className="text-xs text-muted">Copy it now. Notifex stores only a hash and can&apos;t show it again.</p>
       <div className="flex items-center gap-2">
-        <code className="block flex-1 overflow-x-auto rounded bg-panel-2 px-3 py-2 font-mono text-sm" aria-label="API key">{secret.value}</code>
+        <code className="block flex-1 overflow-x-auto rounded bg-panel-2 px-3 py-2 font-mono text-sm" aria-label="Secret value">{secret.value}</code>
         <button type="button" className="rounded border border-border bg-panel-2 px-3 py-2 text-sm hover:bg-panel"
           onClick={async () => { await navigator.clipboard.writeText(secret.value); setCopied(true); }}>
           {copied ? "Copied" : "Copy"}
