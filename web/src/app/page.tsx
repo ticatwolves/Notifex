@@ -6,7 +6,8 @@ import { csrfToken } from "@/server/csrf";
 export const metadata = { title: "Tenants" };
 
 // The console home: the signed-in user's tenants (GET /v1/me).
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const me = unwrap(await (await api()).GET("/v1/me"));
   return (
     <>
@@ -21,6 +22,9 @@ export default async function Home() {
             <Link href="/tenants/new" className="rounded bg-accent px-3 py-2 text-sm font-medium text-bg hover:bg-accent/90">New tenant</Link>
           ) : null}
         </div>
+        {deleted ? (
+          <p role="status" className="mt-6 rounded border border-ok/50 bg-panel p-4 text-sm">The tenant was deleted.</p>
+        ) : null}
         {!me.user.email_verified ? (
           <p role="status" className="mt-6 rounded border border-warn/40 bg-panel p-4 text-sm">
             Verify your email to create a tenant or accept an invitation. Check your inbox for the link.

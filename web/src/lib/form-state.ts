@@ -9,6 +9,9 @@ export type FormState = {
   // after its action runs, and these become the fields' defaults again.
   // Never passwords or tokens.
   values?: Record<string, string>;
+  // oneTime is a secret shown once (a new API key). It travels only in this
+  // action's response: never stored, cached or rendered after a reload.
+  oneTime?: { label: string; value: string };
 };
 
 export const empty: FormState = {};

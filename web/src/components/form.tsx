@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useFormStatus } from "react-dom";
 import { CSRF_FIELD } from "@/server/cookies";
 
@@ -22,7 +23,8 @@ export function Field(props: {
   maxLength?: number;
   pattern?: string;
 }) {
-  const id = `f-${props.name}`;
+  // Unique per instance: a page can hold several forms with the same field names.
+  const id = `f-${props.name}-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <div className="space-y-1">
       <label htmlFor={id} className="block text-sm font-medium">
@@ -50,8 +52,14 @@ export function Field(props: {
   );
 }
 
-export function Submit({ children, tone = "primary" }: { children: React.ReactNode; tone?: "primary" | "danger" | "plain" }) {
-  const { pending } = useFormStatus();
+export function Submit({ children, tone = "primary", pending: forced, disabled }: {
+  children: React.ReactNode;
+  tone?: "primary" | "danger" | "plain";
+  pending?: boolean; // for forms submitted in a transition (useFormStatus can't see them)
+  disabled?: boolean;
+}) {
+  const status = useFormStatus();
+  const pending = forced ?? status.pending;
   const tones = {
     primary: "bg-accent text-bg hover:bg-accent/90",
     danger: "bg-bad text-bg hover:bg-bad/90",
@@ -60,8 +68,7 @@ export function Submit({ children, tone = "primary" }: { children: React.ReactNo
   return (
     <button
       type="submit"
-      disabled={pending}
-      aria-disabled={pending}
+      disabled={pending || disabled}
       className={`inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium disabled:opacity-60 ${tones[tone]}`}
     >
       {pending ? "Working…" : children}

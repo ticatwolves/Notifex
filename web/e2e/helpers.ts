@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
 // Journeys run against the full local stack (make dev): the console on
@@ -89,4 +90,19 @@ export async function sessionToken(context: BrowserContext): Promise<string> {
   const c = (await context.cookies()).find((x) => x.name === "__Host-nfx_session");
   expect(c, "session cookie").toBeDefined();
   return c!.value;
+}
+
+// ageReauth makes this browser's session look authenticated an hour ago, so
+// the API asks for the password again on sensitive actions (re-auth window
+// is 10 minutes, ADR-011 §2). Test-only: runs SQL in the compose Postgres.
+export function ageReauth(token: string): void {
+  if (!/^nfs_[0-9A-Za-z]+$/.test(token)) throw new Error("unexpected token shape");
+  const sql = `UPDATE sessions SET reauthenticated_at = now() - interval '1 hour' WHERE token_hash = sha256(convert_to('${token}', 'UTF8'))`;
+  const out = execFileSync("docker", ["compose", "-f", "../docker-compose.yml", "exec", "-T", "postgres", "psql", "-U", "notifex", "-d", "notifex", "-tAc", sql], { encoding: "utf8" });
+  if (!out.includes("UPDATE 1")) throw new Error(`session not aged: ${out}`);
+}
+
+// apiAs calls the API directly with an API key.
+export async function whoami(request: APIRequestContext, key: string): Promise<number> {
+  return (await request.get(`${API_URL}/v1/whoami`, { headers: { Authorization: `Bearer ${key}` } })).status();
 }

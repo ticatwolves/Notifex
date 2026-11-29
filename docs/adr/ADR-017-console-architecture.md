@@ -151,3 +151,34 @@ Every console capability already exists in the Go API: auth, tenants, members, a
   - **Vitest (48 tests):** `next=` rules, OAuth state comparison, forwarded headers and the user-agent bound, credential 401s, error mapping (expired form, re-auth, 429 with Retry-After, no leaks of unknown errors, redirects passing through), field echo.
   - **Mutation checks:** ten, each failing a test.
   - **Not covered by tests:** the OAuth round trip against a real or fake identity provider. The callback's state check is covered by unit tests, and a fake-provider journey is left for the sweep (slice 10).
+
+## Amendment (2026-11-29, Phase 6 slice 5): tenant administration as built
+- **Pages under `/t/{tenant}`:**
+  - **applications:** list and create; detail with rename, environments (add, delete), API keys (create, rotate with a chosen grace period, revoke) and delete;
+  - **members:** role changes, removal, leaving the tenant, invitations (send, revoke);
+  - **settings:** rename, brand, policy with the 1–7-day retention slider, quiet hours, allowed channels and per-channel rates, and tenant deletion;
+  - **audit log:** keyset pages, with before and after shown on demand.
+  Controls are hidden by role as a convenience (`atLeast`); the API decides.
+- **Not in this slice:** per-application brand and policy overrides, which belong on the application pages with workflows (slice 6).
+- **`ActionForm`, one form component for every admin action:**
+  - **Submission:** in a transition instead of as a form action, so React doesn't reset the fields.
+  - **Re-auth:** when the API answers `reauth_required`, it asks for the password (`POST /v1/auth/reauth`) and re-runs the **same `FormData`**. Re-submitting the reset DOM form would have sent defaults; for a role change, the old role.
+  - **Typed confirmation:** destructive actions need it, and the button is genuinely `disabled` until it matches. The server action checks the confirmation again, because a disabled attribute can be removed.
+  - **Shown-once secrets:** rendered from the action's own result.
+- **Shown-once key after a rotation.** Rotating with no grace revokes the old key at once. Its row then re-renders as revoked, which used to unmount the form holding the replacement key, so the user never saw it. A revoked row now keeps that form mounted with its controls hidden (`resultOnly`).
+- **Copy matches the API's rules:**
+  - an environment can be deleted once its keys are revoked (revoked keys go with it);
+  - an application can be deleted once it has no environments;
+  - tenant deletion destroys the encryption key and stops every API key.
+  The first draft wrongly said deleting an application also removes its environments and keys.
+- **Field ids are unique per instance** (`useId`). Two forms on one page both had `f-name`, so a label pointed at the wrong input, which also broke it for screen readers.
+- **Tested:**
+  - **Playwright, 18 tests against the compose stack:**
+    - **keys:** a key shown once and used against the API, gone after a reload and absent from the page; rotate with no grace (old key 401, new key 200); environment delete refused while a key is active, then allowed after revoking; application delete waiting for the typed key, with the server refusing a wrong value when the button is re-enabled in the page;
+    - **members:** an invitation sent from the console and accepted; a viewer seeing no controls and no audit log; promotion to owner asking for the password, then succeeding (the session's re-auth time is aged in Postgres to trigger it); the new owner leaving;
+    - **settings:** brand and policy saved and still there after a reload, the API's error shown for an unknown time zone, both changes in the audit log;
+    - **tenant deletion:** the typed slug and a fresh password required, then the tenant's API key stops working and its pages are 404;
+    - **accessibility:** axe on every admin page;
+    - plus the slice 3–4 tests.
+  - **Mutation checks, each failing a journey:** the server-side confirmation check, re-running after re-auth, the rotate result surviving the revoke, unique field ids.
+  - **A lesson from the mutation run:** a mutation that doesn't compile leaves Docker serving the previous image. The first run of one mutation "survived" for that reason. The script now stops when the build fails.
