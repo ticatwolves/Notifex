@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -90,7 +91,20 @@ var sweepBodies = map[string]func(ids map[string]string) any{
 	"POST /applications/:application_id/templates/preview": func(ids map[string]string) any {
 		return map[string]any{"channel": "sms", "template": map[string]string{"text": "x"}, "workflow_id": ids["workflow_id"]}
 	},
-	"POST /applications/:application_id/api-keys/:api_key_id/rotate": nil,
+	"POST /applications/:application_id/api-keys/:api_key_id/rotate":   nil,
+	"GET /applications/:application_id/runs":                           nil,
+	"GET /applications/:application_id/runs/:run_id":                   nil,
+	"GET /applications/:application_id/notifications/:notification_id": nil,
+	"GET /applications/:application_id/metrics":                        nil,
+	"GET /applications/:application_id/failures":                       nil,
+	"GET /usage": nil,
+	"GET /applications/:application_id/alert-rules": nil,
+	"POST /applications/:application_id/alert-rules": func(map[string]string) any {
+		return map[string]any{"name": "x", "metric": "failure_rate", "threshold": 0.5, "window_minutes": 60, "workflow": "order"}
+	},
+	"GET /applications/:application_id/alert-rules/:alert_rule_id":    nil,
+	"PATCH /applications/:application_id/alert-rules/:alert_rule_id":  func(map[string]string) any { return map[string]string{"name": "pwned"} },
+	"DELETE /applications/:application_id/alert-rules/:alert_rule_id": nil,
 }
 
 const tenantPrefix = "/v1/admin/tenants/:tenant_id"
@@ -105,6 +119,12 @@ var bodyRefs = map[string]bool{
 
 // sweepQuery adds a query string (with A's ids) to routes that take ids there.
 var sweepQuery = map[string]func(ids map[string]string) string{
+	"GET /applications/:application_id/metrics": func(map[string]string) string {
+		return "?from=" + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + "&to=" + time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	},
+	"GET /applications/:application_id/failures": func(map[string]string) string {
+		return "?code=x&from=" + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + "&to=" + time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	},
 	"GET /channel-credentials/resolve": func(ids map[string]string) string {
 		return "?channel=email&application_id=" + ids["application_id"] + "&environment_id=" + ids["environment_id"]
 	},
@@ -140,6 +160,13 @@ func TestBOLASweep(t *testing.T) {
 		act := e.post(owner, wfPath+"/actions", map[string]any{"channel": "sms"}, 201)
 		rec := e.do(call{method: "PUT", path: wfPath + "/actions/" + act["id"].(string) + "/templates/en", token: owner, body: map[string]string{"text": "Order shipped"}})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
+		rec = e.do(call{method: "PATCH", path: wfPath, token: owner, body: map[string]string{"status": "active"}})
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		code, run := e.trigger(triggerCall{key: key["key"].(string), body: map[string]any{"workflow": "order",
+			"recipients": []map[string]any{{"phone": "+919876543210"}}}})
+		require.Equal(t, 202, code, run)
+		rule := e.post(owner, appPath+"/alert-rules", map[string]any{"name": "Failures", "metric": "failure_rate", "threshold": 0.2,
+			"window_minutes": 60, "workflow": "order"}, 201)
 		cred := e.post(owner, base+"/channel-credentials", map[string]any{
 			"channel": "slack", "provider": "bot_token", "name": "Bot", "secret": map[string]string{"bot_token": "xoxb-original-" + strings.Repeat("2", 10) + "abcd"},
 		}, 201)["credential"].(map[string]any)
@@ -148,6 +175,8 @@ func TestBOLASweep(t *testing.T) {
 			"tenant_id":     tid, "application_id": app["id"].(string), "environment_id": env["id"].(string),
 			"api_key_id": key["api_key"].(map[string]any)["id"].(string), "user_id": member, "invitation_id": inv["id"].(string),
 			"workflow_id": wf["id"].(string), "action_id": act["id"].(string), "locale": "en",
+			"alert_rule_id": rule["id"].(string),
+			"run_id":        run["run_id"].(string), "notification_id": run["notifications"].([]any)[0].(map[string]any)["id"].(string),
 		}
 	}
 	ownerA, a := world()
@@ -267,6 +296,12 @@ func TestBOLASweep(t *testing.T) {
 	rec = e.do(call{method: "GET", path: wfPath + "/actions/" + a["action_id"] + "/templates/en", token: ownerA})
 	require.Equal(t, 200, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"text":"Order shipped"`)
+
+	// A's alert rule is untouched.
+	rec = e.do(call{method: "GET", path: appPath + "/alert-rules/" + a["alert_rule_id"], token: ownerA})
+	require.Equal(t, 200, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"name":"Failures"`)
+	assert.Contains(t, rec.Body.String(), `"threshold":0.2`)
 
 	// A's brand and policy were never written (defaults, updated_at null).
 	rec = e.do(call{method: "GET", path: base + "/brand", token: ownerA})

@@ -24,6 +24,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue/sqstest"
 	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/retention"
+	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/scheduler"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
@@ -404,5 +405,122 @@ func TestRetentionJobsCadence(t *testing.T) {
 	b.Step(ctx)
 	assert.False(t, b.IsLeader())
 	assert.Equal(t, 0, standby.purges+standby.cleanups+standby.cov)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRuns struct {
+	mu      sync.Mutex
+	settles int
+}
+
+func (f *fakeRuns) Settle(context.Context) (runs.SettleResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.settles++
+	return runs.SettleResult{}, nil
+}
+
+// TestRunFinalizerCadence: the leader settles runs every minute; a
+// stand-by doesn't.
+func TestRunFinalizerCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(4 * time.Hour) // past any lease earlier tests left
+	now := func() time.Time { return clock }
+	f := &fakeRuns{}
+	s := scheduler.New(st, nil, inmem.New(), "runs-"+uuid.NewString(), quiet, nil).WithRuns(f)
+	s.SetClock(now)
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, 1, f.settles)
+	clock = clock.Add(30 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, 1, f.settles)
+	clock = clock.Add(31 * time.Second)
+	s.Step(ctx)
+	assert.Equal(t, 2, f.settles, "every minute")
+
+	standby := &fakeRuns{}
+	b := scheduler.New(st, nil, inmem.New(), "runsb-"+uuid.NewString(), quiet, nil).WithRuns(standby)
+	b.SetClock(now)
+	b.Step(ctx)
+	assert.False(t, b.IsLeader())
+	assert.Equal(t, 0, standby.settles)
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeRollups struct {
+	mu          sync.Mutex
+	runs, prune int
+}
+
+func (f *fakeRollups) Run(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs++
+	return nil
+}
+
+func (f *fakeRollups) Prune(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prune++
+	return nil
+}
+
+// TestRollupCadence: the leader runs rollups every 5 minutes and prunes daily.
+func TestRollupCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(5 * time.Hour) // past any lease earlier tests left
+	f := &fakeRollups{}
+	s := scheduler.New(st, nil, inmem.New(), "rollup-"+uuid.NewString(), quiet, nil).WithRollups(f)
+	s.SetClock(func() time.Time { return clock })
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, [2]int{1, 1}, [2]int{f.runs, f.prune})
+	clock = clock.Add(4 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{1, 1}, [2]int{f.runs, f.prune})
+	clock = clock.Add(2 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{2, 1}, [2]int{f.runs, f.prune}, "every 5 minutes")
+	clock = clock.Add(24 * time.Hour)
+	s.Step(ctx)
+	assert.Equal(t, [2]int{3, 2}, [2]int{f.runs, f.prune}, "prune daily")
+	require.NoError(t, s.Stop(ctx))
+}
+
+type fakeAlerts struct {
+	mu    sync.Mutex
+	evals int
+	err   error
+}
+
+func (f *fakeAlerts) Evaluate(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.evals++
+	return f.err
+}
+
+// TestAlertCadence: the leader evaluates alert rules every 5 minutes, and
+// a failed evaluation doesn't make it re-run early.
+func TestAlertCadence(t *testing.T) {
+	st := entstore.New(storetest.DB(t))
+	ctx := context.Background()
+	clock := time.Now().Add(6 * time.Hour) // past any lease earlier tests left
+	f := &fakeAlerts{err: errors.New("one rule failed")}
+	s := scheduler.New(st, nil, inmem.New(), "alerts-"+uuid.NewString(), quiet, nil).WithAlerts(f)
+	s.SetClock(func() time.Time { return clock })
+	s.Step(ctx)
+	require.True(t, s.IsLeader())
+	assert.Equal(t, 1, f.evals)
+	clock = clock.Add(time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, 1, f.evals, "a failure doesn't re-run it early")
+	clock = clock.Add(5 * time.Minute)
+	s.Step(ctx)
+	assert.Equal(t, 2, f.evals)
 	require.NoError(t, s.Stop(ctx))
 }

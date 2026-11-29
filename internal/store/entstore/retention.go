@@ -60,11 +60,14 @@ func (s retention) PurgeNotifications(ctx context.Context, now time.Time, limit 
 
 // runPayloadCandidates: runs still holding a payload whose notifications
 // are all purged. A run is at least a day old before its last notification
-// can be purged (minimum retention), which bounds the scan.
-const runPayloadCandidates = `
+// can be purged (minimum retention), which bounds the scan; the run's
+// notifications (replays included) live in its window (runWindow), which
+// bounds the partitions the check probes.
+var runPayloadCandidates = `
 	SELECT r.id FROM runs r
 	WHERE r.purged_at IS NULL AND r.payload IS NOT NULL AND r.created_at < $1::timestamptz - interval '1 day'
-	  AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.tenant_id = r.tenant_id AND n.run_id = r.id AND n.purged_at IS NULL)
+	  AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.tenant_id = r.tenant_id AND n.run_id = r.id AND n.purged_at IS NULL
+	    AND n.created_at >= r.created_at AND n.created_at < r.created_at + interval '` + fmt.Sprintf("%d seconds", int(runWindow.Seconds())) + `')
 	ORDER BY r.created_at
 	LIMIT $2`
 

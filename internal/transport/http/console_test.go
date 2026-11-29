@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ticatwolves/notifex/internal/alert"
 	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/config"
 	"github.com/ticatwolves/notifex/internal/credential"
@@ -29,6 +30,8 @@ import (
 	"github.com/ticatwolves/notifex/internal/observability"
 	"github.com/ticatwolves/notifex/internal/operator"
 	"github.com/ticatwolves/notifex/internal/ratelimit"
+	"github.com/ticatwolves/notifex/internal/rollup"
+	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/entstore"
 	"github.com/ticatwolves/notifex/internal/store/storetest"
@@ -94,6 +97,9 @@ func newConsoleEnvWith(t *testing.T, limits Limits, trusted []string, mk func(*a
 	_, _ = rand.Read(recipientKey)
 	deps.Triggers = trigger.NewService(st, ts, deps.Credentials.(*credential.Service), cipher, nil,
 		trigger.Config{RecipientHashKey: recipientKey, PlatformSMSDailyCap: 1_000_000}, log, nil)
+	deps.Runs = runs.New(st, log, nil)
+	deps.Rollups = rollup.New(st, log, nil)
+	deps.Alerts = alert.New(st, nil, log, nil)
 	ops := operator.NewService(st, kp, auth.NewPasswordHasher(4), log, operator.DefaultPolicy)
 	deps.Operators = ops
 	h := NewRouter(deps)

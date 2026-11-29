@@ -789,6 +789,19 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{RunsColumns[1], RunsColumns[8]},
 			},
+			{
+				Name:    "run_tenant_id_application_id_id",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[1], RunsColumns[4], RunsColumns[0]},
+			},
+			{
+				Name:    "runs_unsettled",
+				Unique:  false,
+				Columns: []*schema.Column{RunsColumns[0]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "((status)::text = ANY ((ARRAY['accepted'::character varying, 'processing'::character varying])::text[]))",
+				},
+			},
 		},
 	}
 	// ScheduledDispatchColumns holds the columns for the "scheduled_dispatch" table.
@@ -1029,6 +1042,11 @@ var (
 				Name:    "usagerecord_tenant_id_billable_at",
 				Unique:  false,
 				Columns: []*schema.Column{UsageRecordsColumns[1], UsageRecordsColumns[7]},
+			},
+			{
+				Name:    "usagerecord_billable_at",
+				Unique:  false,
+				Columns: []*schema.Column{UsageRecordsColumns[7]},
 			},
 		},
 	}

@@ -34,6 +34,9 @@ const (
 	Workflow     Kind = "wfl"
 	Action       Kind = "act"
 	Credential   Kind = "crd"
+	// NotificationEvent is a timeline event (stream cursors, ADR-016 §8).
+	NotificationEvent Kind = "nev"
+	AlertRule         Kind = "alr"
 )
 
 const encodedLen = 22

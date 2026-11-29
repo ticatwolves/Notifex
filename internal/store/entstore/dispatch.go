@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
 	"github.com/ticatwolves/notifex/ent"
@@ -17,6 +18,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/idempotencyrecord"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/ent/notificationevent"
+	"github.com/ticatwolves/notifex/ent/predicate"
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/internal/store"
@@ -155,8 +157,13 @@ func (s runs) GetForEnv(ctx context.Context, tid store.TenantID, appID, envID, i
 }
 
 func (s runs) SetStatus(ctx context.Context, tid store.TenantID, id uuid.UUID, st store.RunStatus, terminalAt *time.Time) error {
-	n, err := s.c.Run.Update().Where(run.TenantID(tid.UUID()), run.ID(id)).
-		SetStatus(run.Status(st)).SetNillableTerminalAt(terminalAt).Save(scoped(ctx, tid))
+	u := s.c.Run.Update().Where(run.TenantID(tid.UUID()), run.ID(id)).SetStatus(run.Status(st)).SetUpdatedAt(time.Now().UTC())
+	if terminalAt != nil {
+		u.SetTerminalAt(*terminalAt)
+	} else {
+		u.ClearTerminalAt()
+	}
+	n, err := u.Save(scoped(ctx, tid))
 	if err != nil {
 		return fmt.Errorf("runs.set_status: %w", mapErr(err, opWrite))
 	}
@@ -244,7 +251,7 @@ func (s notifications) ListForRun(ctx context.Context, tid store.TenantID, r sto
 	}
 	rows, err := s.c.Notification.Query().
 		Where(notification.TenantID(tid.UUID()), notification.RunID(r.ID),
-			notification.CreatedAtGTE(from), notification.CreatedAtLT(from.Add(time.Hour))).
+			notification.CreatedAtGTE(from), notification.CreatedAtLT(from.Add(runWindow))).
 		Order(ent.Asc(notification.FieldID)).All(scoped(ctx, tid))
 	if err != nil {
 		return nil, fmt.Errorf("notifications.list_for_run: %w", mapErr(err, opRead))
@@ -379,6 +386,47 @@ func (s events) Append(ctx context.Context, tid store.TenantID, evs []store.Noti
 		return fmt.Errorf("events.append: %w", mapErr(err, opCreate))
 	}
 	return nil
+}
+
+func (s events) After(ctx context.Context, tid store.TenantID, q store.EventQuery) ([]store.NotificationEvent, error) {
+	var from time.Time
+	var err error
+	preds := []predicate.NotificationEvent{notificationevent.TenantID(tid.UUID()), notificationevent.CreatedAtLT(q.Before)}
+	if q.Run != nil {
+		from = q.Run.CreatedAt
+		// The run's notifications (replays included) live in its window.
+		preds = append(preds, func(sel *entsql.Selector) {
+			t := entsql.Table(notification.Table)
+			sel.Where(entsql.In(sel.C(notificationevent.FieldNotificationID), entsql.Select(t.C(notification.FieldID)).From(t).Where(entsql.And(
+				entsql.EQ(t.C(notification.FieldTenantID), tid.UUID()), entsql.EQ(t.C(notification.FieldRunID), q.Run.ID),
+				entsql.GTE(t.C(notification.FieldCreatedAt), q.Run.CreatedAt), entsql.LT(t.C(notification.FieldCreatedAt), q.Run.CreatedAt.Add(runWindow))))))
+		})
+	} else {
+		if from, err = uuidTime(q.NotificationID); err != nil {
+			return nil, fmt.Errorf("events.after: %w", store.ErrNotFound)
+		}
+		preds = append(preds, notificationevent.NotificationID(q.NotificationID))
+	}
+	if q.After != uuid.Nil {
+		if at, err := uuidTime(q.After); err == nil && at.After(from) {
+			from = at
+		}
+		preds = append(preds, notificationevent.IDGT(q.After))
+	}
+	preds = append(preds, notificationevent.CreatedAtGTE(from))
+	limit := q.Limit
+	if limit <= 0 || limit > 1000 {
+		limit = 1000
+	}
+	rows, err := s.c.NotificationEvent.Query().Where(preds...).Order(ent.Asc(notificationevent.FieldID)).Limit(limit).All(scoped(ctx, tid))
+	if err != nil {
+		return nil, fmt.Errorf("events.after: %w", mapErr(err, opRead))
+	}
+	out := make([]store.NotificationEvent, len(rows))
+	for i, r := range rows {
+		out[i] = store.NotificationEvent{ID: r.ID, NotificationID: r.NotificationID, Type: r.Type, Detail: r.Detail, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
 }
 
 func (s events) List(ctx context.Context, tid store.TenantID, notificationID uuid.UUID) ([]store.NotificationEvent, error) {

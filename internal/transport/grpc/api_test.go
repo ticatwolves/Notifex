@@ -52,6 +52,7 @@ type stack struct {
 	client notifexv1.NotifexServiceClient
 	conn   *grpc.ClientConn
 	rest   http.Handler
+	st     *entstore.Store
 }
 
 func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
@@ -75,7 +76,8 @@ func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
 	rk := make([]byte, 32)
 	_, _ = rand.Read(rk)
 	svc := trigger.NewService(st, ts, credential.NewService(st, cipher), cipher, nil,
-		trigger.Config{RecipientHashKey: rk, PlatformSMSDailyCap: 1_000_000}, quiet, nil)
+		trigger.Config{RecipientHashKey: rk, PlatformSMSDailyCap: 1_000_000,
+			StreamPoll: 50 * time.Millisecond, StreamGrace: 10 * time.Millisecond, StreamMax: 3 * time.Second}, quiet, nil)
 	keys := auth.NewAPIKeyAuthenticator(st, hasher, quiet, nil)
 	if triggerLimit == nil {
 		triggerLimit = ratelimit.New(6000, 1000, 1000)
@@ -97,7 +99,7 @@ func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
 		require.NoError(t, err)
 		return k.Plaintext
 	}
-	return stack{key: seed.APIKey.Plaintext, issue: issue, client: notifexv1.NewNotifexServiceClient(conn), conn: conn, rest: rest}
+	return stack{key: seed.APIKey.Plaintext, issue: issue, client: notifexv1.NewNotifexServiceClient(conn), conn: conn, rest: rest, st: st}
 }
 
 func (s stack) ctx(t *testing.T) context.Context {
@@ -196,6 +198,14 @@ func TestParityWithREST(t *testing.T) {
 	code, gr := s.restCall(t, http.MethodGet, "/v1/runs/"+g.GetRunId(), nil, nil)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "grpc", gr["source"])
+	// Counts agree (ADR-016 §3).
+	code, restRun := s.restCall(t, http.MethodGet, "/v1/runs/"+r["run_id"].(string), nil, nil)
+	require.Equal(t, http.StatusOK, code)
+	restCounts, grpcCounts := restRun["counts"].(map[string]any), run.GetRun().GetCounts()
+	assert.EqualValues(t, restCounts["total"], grpcCounts.GetTotal())
+	assert.EqualValues(t, restCounts["pending"], grpcCounts.GetPending())
+	assert.EqualValues(t, restCounts["failed"], grpcCounts.GetFailed())
+	assert.Positive(t, grpcCounts.GetTotal())
 	nid := g.GetNotifications()[0].GetId()
 	n, err := s.client.GetNotification(s.ctx(t), &notifexv1.GetNotificationRequest{NotificationId: nid})
 	require.NoError(t, err)

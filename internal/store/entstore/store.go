@@ -121,6 +121,9 @@ func (s *Store) Reputation() store.ReputationStore { return reputation{s.client}
 // Retention implements store.Store.
 func (s *Store) Retention() store.RetentionStore { return retention{s.client} }
 
+// RunJobs implements store.Store.
+func (s *Store) RunJobs() store.RunJobStore { return runJobs{s.client} }
+
 // Leases implements store.Store.
 func (s *Store) Leases() store.LeaseStore { return leases{s.client} }
 
@@ -226,3 +229,6 @@ func invalid(format string, args ...any) error {
 
 // slugRE matches DNS-label-style slugs used for tenant slugs and app keys.
 var slugRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// Rollups implements store.Store.
+func (s *Store) Rollups() store.RollupStore { return rollups{s.client} }

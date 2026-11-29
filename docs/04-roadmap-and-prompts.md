@@ -58,6 +58,8 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 
 ## Phase 5 — Observability product
 - **Plan approved 2026-11-28** (ADR-016). Slices: 1 contract + ADR-016 · 2 data model (event dimensions, `workflow_key`, `replay_of`, rollup/usage/alert tables) · 3 retention (purge, partition drop, coverage) · 4 run status + run reads · 5 cancel + replay · 6 rollups, metrics, failures, usage · 7 gRPC streaming · 8 tenant alerts · 9 sweep.
+- **Built 2026-11-29** (branch `feat/phase5`): everything above, with what was built recorded in ADR-016's slice amendments. Irreversible jobs (purge, metadata cleanup) and alerts are off or dry-run outside local until enabled (`PURGE_ENFORCE`, `PARTITION_DROP_ENFORCE`, `ALERTS_ENABLED`).
+- **Handed on:** recipients on alert rules (contract change); cancel/replay over gRPC; change-driven re-evaluation of settled runs if the rotating finalizer's lag matters at volume; server-sent events for the Phase 6 console; the non-transactional migration mode before production (threat model R18).
 - Notification timeline, run views, per-workflow/channel/tenant metrics (aggregates + rollups), failure drill-down, replay/cancel (respecting purge), tenant alerts, usage views.
 - Retention: hourly payload purge job, daily partition create/drop (≈ 100 days), "payload expired" UX.
 

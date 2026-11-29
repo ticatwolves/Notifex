@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,7 +21,10 @@ import (
 type TriggerAPI interface {
 	Accept(ctx context.Context, p auth.Principal, req trigger.Request) (trigger.Result, error)
 	GetRun(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.RunView, error)
+	ListRuns(ctx context.Context, p auth.Principal, q trigger.RunQuery) ([]trigger.RunSummary, error)
 	GetNotification(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.NotificationView, error)
+	CancelRun(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.RunView, error)
+	Replay(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.NotificationView, error)
 }
 
 var idempotencyKeyRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{8,128}$`)
@@ -81,6 +85,23 @@ func registerTrigger(r *gin.Engine, d Deps) {
 			"run_id": ids.Format(ids.Run, res.Run.ID), "status": string(res.Run.Status), "notifications": outcomesJSON(res.Notifications),
 		})
 	})
+	r.GET("/v1/runs", key, requireScope("read"), func(c *gin.Context) {
+		q, ok := runQuery(c)
+		if !ok {
+			return
+		}
+		list, err := t.ListRuns(c.Request.Context(), principal(c), q)
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		env := principal(c).Environment
+		out := make([]gin.H, len(list))
+		for i, r := range list {
+			out[i] = runSummaryJSON(r, env)
+		}
+		c.JSON(http.StatusOK, gin.H{"data": out, "next_cursor": runCursor(list, q.Page)})
+	})
 	r.GET("/v1/runs/:run_id", key, requireScope("read"), func(c *gin.Context) {
 		id, ok := pathID(c, "run_id", ids.Run)
 		if !ok {
@@ -91,11 +112,31 @@ func registerTrigger(r *gin.Engine, d Deps) {
 			dataError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{
-			"id": ids.Format(ids.Run, v.Run.ID), "workflow": v.Run.WorkflowKey, "status": string(v.Run.Status),
-			"source": v.Run.Source, "created_at": v.Run.CreatedAt.UTC(), "schedule_at": utcPtr(v.Run.ScheduleAt),
-			"notifications": outcomesJSON(v.Notifications),
-		})
+		c.JSON(http.StatusOK, runJSON(v))
+	})
+	r.POST("/v1/runs/:run_id/cancel", key, requireScope("trigger"), perKey(d.Limits.Trigger), func(c *gin.Context) {
+		id, ok := pathID(c, "run_id", ids.Run)
+		if !ok {
+			return
+		}
+		v, err := t.CancelRun(c.Request.Context(), principal(c), id)
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, runJSON(v))
+	})
+	r.POST("/v1/notifications/:notification_id/replay", key, requireScope("trigger"), perKey(d.Limits.Trigger), func(c *gin.Context) {
+		id, ok := pathID(c, "notification_id", ids.Notification)
+		if !ok {
+			return
+		}
+		v, err := t.Replay(c.Request.Context(), principal(c), id)
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		c.JSON(http.StatusAccepted, notificationJSON(v))
 	})
 	r.GET("/v1/notifications/:notification_id", key, requireScope("read"), func(c *gin.Context) {
 		id, ok := pathID(c, "notification_id", ids.Notification)
@@ -107,27 +148,7 @@ func registerTrigger(r *gin.Engine, d Deps) {
 			dataError(c, err)
 			return
 		}
-		n := v.Notification
-		evs := make([]gin.H, len(v.Events))
-		for i, e := range v.Events {
-			ev := gin.H{"type": e.Type, "at": e.CreatedAt.UTC()}
-			if e.Detail != nil {
-				ev["detail"] = e.Detail
-			}
-			evs[i] = ev
-		}
-		out := gin.H{
-			"id": ids.Format(ids.Notification, n.ID), "run_id": ids.Format(ids.Run, n.RunID), "channel": n.Channel,
-			"status": n.Status, "recipient_masked": n.RecipientMasked, "attempt": n.Attempt,
-			"payload_expired": n.PurgedAt != nil, "created_at": n.CreatedAt.UTC(), "terminal_at": utcPtr(n.TerminalAt), "events": evs,
-		}
-		if n.RecipientRef != "" {
-			out["recipient_ref"] = n.RecipientRef
-		}
-		if n.LastErrorCode != "" {
-			out["last_error"] = gin.H{"code": n.LastErrorCode, "message": n.LastError}
-		}
-		c.JSON(http.StatusOK, out)
+		c.JSON(http.StatusOK, notificationJSON(v))
 	})
 }
 
@@ -159,9 +180,22 @@ func dataError(c *gin.Context, err error) {
 		writeError(c, http.StatusConflict, "workflow_not_active", "the workflow is not active")
 	case errors.Is(err, trigger.ErrIdempotencyConflict):
 		writeError(c, http.StatusConflict, "idempotency_conflict", "this Idempotency-Key was used with a different request")
+	case errors.Is(err, trigger.ErrPayloadExpired):
+		writeError(c, http.StatusConflict, "payload_expired", "the payload was purged after the retention period; replay is no longer possible")
+	case errors.Is(err, trigger.ErrReplayConflict):
+		writeError(c, http.StatusConflict, "conflict", replayMessage(err))
 	case errors.Is(err, trigger.ErrScheduleHorizon):
 		writeError(c, http.StatusBadRequest, "schedule_horizon_exceeded", "schedule_at must be at most 7 days ahead")
 	default: // validation (FieldError), not found, unavailable, internal
 		consoleError(c, err)
 	}
+}
+
+// replayMessage is the reason after the sentinel ("…: status delivered").
+func replayMessage(err error) string {
+	msg := err.Error()
+	if i := strings.LastIndex(msg, trigger.ErrReplayConflict.Error()+": "); i >= 0 {
+		return "this notification can't be replayed: " + msg[i+len(trigger.ErrReplayConflict.Error())+2:]
+	}
+	return "this notification can't be replayed"
 }

@@ -17,10 +17,12 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/ticatwolves/notifex/internal/alert"
 	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/ids"
 	"github.com/ticatwolves/notifex/internal/observability"
 	"github.com/ticatwolves/notifex/internal/ratelimit"
+	"github.com/ticatwolves/notifex/internal/rollup"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/tenant"
 	"github.com/ticatwolves/notifex/internal/workflow"
@@ -452,6 +454,11 @@ func consoleError(c *gin.Context, err error) {
 	case errors.As(err, new(*tenant.FieldError)):
 		// Field-level messages are ours (never echo input values).
 		writeError(c, http.StatusBadRequest, "validation_failed", strings.ReplaceAll(err.Error(), "\n", "; "))
+	case errors.Is(err, alert.ErrInvalid):
+		writeError(c, http.StatusBadRequest, "validation_failed", strings.TrimPrefix(err.Error()[strings.Index(err.Error(), alert.ErrInvalid.Error()):], alert.ErrInvalid.Error()+": "))
+	case errors.Is(err, rollup.ErrInvalid):
+		// Messages are ours (never echo input values).
+		writeError(c, http.StatusBadRequest, "validation_failed", strings.TrimPrefix(err.Error(), rollup.ErrInvalid.Error()+": "))
 	case errors.Is(err, store.ErrInvalid):
 		writeError(c, http.StatusBadRequest, "validation_failed", "invalid input")
 	case errors.Is(err, store.ErrNotFound):

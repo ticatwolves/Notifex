@@ -174,7 +174,7 @@ paths:
       tags: [runs]
       summary: List runs
       description: Runs for the calling application environment, newest first, keyset-paginated.
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - { name: workflow, in: query, schema: { type: string, maxLength: 63 } }
@@ -220,7 +220,7 @@ paths:
         Moves the run's queued, deferred and retrying notifications to `canceled`; a notification
         being sent finishes normally (ADR-016 §4). Idempotent: a settled run is returned unchanged.
         Needs the `trigger` scope.
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - $ref: "#/components/parameters/RunID"
@@ -263,7 +263,7 @@ paths:
         Creates a new notification in the same run (`replay_of` = the original) from the run's
         snapshot, billed on its own (ADR-016 §5). Allowed from `failed`, `expired` and
         `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope.
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - $ref: "#/components/parameters/NotificationID"
@@ -1839,7 +1839,7 @@ paths:
       summary: List an application's runs (any member)
       description: Runs across the application's environments, newest first, keyset-paginated.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - { name: environment, in: query, schema: { $ref: "#/components/schemas/EnvironmentName" } }
@@ -1869,7 +1869,7 @@ paths:
       tags: [observability]
       summary: Get a run with its notifications (any member)
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       responses:
         "200":
@@ -1893,7 +1893,7 @@ paths:
         Metadata and the status timeline stay visible for 90 days; recipient and content are never
         returned (only the masked recipient), and `payload_expired` tells whether replay is still possible.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       responses:
         "200":
@@ -1917,7 +1917,7 @@ paths:
         (ADR-016 §1). Percentiles are estimated from fixed histogram buckets. The current hour can lag
         by up to 5 minutes.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
@@ -1949,7 +1949,7 @@ paths:
         Top error codes for the window (from the daily error rollup) and, when `code` is given, the
         failed notifications with that code, newest first.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
@@ -1979,7 +1979,7 @@ paths:
       summary: Billable usage by day (admin, owner)
       description: From `usage_daily` (ADR-007), by channel, credential mode and billing basis.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
@@ -2004,7 +2004,7 @@ paths:
       tags: [observability]
       summary: List alert rules (any member)
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       responses:
         "200":
@@ -2023,7 +2023,7 @@ paths:
         When the rule fires or resolves, Notifex triggers `workflow` in this application with
         `source = alert` (ADR-016 §9). Audited.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       requestBody:
         required: true
@@ -2051,7 +2051,7 @@ paths:
       tags: [observability]
       summary: Get an alert rule (any member)
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       responses:
         "200":
@@ -2068,7 +2068,7 @@ paths:
       summary: Update an alert rule (admin, owner)
       description: Audited.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       requestBody:
         required: true
@@ -2092,7 +2092,7 @@ paths:
       summary: Delete an alert rule (admin, owner)
       description: Audited.
       security: [{ consoleSession: [] }]
-      x-notifex-status: draft
+      x-notifex-status: implemented
       x-notifex-phase: 5
       responses:
         "204": { description: Deleted. }

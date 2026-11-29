@@ -54,5 +54,12 @@ func (Run) Indexes() []ent.Index {
 		index.Fields("created_at"),
 		// Backs the snapshot foreign key (snapshot cleanup checks references).
 		index.Fields("tenant_id", "snapshot_hash"),
+		// Console run lists across an application's environments (ADR-016 §7).
+		index.Fields("tenant_id", "application_id", "id"),
+		// The run-status finalizer's unsettled pass (ADR-016 §3): small and hot.
+		// The predicate is written the way Postgres stores it, so the schema
+		// diff (make migrate-check) sees no change.
+		index.Fields("id").Annotations(entsql.IndexWhere(
+			"((status)::text = ANY ((ARRAY['accepted'::character varying, 'processing'::character varying])::text[]))")).StorageKey("runs_unsettled"),
 	}
 }

@@ -38,6 +38,13 @@ type Deps struct {
 	// Triggers enables POST /v1/trigger, GET /v1/runs/{id} and
 	// GET /v1/notifications/{id} (needs APIKeys).
 	Triggers TriggerAPI
+	// Runs enables the console run, run detail and notification routes
+	// (needs Tenants and Sessions).
+	Runs RunsAdmin
+	// Rollups enables the metrics, failures and usage routes.
+	Rollups RollupReads
+	// Alerts enables the alert rule routes.
+	Alerts AlertAdmin
 	// Credentials enables channel credential routes (needs Tenants and Sessions).
 	Credentials CredentialAdmin
 	// Callbacks enables POST /v1/callbacks/{provider}/{credential_id}

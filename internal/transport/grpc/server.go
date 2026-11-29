@@ -35,7 +35,7 @@ type Server struct {
 
 // NewServer builds a gRPC server with tracing, panic recovery, size limits,
 // keepalive enforcement and the grpc.health.v1 service.
-func NewServer(log *slog.Logger) *Server { return newServer(log) }
+func NewServer(log *slog.Logger) *Server { return newServer(log, nil, nil) }
 
 // NewDataServer is NewServer plus the NotifexService (ADR-015 §8): every
 // call needs a deadline and an API key (health checks and reflection are
@@ -45,7 +45,8 @@ func NewDataServer(log *slog.Logger, d Deps, reflect bool) *Server {
 		d.Log = log
 	}
 	api := &API{d: d}
-	s := newServer(log, requireDeadline(), api.authenticate())
+	s := newServer(log, []grpc.UnaryServerInterceptor{requireDeadline(), api.authenticate()},
+		[]grpc.StreamServerInterceptor{requireStreamDeadline(), api.authenticateStream()})
 	notifexv1.RegisterNotifexServiceServer(s.Server, api)
 	if reflect {
 		reflection.Register(s.Server)
@@ -53,11 +54,11 @@ func NewDataServer(log *slog.Logger, d Deps, reflect bool) *Server {
 	return s
 }
 
-func newServer(log *slog.Logger, unary ...grpc.UnaryServerInterceptor) *Server {
+func newServer(log *slog.Logger, unary []grpc.UnaryServerInterceptor, stream []grpc.StreamServerInterceptor) *Server {
 	s := grpc.NewServer(
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.ChainUnaryInterceptor(append([]grpc.UnaryServerInterceptor{unaryRecover(log)}, unary...)...),
-		grpc.ChainStreamInterceptor(streamRecover(log)),
+		grpc.ChainStreamInterceptor(append([]grpc.StreamServerInterceptor{streamRecover(log)}, stream...)...),
 		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			MinTime:             10 * time.Second,

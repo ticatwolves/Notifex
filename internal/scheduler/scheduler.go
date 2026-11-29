@@ -18,6 +18,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/dispatch"
 	"github.com/ticatwolves/notifex/internal/receipt"
 	"github.com/ticatwolves/notifex/internal/retention"
+	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
@@ -36,11 +37,30 @@ const (
 	ReputationEvery  = time.Hour
 	// VendorEventsKeepFor matches notification metadata retention (ADR-006);
 	// ReputationKeepFor is a week of hourly counters.
+	SettleEvery         = time.Minute
+	RollupEvery         = 5 * time.Minute
+	AlertEvery          = 5 * time.Minute
 	PurgeEvery          = time.Hour
 	CleanupEvery        = 24 * time.Hour
 	VendorEventsKeepFor = 90 * 24 * time.Hour
 	ReputationKeepFor   = 7 * 24 * time.Hour
 )
+
+// Alerts evaluates tenant alert rules (ADR-016 §9).
+type Alerts interface {
+	Evaluate(ctx context.Context) error
+}
+
+// Rollups are the rollup jobs (ADR-016 §1).
+type Rollups interface {
+	Run(ctx context.Context) error
+	Prune(ctx context.Context) error
+}
+
+// Runs is the run-status finalizer (ADR-016 §3).
+type Runs interface {
+	Settle(ctx context.Context) (runs.SettleResult, error)
+}
 
 // Retention is the retention service's job surface (ADR-016 §6).
 type Retention interface {
@@ -78,6 +98,16 @@ type Scheduler struct {
 	receipts       Receipts
 	sweepEnforce   bool
 	suspendEnforce bool
+
+	runs       Runs
+	lastSettle time.Time
+
+	alerts    Alerts
+	lastAlert time.Time
+
+	rollups         Rollups
+	lastRollup      time.Time
+	lastRollupPrune time.Time
 
 	retention    Retention
 	purgeEnforce bool
@@ -117,6 +147,25 @@ func New(st store.Store, db *sql.DB, q dispatch.JobQueue, holder string, log *sl
 // SUSPENSION_ENFORCE).
 func (s *Scheduler) WithReceipts(r Receipts, sweepEnforce, suspendEnforce bool) *Scheduler {
 	s.receipts, s.sweepEnforce, s.suspendEnforce = r, sweepEnforce, suspendEnforce
+	return s
+}
+
+// WithAlerts enables tenant alert evaluation (every 5 minutes, after the
+// rollups it reads).
+func (s *Scheduler) WithAlerts(a Alerts) *Scheduler {
+	s.alerts = a
+	return s
+}
+
+// WithRollups enables the rollups (every 5 minutes) and their pruning (daily).
+func (s *Scheduler) WithRollups(r Rollups) *Scheduler {
+	s.rollups = r
+	return s
+}
+
+// WithRuns enables the run-status finalizer (every minute).
+func (s *Scheduler) WithRuns(r Runs) *Scheduler {
+	s.runs = r
 	return s
 }
 
@@ -205,6 +254,35 @@ func (s *Scheduler) Step(ctx context.Context) {
 		s.mLag.Set(lag)
 	}
 	s.receiptJobs(ctx, now)
+	if s.runs != nil && now.Sub(s.lastSettle) >= SettleEvery {
+		if _, err := s.runs.Settle(ctx); err != nil {
+			s.fail(ctx, "settle_runs", err)
+		} else {
+			s.lastSettle = now
+		}
+	}
+	if s.rollups != nil {
+		if now.Sub(s.lastRollup) >= RollupEvery {
+			if err := s.rollups.Run(ctx); err != nil {
+				s.fail(ctx, "rollup", err)
+			} else {
+				s.lastRollup = now
+			}
+		}
+		if now.Sub(s.lastRollupPrune) >= CleanupEvery {
+			if err := s.rollups.Prune(ctx); err != nil {
+				s.fail(ctx, "rollup_prune", err)
+			} else {
+				s.lastRollupPrune = now
+			}
+		}
+	}
+	if s.alerts != nil && now.Sub(s.lastAlert) >= AlertEvery {
+		if err := s.alerts.Evaluate(ctx); err != nil {
+			s.fail(ctx, "alerts", err)
+		}
+		s.lastAlert = now // one rule's failure doesn't make the others re-run early
+	}
 	s.retentionJobs(ctx, now)
 	if now.Sub(s.lastMaintain) >= MaintainEvery {
 		if err := s.Maintain(ctx); err != nil {
