@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
   redirect: (to: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { to });
   },
@@ -40,6 +43,19 @@ describe("clientFor", () => {
     } finally {
       globalThis.fetch = orig;
     }
+  });
+
+  it("forwards the browser's address chain and user agent", async () => {
+    let xff: string | null = null, ua: string | null = null;
+    const fake: typeof fetch = async (input, init) => {
+      const r = input instanceof Request ? input : new Request(input, init);
+      xff = r.headers.get("x-forwarded-for");
+      ua = r.headers.get("user-agent");
+      return Response.json({});
+    };
+    await clientFor(undefined, fake, { forwardedFor: "198.51.100.7, 10.0.0.1", userAgent: "UA/" + "x".repeat(400) }).GET("/v1/me");
+    expect(xff).toBe("198.51.100.7, 10.0.0.1");
+    expect(ua!.length).toBe(256); // bounded like the API's column
   });
 
   it("sends no Authorization header without a session", async () => {
@@ -87,5 +103,9 @@ describe("unwrap", () => {
   });
   it("sends a 401 to login", () => {
     expect(() => unwrap({ error: {}, response: new Response("{}", { status: 401 }) })).toThrow(/NEXT_REDIRECT/);
+  });
+  it("returns a credential check's 401 as an error (wrong password)", () => {
+    expect(() => unwrap({ error: { error: { code: "invalid_credentials", message: "email or password is incorrect" } }, response: new Response("{}", { status: 401 }) }, { credentials: true }))
+      .toThrow(ApiError);
   });
 });

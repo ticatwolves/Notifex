@@ -16,3 +16,19 @@ export function consoleOrigins(): string[] {
     .map((s) => s.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 }
+
+// oauthProviders are the sign-in providers to offer (CONSOLE_OAUTH_PROVIDERS,
+// e.g. "google,github"); they must also be enabled on the API.
+export type Provider = "google" | "microsoft" | "github";
+const ALL: Provider[] = ["google", "microsoft", "github"];
+export function oauthProviders(): Provider[] {
+  const want = (process.env.CONSOLE_OAUTH_PROVIDERS ?? "").split(",").map((s) => s.trim());
+  return ALL.filter((p) => want.includes(p));
+}
+
+// consoleBaseURL is this console's public origin, for OAuth redirect URIs.
+export function consoleBaseURL(): string {
+  const first = consoleOrigins()[0];
+  if (!first) throw new Error("CONSOLE_ORIGINS is not set");
+  return first;
+}

@@ -87,6 +87,12 @@ services:
     <<: *core
     command: ["/app/api"]
     ports: ["8080:8080", "9090:9090", "9100:9100"]
+    environment:
+      <<: *core-env
+      # The console calls the API server-side and forwards the browser's
+      # X-Forwarded-For; trust the compose network so per-IP limits see the
+      # user (ADR-017 slice 4). In AWS: the ALB and web task subnets.
+      TRUSTED_PROXIES: 172.16.0.0/12
 
   dispatcher:
     <<: *core

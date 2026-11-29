@@ -113,8 +113,12 @@ web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, np
 	  NOTIFEX_API_URL=http://127.0.0.1:8080 npm run build && npm audit --audit-level=high
 
 .PHONY: web-e2e
-web-e2e: ## Console Playwright smoke (builds and serves the app; WEB_URL=... to target a running stack)
+web-e2e: ## Console Playwright smoke only (builds and serves the app; journeys skip without the stack)
 	cd web && npx playwright test
+
+.PHONY: web-e2e-stack
+web-e2e-stack: ## Console Playwright smoke + journeys against the running stack (make dev first)
+	cd web && WEB_URL=http://localhost:3000 npx playwright test
 
 .PHONY: web-image
 web-image: ## Build the console image for linux/arm64

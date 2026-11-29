@@ -128,22 +128,28 @@ jobs:
   web-e2e:
     runs-on: ubuntu-24.04
     needs: [web]
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v7
+      - name: Start the full stack (postgres, elasticmq, mailpit, api, dispatcher, scheduler, web)
+        run: docker compose up -d --build --wait --wait-timeout 300
       - uses: actions/setup-node@v7
         with:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+        working-directory: web
       - run: npx playwright install --with-deps chromium
-      - name: Playwright smoke (security headers, guard, CSRF cookie, axe)
+        working-directory: web
+      - name: Playwright smoke + auth journeys against the stack
+        working-directory: web
         run: npx playwright test
         env:
           CI: "true"
+          WEB_URL: http://localhost:3000
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=300 api web
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

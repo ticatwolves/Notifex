@@ -28,7 +28,9 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
     "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    // OAuth sign-in posts, then redirects to the provider; browsers apply
+    // form-action to that redirect when JavaScript is off.
+    "form-action 'self' https://accounts.google.com https://login.microsoftonline.com https://github.com",
     "frame-ancestors 'none'",
     ...(dev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");

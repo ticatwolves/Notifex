@@ -4,6 +4,10 @@ export const SESSION_COOKIE = "__Host-nfx_session";
 export const CSRF_COOKIE = "__Host-nfx_csrf";
 export const CSRF_FIELD = "csrf_token";
 export const CSRF_HEADER = "x-csrf-token";
+// OAUTH_COOKIE binds an OAuth state to the browser that started the flow
+// (login CSRF; ADR-017 slice 4 amendment).
+export const OAUTH_COOKIE = "__Host-nfx_oauth";
+export const oauthCookie = { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/", maxAge: 600 };
 
 // __Host- cookies must be Secure, Path=/ and have no Domain. Browsers treat
 // http://localhost as a secure context, so this works in local dev too.

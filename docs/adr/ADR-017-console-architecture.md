@@ -119,3 +119,35 @@ Every console capability already exists in the Go API: auth, tenants, members, a
   - **Mutation checks:** thirteen, each failing a Vitest test: the Origin allowlist, missing Origin, token comparison and missing token, public-path matching, the guard, CSRF token reuse, overriding client headers, `no-store` (proxy and its precedence in the fetch), `frame-ancestors`, the bearer token and the 401 redirect.
 - **Open:**
   - **Inline style attributes** (some Radix components set `style`) need `style-src-attr` handling when those components arrive. They will be checked against the CSP then, not loosened ahead of time.
+
+## Amendment (2026-11-29, Phase 6 slice 4): auth as built
+- **Pages:** sign in, sign up, verify email, forgot and reset password, the OAuth callback, invitation accept, the tenant list, new tenant, the tenant shell (switcher and section nav), and the account page (profile, sessions with sign-out, linked providers with link and unlink). A tenant the user doesn't belong to renders the console's own 404, as the API does.
+- **Client identity is forwarded (new; §1 had missed it).** Because the browser never reaches the API, every API request arrives from the web tier. The API's per-IP limits (login 20/min, credential endpoints 10/min) would then throttle all users together, and sessions would record the server's user agent.
+  - **Web side:** the API client forwards the incoming `X-Forwarded-For` chain and `User-Agent` (cut to 256 characters).
+  - **API side:** it must trust the web tier as a proxy (`TRUSTED_PROXIES`). Compose trusts its network (`172.16.0.0/12`); in AWS (Phase 8) it is the ALB and web task subnets. gin takes the rightmost address that isn't a trusted proxy, so a client-supplied `X-Forwarded-For` value can't stand in for the real address once the ALB appends it.
+  - **Risk if misconfigured:** without the web tier in `TRUSTED_PROXIES`, all users share one limiter bucket. With an overly broad range that includes the internet-facing edge, clients could pick their own address.
+- **OAuth state is bound to the browser (new).** The API's `state` is single-use and server-side but not tied to a browser, so a crafted callback link could log a victim into an attacker's account (login CSRF). `startOAuth` stores the state in `__Host-nfx_oauth` (HttpOnly, Secure, SameSite=Lax, 10 minutes), and the callback requires the query's state to match it in constant time before calling the API. Redirect URIs are per provider: `/oauth/callback/<provider>` (`.env.example` updated). `form-action` allows the three providers' sign-in hosts, which matters when JavaScript is off and the browser follows the post-submit redirect.
+- **Emailed tokens** are read from the URL fragment in the browser and then removed from the address bar and history. An invitation token waits in the tab's `sessionStorage` while the user signs in or signs up, and is removed when the accept form is submitted.
+- **Credential checks:** `unwrap(…, { credentials: true })` makes a 401 from login or re-auth a "wrong password" error instead of the session-expired redirect.
+- **`next=`:** accepted only as a same-site relative path (not `//…`, `/\…` or a scheme).
+- **Failed forms keep their non-secret fields.** React resets a form after its action, so after an error the email, name and slug come back in the form state and are restored. Passwords and tokens never are.
+- **Corrections found while building:**
+  - **Sandbox notice:** a first draft said a sandboxed tenant only sends to test recipients. Nothing in trigger or dispatch enforces that, so the notice now says only that the tenant is in sandbox mode.
+  - **In-text links are underlined** (axe `link-in-text-block`).
+- **CI runs the journeys against the full stack.** The `web-e2e` job starts compose (`docker compose up --build --wait`) and runs the smoke tests and the journeys with `WEB_URL`, dumping the API and web logs on failure. Locally, `make web-e2e` runs the smoke tests (journeys skip without the stack), and `make web-e2e-stack` runs everything against `make dev`.
+- **Not yet built: the re-auth prompt.** The `reauth` server action exists; the prompt ships in slice 5 with the first action that needs it (tenant deletion, owner transfer).
+- **Tested:**
+  - **Playwright, 13 tests against the compose stack with Mailpit:**
+    - sign up, verify, create a tenant, sign out (session cookie attributes; the token never in the page; the old token revoked at the API);
+    - wrong password stays an error and `next=//evil.test` is ignored;
+    - a tampered CSRF token is refused;
+    - a password reset signs out another browser;
+    - the sessions page shows the other browser's own user agent and can sign it out;
+    - an invitee signs up and joins with the invited role;
+    - another tenant's page is a 404 and never listed;
+    - per-IP limits apply per browser: one browser's 11th forgot-password request is limited while another's goes through, which proves forwarding end to end;
+    - axe (WCAG 2.2 AA) on every page above;
+    - plus the slice 3 smoke tests.
+  - **Vitest (48 tests):** `next=` rules, OAuth state comparison, forwarded headers and the user-agent bound, credential 401s, error mapping (expired form, re-auth, 429 with Retry-After, no leaks of unknown errors, redirects passing through), field echo.
+  - **Mutation checks:** ten, each failing a test.
+  - **Not covered by tests:** the OAuth round trip against a real or fake identity provider. The callback's state check is covered by unit tests, and a fake-provider journey is left for the sweep (slice 10).
