@@ -122,6 +122,17 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | **Header injection** | CRLF rejection in subject, sender and recipient fields (Phase 2). **Built (slice 6):** SMTP refuses any header value with CR, LF or NUL before dialing; display names and subjects are RFC 2047-encoded for SMTP and SES |
 | **Downgrade to plaintext SMTP** | TLS is mandatory: implicit TLS or STARTTLS, and a server that doesn't offer STARTTLS fails the send (`tls_unavailable`) instead of sending in the clear; certificates are verified against the configured host (slice 6, tested) |
 
+### B8: observability, retention and replay (Phase 5, planned; ADR-016)
+
+| Threat | Mitigation (planned) |
+|---|---|
+| Purge deletes too much or too early (data loss), or too little (retention promise broken, DPDP/GDPR) | Predicate requires `terminal_at` and the tenant's retention; boundary tests per retention value; an end-to-end "no PII after retention" test; mutation checks; dry run first (`PURGE_ENFORCE`) |
+| Partition drop removes data younger than promised | 100-day cutoff on top of `partition.Manager`'s 90-day guard (already tested); dry run first |
+| Replay as a spam or double-send tool | Only from failed/expired/sent_unconfirmed, one open replay per original, needs the `trigger` scope, billed, rate-limited with triggers; not possible after purge |
+| Cross-tenant reads through runs, timelines, metrics, failures or usage | Every read tenant-scoped through the store; console routes in the route-driven BOLA sweep; rollups keyed by tenant |
+| Streaming as a DoS vector | 20 streams per key, 15-minute streams, required deadlines, one indexed query per stream per second |
+| Alerts used to amplify sends | Alerts trigger only the tenant's own workflow in the same application, with cooldown; billed; rules are admin/owner and audited |
+
 ### B5: vendor callbacks → api (Phase 4)
 
 | Threat | Mitigation (planned) |

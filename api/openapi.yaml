@@ -64,6 +64,8 @@ tags:
     description: Channel credentials, platform and BYO (ADR-005, ADR-013). Secrets are write-only.
   - name: operator
     description: Platform operator realm (separate accounts, TOTP, fully audited).
+  - name: observability
+    description: Runs, timelines, metrics, failures, usage and alert rules (ADR-016).
   - name: callbacks
     description: Vendor delivery receipts (ADR-015). Authenticated by each provider's signature, not by API key or session.
 
@@ -214,6 +216,10 @@ paths:
       operationId: cancelRun
       tags: [runs]
       summary: Cancel a run's pending notifications
+      description: |
+        Moves the run's queued, deferred and retrying notifications to `canceled`; a notification
+        being sent finishes normally (ADR-016 §4). Idempotent: a settled run is returned unchanged.
+        Needs the `trigger` scope.
       x-notifex-status: draft
       x-notifex-phase: 5
       parameters:
@@ -225,6 +231,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Run" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
@@ -252,6 +259,10 @@ paths:
       operationId: replayNotification
       tags: [runs]
       summary: Re-dispatch a failed notification from its original snapshot
+      description: |
+        Creates a new notification in the same run (`replay_of` = the original) from the run's
+        snapshot, billed on its own (ADR-016 §5). Allowed from `failed`, `expired` and
+        `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope.
       x-notifex-status: draft
       x-notifex-phase: 5
       parameters:
@@ -264,8 +275,11 @@ paths:
               schema: { $ref: "#/components/schemas/Notification" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "409":
-          description: "`payload_expired`: the payload was purged after the tenant's retention period."
+          description: |
+            `payload_expired`: the payload was purged after the tenant's retention period.
+            `conflict`: the notification isn't in a replayable status, or a replay of it is still pending.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1814,6 +1828,278 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
 
   # ---------------------------------------------------------------- Phase 1: operator realm (ADR-011 §5)
+  # ---------------------------------------------------------------- Phase 5: observability (ADR-016)
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/runs:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+    get:
+      operationId: listAppRuns
+      tags: [observability]
+      summary: List an application's runs (any member)
+      description: Runs across the application's environments, newest first, keyset-paginated.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      parameters:
+        - { name: environment, in: query, schema: { $ref: "#/components/schemas/EnvironmentName" } }
+        - { name: workflow, in: query, schema: { type: string, maxLength: 63 } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/RunStatus" } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/After"
+      responses:
+        "200":
+          description: A page of run summaries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/runs/{run_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+      - $ref: "#/components/parameters/RunID"
+    get:
+      operationId: getAppRun
+      tags: [observability]
+      summary: Get a run with its notifications (any member)
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/notifications/{notification_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+      - $ref: "#/components/parameters/NotificationID"
+    get:
+      operationId: getAppNotification
+      tags: [observability]
+      summary: Get a notification with its timeline (any member)
+      description: |
+        Metadata and the status timeline stay visible for 90 days; recipient and content are never
+        returned (only the masked recipient), and `payload_expired` tells whether replay is still possible.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      responses:
+        "200":
+          description: The notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/metrics:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+    get:
+      operationId: getAppMetrics
+      tags: [observability]
+      summary: Delivery metrics from the rollups (any member)
+      description: |
+        Counts by outcome and latency percentiles per time bucket, from the hourly or daily rollups
+        (ADR-016 §1). Percentiles are estimated from fixed histogram buckets. The current hour can lag
+        by up to 5 minutes.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: granularity, in: query, schema: { type: string, enum: [hour, day], default: hour }, description: "hour: at most 35 days back; day: at most 400." }
+        - { name: group_by, in: query, schema: { type: string, enum: [workflow, channel, environment] } }
+        - { name: environment, in: query, schema: { $ref: "#/components/schemas/EnvironmentName" } }
+        - { name: workflow, in: query, schema: { type: string, maxLength: 63 } }
+        - { name: channel, in: query, schema: { $ref: "#/components/schemas/Channel" } }
+      responses:
+        "200":
+          description: One series per group.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MetricsReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/failures:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+    get:
+      operationId: getAppFailures
+      tags: [observability]
+      summary: Failure drill-down (any member)
+      description: |
+        Top error codes for the window (from the daily error rollup) and, when `code` is given, the
+        failed notifications with that code, newest first.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: code, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: environment, in: query, schema: { $ref: "#/components/schemas/EnvironmentName" } }
+        - { name: workflow, in: query, schema: { type: string, maxLength: 63 } }
+        - { name: channel, in: query, schema: { $ref: "#/components/schemas/Channel" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/After"
+      responses:
+        "200":
+          description: Error codes and, for a code, failing notifications.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FailureReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/usage:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+    get:
+      operationId: getTenantUsage
+      tags: [observability]
+      summary: Billable usage by day (admin, owner)
+      description: From `usage_daily` (ADR-007), by channel, credential mode and billing basis.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Daily usage rows.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/alert-rules:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+    get:
+      operationId: listAlertRules
+      tags: [observability]
+      summary: List alert rules (any member)
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      responses:
+        "200":
+          description: The application's alert rules with their state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRuleList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: createAlertRule
+      tags: [observability]
+      summary: Create an alert rule (admin, owner)
+      description: |
+        When the rule fires or resolves, Notifex triggers `workflow` in this application with
+        `source = alert` (ADR-016 §9). Audited.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRuleCreate" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRule" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/alert-rules/{alert_rule_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+      - $ref: "#/components/parameters/AlertRuleIDPath"
+    get:
+      operationId: getAlertRule
+      tags: [observability]
+      summary: Get an alert rule (any member)
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRule" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      operationId: updateAlertRule
+      tags: [observability]
+      summary: Update an alert rule (admin, owner)
+      description: Audited.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRulePatch" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertRule" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: deleteAlertRule
+      tags: [observability]
+      summary: Delete an alert rule (admin, owner)
+      description: Audited.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: draft
+      x-notifex-phase: 5
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/callbacks/{provider}/{credential_id}:
     parameters:
       - name: provider
@@ -2049,6 +2335,12 @@ components:
       required: true
       description: Application id.
       schema: { $ref: "#/components/schemas/ApplicationID" }
+    AlertRuleIDPath:
+      name: alert_rule_id
+      in: path
+      required: true
+      description: Alert rule id.
+      schema: { $ref: "#/components/schemas/AlertRuleID" }
     EnvironmentIDPath:
       name: environment_id
       in: path
@@ -2321,6 +2613,8 @@ components:
         source: { type: string, description: "rest | grpc | connect | mcp | terraform | cli | webhook | sdk:<lang>" }
         created_at: { type: string, format: date-time }
         schedule_at: { type: [string, "null"], format: date-time }
+        terminal_at: { type: [string, "null"], format: date-time, description: "When the run settled (Phase 5, ADR-016 §3)." }
+        counts: { $ref: "#/components/schemas/RunCounts" }
         notifications:
           type: array
           items: { $ref: "#/components/schemas/NotificationRef" }
@@ -2331,8 +2625,167 @@ components:
       properties:
         data:
           type: array
-          items: { $ref: "#/components/schemas/Run" }
+          items: { $ref: "#/components/schemas/RunSummary" }
         next_cursor: { type: [string, "null"] }
+
+    # ---- Phase 5 (ADR-016)
+    RunCounts:
+      type: object
+      additionalProperties: false
+      required: [total, pending, sent, delivered, failed, canceled, other]
+      description: Notifications of the run by status group.
+      properties:
+        total: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0, description: "queued, deferred, sending, retrying" }
+        sent: { type: integer, minimum: 0 }
+        delivered: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        canceled: { type: integer, minimum: 0 }
+        other: { type: integer, minimum: 0, description: "sent_unconfirmed, expired, suppressed" }
+    RunSummary:
+      type: object
+      additionalProperties: false
+      required: [id, workflow, status, source, created_at, counts]
+      properties:
+        id: { $ref: "#/components/schemas/RunID" }
+        workflow: { type: string }
+        environment: { $ref: "#/components/schemas/EnvironmentName" }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        source: { type: string }
+        created_at: { type: string, format: date-time }
+        schedule_at: { type: [string, "null"], format: date-time }
+        terminal_at: { type: [string, "null"], format: date-time }
+        counts: { $ref: "#/components/schemas/RunCounts" }
+    MetricsPoint:
+      type: object
+      additionalProperties: false
+      required: [at, accepted, sent, delivered, failed, sent_unconfirmed, expired, canceled]
+      properties:
+        at: { type: string, format: date-time, description: Bucket start (UTC). }
+        accepted: { type: integer, minimum: 0 }
+        sent: { type: integer, minimum: 0 }
+        delivered: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        sent_unconfirmed: { type: integer, minimum: 0 }
+        expired: { type: integer, minimum: 0 }
+        canceled: { type: integer, minimum: 0 }
+        dispatch_latency_ms: { $ref: "#/components/schemas/LatencyPercentiles" }
+        delivery_latency_ms: { $ref: "#/components/schemas/LatencyPercentiles" }
+    LatencyPercentiles:
+      type: [object, "null"]
+      additionalProperties: false
+      description: Estimated from fixed histogram buckets (upper bounds); null with no samples.
+      properties:
+        p50: { type: integer, minimum: 0 }
+        p95: { type: integer, minimum: 0 }
+        p99: { type: integer, minimum: 0 }
+    MetricsSeries:
+      type: object
+      additionalProperties: false
+      required: [points]
+      properties:
+        group: { type: string, description: "The workflow key, channel or environment when grouped." }
+        points: { type: array, items: { $ref: "#/components/schemas/MetricsPoint" } }
+    MetricsReport:
+      type: object
+      additionalProperties: false
+      required: [granularity, series]
+      properties:
+        granularity: { type: string, enum: [hour, day] }
+        series: { type: array, items: { $ref: "#/components/schemas/MetricsSeries" } }
+    FailureReport:
+      type: object
+      additionalProperties: false
+      required: [codes]
+      properties:
+        codes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, count]
+            properties:
+              code: { type: string }
+              count: { type: integer, minimum: 0 }
+        notifications:
+          type: array
+          description: Failed notifications with `code`, newest first (only when `code` is given).
+          items: { $ref: "#/components/schemas/NotificationRef" }
+        next_cursor: { $ref: "#/components/schemas/NextCursor" }
+    UsageReport:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, channel, credential_mode, billing_basis, count]
+            properties:
+              day: { type: string, format: date }
+              channel: { $ref: "#/components/schemas/Channel" }
+              credential_mode: { type: string, enum: [platform, byo] }
+              billing_basis: { type: string, enum: [sent, delivered] }
+              count: { type: integer, minimum: 0 }
+    AlertRuleID: { type: string, pattern: "^alr_[0-9A-Za-z]{22}$" }
+    AlertMetric: { type: string, enum: [failure_rate, latency_p95, platform_sms_remaining] }
+    AlertRuleCreate:
+      type: object
+      additionalProperties: false
+      required: [name, metric, threshold, window_minutes, workflow]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        metric: { $ref: "#/components/schemas/AlertMetric" }
+        threshold:
+          type: number
+          description: "failure_rate: a fraction (0.05 = 5%); latency_p95: milliseconds; platform_sms_remaining: messages left today."
+        window_minutes: { type: integer, minimum: 15, maximum: 1440 }
+        cooldown_minutes: { type: integer, minimum: 5, maximum: 1440, default: 60 }
+        filter_workflow: { type: string, maxLength: 63 }
+        filter_channel: { $ref: "#/components/schemas/Channel" }
+        workflow: { type: string, maxLength: 63, description: The workflow (in this application) triggered on fire and resolve. }
+        enabled: { type: boolean, default: true }
+    AlertRulePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        threshold: { type: number }
+        window_minutes: { type: integer, minimum: 15, maximum: 1440 }
+        cooldown_minutes: { type: integer, minimum: 5, maximum: 1440 }
+        filter_workflow: { type: [string, "null"], maxLength: 63 }
+        filter_channel: { type: [string, "null"], enum: [email, sms, push, slack, outlook, whatsapp, webhook, null] }
+        workflow: { type: string, maxLength: 63 }
+        enabled: { type: boolean }
+    AlertRule:
+      type: object
+      additionalProperties: false
+      required: [id, name, metric, threshold, window_minutes, cooldown_minutes, workflow, enabled, state, created_at, updated_at]
+      properties:
+        id: { $ref: "#/components/schemas/AlertRuleID" }
+        name: { type: string }
+        metric: { $ref: "#/components/schemas/AlertMetric" }
+        threshold: { type: number }
+        window_minutes: { type: integer }
+        cooldown_minutes: { type: integer }
+        filter_workflow: { type: [string, "null"] }
+        filter_channel: { type: [string, "null"] }
+        workflow: { type: string }
+        enabled: { type: boolean }
+        state: { type: string, enum: [ok, firing] }
+        last_fired_at: { type: [string, "null"], format: date-time }
+        last_value: { type: [number, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AlertRuleList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/AlertRule" } }
 
     Notification:
       type: object
@@ -2352,6 +2805,7 @@ components:
         payload_expired:
           type: boolean
           description: True once the payload was purged; replay is no longer possible.
+        replay_of: { type: [string, "null"], pattern: "^ntf_[0-9A-Za-z]{22}$", description: "The original notification, for a replay (Phase 5)." }
         events:
           type: array
           items: { $ref: "#/components/schemas/NotificationEvent" }

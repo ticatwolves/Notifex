@@ -7,7 +7,7 @@
 // in ADR-015 §8.
 //
 // Auth: API key in the `authorization` metadata ("Bearer <key>"). Every call
-// needs a deadline. Streaming timeline events arrive with Phase 5.
+// needs a deadline.
 syntax = "proto3";
 
 package notifex.v1;
@@ -30,6 +30,10 @@ service NotifexService {
   rpc GetRun(GetRunRequest) returns (GetRunResponse);
   // GetNotification returns one notification with its status timeline.
   rpc GetNotification(GetNotificationRequest) returns (GetNotificationResponse);
+  // StreamNotificationEvents streams timeline events of a run or a
+  // notification as they happen (ADR-016 §8). A stream ends after at most 15
+  // minutes; reconnect with after_event_id to resume without gaps.
+  rpc StreamNotificationEvents(StreamNotificationEventsRequest) returns (stream StreamNotificationEventsResponse);
 }
 
 // Channel is a delivery channel kind.
@@ -165,6 +169,22 @@ message Run {
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp schedule_at = 6;
   repeated NotificationRef notifications = 7;
+  // When the run settled (Phase 5).
+  google.protobuf.Timestamp terminal_at = 8;
+  RunCounts counts = 9;
+}
+
+// RunCounts groups a run's notifications by status.
+message RunCounts {
+  int32 total = 1;
+  // queued, deferred, sending, retrying
+  int32 pending = 2;
+  int32 sent = 3;
+  int32 delivered = 4;
+  int32 failed = 5;
+  int32 canceled = 6;
+  // sent_unconfirmed, expired, suppressed
+  int32 other = 7;
 }
 
 // GetNotificationRequest identifies a notification.
@@ -190,6 +210,8 @@ message Notification {
   // True once the payload has been purged (replay no longer possible).
   bool payload_expired = 8;
   repeated NotificationEvent events = 9;
+  // The original notification, for a replay (Phase 5).
+  string replay_of = 10;
 }
 
 // NotificationEvent is one timeline entry.
@@ -199,4 +221,22 @@ message NotificationEvent {
   google.protobuf.Timestamp at = 3;
   // Redacted detail; never contains payload or raw recipients.
   google.protobuf.Struct detail = 4;
+  // Opaque, ordered event id; pass it as after_event_id to resume a stream.
+  string id = 5;
+}
+
+// StreamNotificationEventsRequest selects what to stream.
+message StreamNotificationEventsRequest {
+  oneof target {
+    string run_id = 1;
+    string notification_id = 2;
+  }
+  // Resume after this event (from NotificationEvent.id); empty streams from
+  // the start of the timeline.
+  string after_event_id = 3;
+}
+
+// StreamNotificationEventsResponse carries one event.
+message StreamNotificationEventsResponse {
+  NotificationEvent event = 1;
 }

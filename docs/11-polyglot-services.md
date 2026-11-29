@@ -122,3 +122,6 @@ Config is 12-factor env vars + SSM/Secrets Manager references in task definition
 - "Add the Python `insights` service skeleton (uv, ruff, mypy, pytest) with one job, `usage_rollup`, that reads usage from the read-only role and writes to `analytics.usage_daily`. Include an ECS scheduled-task module entry and tests with a real Postgres container. It must not write core tables."
 - "Generate TypeScript and Python clients from api/openapi.yaml in CI and fail the build if generated code is out of date."
 - "Containerize core, insights and web for linux/arm64 with the Dockerfiles in docs/11; add Trivy scan and size reports to CI."
+
+## Amendment (2026-11-28, ADR-016)
+Product dashboard rollups (hourly/daily notification and error rollups, `usage_daily`) run in the Go scheduler, not in Python insights: they need minutes of freshness and are part of the product's own read path. Python insights keeps analytics, anomaly detection, tenant exports and the billing-provider export, reading the rollup tables through the read-only role.

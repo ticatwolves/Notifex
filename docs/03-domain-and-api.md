@@ -36,7 +36,7 @@ Removed: `DispatchJob` (replaced by SQS + `DispatchOutbox` + `ScheduledDispatch`
 No `workflow_versions` or `template_versions`. Snapshots on `Run` provide historical fidelity.
 
 ## Statuses
-- Run: `accepted → processing → completed | partially_failed | failed | canceled`
+- Run: `accepted → processing → completed | partially_failed | failed | canceled`. From Phase 5 a finalizer settles runs (ADR-016 §3): settled when nothing is queued, deferred, sending or retrying; `completed` if every notification is sent or delivered, `failed` if none is, `partially_failed` otherwise; re-evaluated for 4 days, so a late bounce can move `completed` to `partially_failed`.
 - Notification: `queued → deferred? → sending → retrying? → sent → delivered`, terminal alternatives `sent_unconfirmed | failed | suppressed | canceled | expired`.
   - `sent_unconfirmed`: no receipt 72 h after `sent` for a notification billed on `delivered` (not billed). Notifications billed on `sent` (platform SMS, push) are never swept. A late `delivered` receipt still moves it to `delivered` and bills it (ADR-015 §1).
   - Receipts (ADR-015) move `sent` → `delivered` or `failed` (`bounced`, `recipient_rejected`, …); complaints, opens and reads are timeline events only. Statuses never move backwards.
@@ -144,6 +144,12 @@ service NotifexService {
 - `TriggerBatch` items share the per-key trigger rate limit; each item that is limited gets `rate_limited` in its own result.
 - Draft contract: `api/proto/notifex/v1/notifex.proto`. Every RPC has its own `<Rpc>Request`/`<Rpc>Response` (buf STANDARD lint), so fields can be added later without breaking changes.
 - Use `buf` for lint/breaking-change checks. Same service layer as REST; transports stay thin.
+
+## Runs, cancel, replay and observability (ADR-016; Phase 5)
+- Data plane: `GET /v1/runs` (run summaries with per-status counts, newest first), `POST /v1/runs/{id}/cancel` (pending notifications → `canceled`; idempotent), `POST /v1/notifications/{id}/replay` (a new notification with `replay_of`, from `failed`, `expired` or `sent_unconfirmed`; `409 payload_expired` after purge, `409 conflict` while a replay of it is pending). Cancel and replay need the `trigger` scope.
+- Console (`/v1/admin/tenants/{t}/applications/{a}/…`): runs, run detail, notification timeline, metrics (hourly 35 days, daily 400 days; counts and estimated latency percentiles), failures (top codes, then failing notifications), alert rules; tenant usage (`/v1/admin/tenants/{t}/usage`, admin/owner).
+- gRPC `StreamNotificationEvents` streams a run's or notification's events (polling, 15-minute streams, resume with `after_event_id`, 20 streams per key).
+- Retention jobs: payload purge (hourly; recipient, rendered content and vendor response cleared after the tenant's 1-7 days from `terminal_at`; the run payload when its last notification is purged) and partition drop (daily, 100 days). Both ship as dry runs.
 
 ## Vendor callbacks (ADR-015 §2, §3; Phase 4)
 `POST /v1/callbacks/{provider}/{credential_id}` (provider `sendgrid`, `twilio`, `ses`, `whatsapp`) and `GET /v1/callbacks/whatsapp/{credential_id}` (Meta verification). Authenticated only by the provider's signature; the tenant is the credential's tenant. Valid requests get `204`; invalid signatures `401` with no detail. Platform SES events never use this path (SNS → SQS internally).

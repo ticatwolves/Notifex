@@ -76,16 +76,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # buf breaking compares against main
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: make buf-lint
+      - name: no breaking protobuf changes against main
+        run: git fetch --no-tags origin main:main 2>/dev/null || true; make buf-breaking
       - name: protobuf generated code is up to date
         run: make proto && git diff --exit-code -- api/gen/
       # OpenAPI lint; response conformance and spec/router drift run in `make test`.
       - run: make api-lint
-      # `make buf-breaking` (against main) joins this job once Phase 4 is on main:
-      # Phase 4 deliberately removes the never-served draft StreamNotificationEvents RPC.
 
   secrets:
     runs-on: ubuntu-24.04

@@ -57,6 +57,7 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 > **Prompt:** "Add the Outlook channel via Microsoft Graph behind VendorClient with a mock, and the WhatsApp channel enforcing approved-template variables in Validate. Then add the gRPC transport reusing the trigger service. Don't duplicate business logic in transports."
 
 ## Phase 5 — Observability product
+- **Plan approved 2026-11-28** (ADR-016). Slices: 1 contract + ADR-016 · 2 data model (event dimensions, `workflow_key`, `replay_of`, rollup/usage/alert tables) · 3 retention (purge, partition drop, coverage) · 4 run status + run reads · 5 cancel + replay · 6 rollups, metrics, failures, usage · 7 gRPC streaming · 8 tenant alerts · 9 sweep.
 - Notification timeline, run views, per-workflow/channel/tenant metrics (aggregates + rollups), failure drill-down, replay/cancel (respecting purge), tenant alerts, usage views.
 - Retention: hourly payload purge job, daily partition create/drop (≈ 100 days), "payload expired" UX.
 
