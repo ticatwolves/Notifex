@@ -240,3 +240,21 @@ Every console capability already exists in the Go API: auth, tenants, members, a
     - **accessibility:** axe on the list, the provider picker, the SMTP and FCM forms and a detail page;
     - plus the slice 3–6 tests.
   - **Mutation checks:** three, each failing a journey: echoing secrets on error, environment-scope parsing, and the resolution view's application lookup.
+
+## Amendment (2026-11-29, Phase 6 slice 8): runs and timelines as built
+- **Pages, under each application's new Runs tab:**
+  - **runs explorer:** filters for environment, workflow, status and a UTC time range; keyset pages; each run's notification counts;
+  - **run detail:** status, schedule, settle time, counts, notifications with their errors, and Cancel for developers and up while the run is unsettled;
+  - **notification page:** the masked recipient and reference, attempts, last error, the replay link either way, whether the payload is retained or erased, the event timeline with its redacted detail, and Replay for developers and up when the status allows it (failed, expired, sent_unconfirmed; the last carries the "may be delivered twice" warning).
+  The payload and rendered content are never shown (ADR-016 §7).
+- **Live updates by polling (§6):** `AutoRefresh` calls `router.refresh()` every 5 seconds while a run is unsettled or a notification is still in flight, only while the tab is visible, and stops once it settles.
+- **Cancel and replay** use the slice 2 console endpoints. Replay goes to the new notification, which links back to the original. Cancelling settles the run, so the page re-renders with the outcome (the canceled counts) instead of a message.
+- **Tested:**
+  - **Playwright, 31 tests against the compose stack, stable over three runs:**
+    - **mixed trigger, against real dispatch (mock vendors):** found with the filters (and absent under another status); the run page polling until the good notification is sent; the failed one showing `recipient_missing` and its rejection in the timeline; the raw address and payload absent from the page; no Replay on a sent notification; replay from the console creating a linked notification; the run-status job settling the run as partially failed, after which polling stops;
+    - a scheduled run canceled from the console;
+    - a viewer seeing runs without Cancel or Replay;
+    - axe on the three pages;
+    - plus the slice 3–7 tests.
+  - **Mutation checks:** turning auto-refresh off and showing Replay for any status each fail the run journey.
+  - **One race fixed in the test:** navigating right after "Accept invitation" could interrupt the accept action; the test now waits for it to land.

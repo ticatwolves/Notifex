@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 // Sub-navigation for one application.
-export function AppTabs({ tenant, app, current }: { tenant: string; app: string; current: "overview" | "workflows" | "settings" }) {
+export function AppTabs({ tenant, app, current }: { tenant: string; app: string; current: "overview" | "workflows" | "runs" | "settings" }) {
   const base = `/t/${tenant}/apps/${app}`;
-  const tabs = [["overview", "Overview", base], ["workflows", "Workflows", `${base}/workflows`], ["settings", "Settings", `${base}/settings`]] as const;
+  const tabs = [["overview", "Overview", base], ["workflows", "Workflows", `${base}/workflows`], ["runs", "Runs", `${base}/runs`], ["settings", "Settings", `${base}/settings`]] as const;
   return (
     <nav aria-label="Application" className="mb-6 flex gap-1 border-b border-border">
       {tabs.map(([id, label, href]) => (
