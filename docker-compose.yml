@@ -93,6 +93,13 @@ services:
       # X-Forwarded-For; trust the compose network so per-IP limits see the
       # user (ADR-017 slice 4). In AWS: the ALB and web task subnets.
       TRUSTED_PROXIES: 172.16.0.0/12
+      # A placeholder GitHub client so E2E can start an OAuth flow (ADR-017
+      # slice 10). Starting only builds the provider URL locally; the test
+      # intercepts the redirect and never completes a code exchange. A real
+      # client in .env takes precedence.
+      OAUTH_GITHUB_CLIENT_ID: ${OAUTH_GITHUB_CLIENT_ID:-e2e-placeholder}
+      OAUTH_GITHUB_CLIENT_SECRET: ${OAUTH_GITHUB_CLIENT_SECRET:-placeholder}
+      OAUTH_REDIRECT_URIS: ${OAUTH_REDIRECT_URIS:-http://localhost:3000/oauth/callback/github}
 
   dispatcher:
     <<: *core
@@ -118,6 +125,7 @@ services:
     environment:
       NOTIFEX_API_URL: http://api:8080       # internal: the browser never calls the API (ADR-017 §1)
       CONSOLE_ORIGINS: http://localhost:3000 # CSRF Origin allowlist
+      CONSOLE_OAUTH_PROVIDERS: ${CONSOLE_OAUTH_PROVIDERS:-github}
     depends_on:
       api:
         condition: service_healthy

@@ -108,9 +108,10 @@ web-gen: ## Regenerate the console's typed API client from api/openapi.yaml
 	cd web && npm run gen:api
 
 .PHONY: web-check
-web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, npm audit
+web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
 	cd web && npm run check:api && npm run lint && npm run typecheck && npm test && \
-	  NOTIFEX_API_URL=http://127.0.0.1:8080 npm run build && npm audit --audit-level=high
+	  NOTIFEX_API_URL=http://127.0.0.1:8080 npm run build && NOTIFEX_API_URL=http://127.0.0.1:8080 npm run check:bundle && \
+	  npm audit --audit-level=high
 
 .PHONY: web-e2e
 web-e2e: ## Console Playwright smoke only (builds and serves the app; journeys skip without the stack)

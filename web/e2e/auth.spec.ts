@@ -48,7 +48,8 @@ test("wrong password is an error, not a redirect; next= stays on this site", asy
 
 test("a tampered CSRF token is refused", async ({ page }) => {
   await page.goto("/login");
-  await page.locator('input[name="csrf_token"]').evaluate((el) => ((el as HTMLInputElement).value = "tampered"));
+  // The sign-in form's token (OAuth buttons are forms with their own).
+  await page.locator("form").filter({ has: page.getByRole("button", { name: "Sign in" }) }).locator('input[name="csrf_token"]').evaluate((el) => ((el as HTMLInputElement).value = "tampered"));
   await page.getByLabel("Email").fill(uniq());
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -136,6 +137,16 @@ test("another tenant's pages are not found, and never listed", async ({ page, br
   expect(res?.status()).toBe(404);
   await expect(p.getByRole("heading", { name: "Not found" })).toBeVisible();
   await expect(p.getByText("Private Co")).toHaveCount(0);
+  // The owner just rendered that page; the other user's RSC request (what
+  // client navigation fetches) must not be served from any cache either.
+  await page.goto(`/t/${tid}`);
+  const rsc = await p.request.get(`/t/${tid}`, { headers: { RSC: "1" } });
+  // Next streams a not-found to client navigation as a 200 carrying the 404
+  // fallback; what matters is that it holds nothing of the tenant.
+  expect(rsc.headers()["cache-control"]).toContain("no-store");
+  const body = await rsc.text();
+  expect(body).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+  expect(body).not.toContain("Private Co");
   await b.close();
 });
 

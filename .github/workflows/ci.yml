@@ -122,6 +122,10 @@ jobs:
         run: npm run build
         env:
           NOTIFEX_API_URL: http://127.0.0.1:8080
+      - name: client bundle budget and server-string leak scan
+        run: npm run check:bundle
+        env:
+          NOTIFEX_API_URL: http://127.0.0.1:8080
       - name: npm audit (fail on high/critical)
         run: npm audit --audit-level=high
 
@@ -141,7 +145,7 @@ jobs:
         working-directory: web
       - run: npx playwright install --with-deps chromium
         working-directory: web
-      - name: Playwright smoke + auth journeys against the stack
+      - name: Playwright journeys, axe and Lighthouse against the stack
         working-directory: web
         run: npx playwright test
         env:

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
+    "check:bundle": "node scripts/bundle-check.mjs",
     "start": "sh -c 'cp -R .next/static .next/standalone/.next/ && PORT=${PORT:-3000} HOSTNAME=${HOSTNAME:-127.0.0.1} node .next/standalone/server.js'",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
@@ -34,6 +35,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
+    "lighthouse": "13.6.0",
     "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",

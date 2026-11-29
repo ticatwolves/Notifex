@@ -14,6 +14,8 @@ const oauthErrors: Record<string, string> = {
   email_not_verified: "That provider hasn't verified your email. Sign in another way, then link it from your account.",
   link_required: "An account with that email exists. Sign in to it, then link the provider from your account.",
   provider_not_enabled: "That sign-in provider isn't enabled.",
+  state_mismatch: "That sign-in didn't start in this browser, or it expired. Start again from here.",
+  denied: "Sign-in was cancelled at the provider.",
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; expired?: string; oauth_error?: string }> }) {

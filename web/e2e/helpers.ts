@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 // Journeys run against the full local stack (make dev): the console on
 // WEB_URL, the API on API_URL, and Mailpit catching every email.
@@ -135,4 +135,25 @@ export async function shopApp(page: Page, baseURL: string, tenantName: string) {
     return r.json();
   };
   return { tid, appID: app.id as string, trigger, base: `/t/${tid}/apps/${app.id}` };
+}
+
+// joinAs invites a new user with role into the owner's tenant and returns a
+// signed-in page for them in its own browser context (close it when done).
+export async function joinAs(owner: Page, browser: Browser, baseURL: string, tid: string, tenantName: string, role: "viewer" | "developer" | "admin") {
+  const email = uniq(role);
+  const inv = await owner.request.post(`${API_URL}/v1/admin/tenants/${tid}/invitations`, {
+    headers: { Authorization: `Bearer ${await sessionToken(owner.context())}` }, data: { email, role },
+  });
+  expect(inv.status()).toBe(201);
+  const context = await browser.newContext({ baseURL });
+  await asClient(context);
+  const page = await context.newPage();
+  const link = await emailLink(page.request, email, "/invitations/accept#token=");
+  await signUp(page, email);
+  await page.goto(toConsole(link, baseURL));
+  await signIn(page, email);
+  await page.goto("/invitations/accept");
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(page.getByRole("link", { name: tenantName })).toBeVisible(); // the accept has landed
+  return { page, context };
 }

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { API_URL, asClient, emailLink, sessionToken, shopApp, signIn, signUp, toConsole, uniq } from "./helpers";
+import { asClient, joinAs, shopApp, uniq } from "./helpers";
 
 test.skip(!process.env.WEB_URL, "run journeys need the full stack: set WEB_URL (make web-e2e-stack)");
 test.beforeEach(async ({ context }) => asClient(context));
@@ -69,21 +69,7 @@ test("cancel a scheduled run from the console", async ({ page, baseURL }) => {
 test("viewers see runs but can't cancel or replay", async ({ page, browser, baseURL }) => {
   const { tid, base, trigger } = await shopApp(page, baseURL!, "Runs Co");
   const run = await trigger({ payload: { id: "V-1" }, schedule_at: new Date(Date.now() + 3600_000).toISOString(), recipients: [{ id: "x" }] });
-  const viewer = uniq("viewer");
-  const inv = await page.request.post(`${API_URL}/v1/admin/tenants/${tid}/invitations`, {
-    headers: { Authorization: `Bearer ${await sessionToken(page.context())}` }, data: { email: viewer, role: "viewer" },
-  });
-  expect(inv.status()).toBe(201);
-  const b = await browser.newContext({ baseURL });
-  await asClient(b);
-  const p = await b.newPage();
-  const link = await emailLink(p.request, viewer, "/invitations/accept#token=");
-  await signUp(p, viewer);
-  await p.goto(toConsole(link, baseURL!));
-  await signIn(p, viewer);
-  await p.goto("/invitations/accept");
-  await p.getByRole("button", { name: "Accept invitation" }).click();
-  await expect(p.getByRole("link", { name: "Runs Co" })).toBeVisible(); // the accept has landed
+  const { page: p, context: b } = await joinAs(page, browser, baseURL!, tid, "Runs Co", "viewer");
   await p.goto(`${base}/runs/${run.run_id}`);
   await expect(p.getByRole("heading", { name: `Run ${run.run_id}` })).toBeVisible();
   await expect(p.getByRole("button", { name: "Cancel run" })).toHaveCount(0);
