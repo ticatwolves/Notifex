@@ -106,3 +106,33 @@ export function ageReauth(token: string): void {
 export async function whoami(request: APIRequestContext, key: string): Promise<number> {
   return (await request.get(`${API_URL}/v1/whoami`, { headers: { Authorization: `Bearer ${key}` } })).status();
 }
+
+// setup builds tenant → app (prod) → active "order_shipped" workflow with an
+// email template, through the API with the console session, and returns an
+// API key for triggers.
+export async function shopApp(page: Page, baseURL: string, tenantName: string) {
+  await verifiedUser(page, baseURL);
+  const tid = await createTenant(page, tenantName);
+  const auth = { Authorization: `Bearer ${await sessionToken(page.context())}` };
+  const post = async (path: string, data: unknown) => {
+    const r = await page.request.post(`${API_URL}${path}`, { headers: auth, data });
+    expect(r.status(), `${path} ${await r.text()}`).toBeLessThan(300);
+    return r.json();
+  };
+  const app = await post(`/v1/admin/tenants/${tid}/applications`, { name: "Shop", key: "shop" });
+  const env = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/environments`, { name: "prod" });
+  const wf = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/workflows`, { key: "order_shipped", name: "Order shipped" });
+  const act = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}/actions`, { channel: "email", enabled: true });
+  const put = await page.request.put(`${API_URL}/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}/actions/${act.id}/templates/en`,
+    { headers: auth, data: { subject: "Order {{payload.id}}", text: "Shipped {{payload.id}}" } });
+  expect(put.status()).toBe(200);
+  const patch = await page.request.patch(`${API_URL}/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}`, { headers: auth, data: { status: "active" } });
+  expect(patch.status()).toBe(200);
+  const key = (await post(`/v1/admin/tenants/${tid}/applications/${app.id}/api-keys`, { environment_id: env.id, name: "e2e" })).key as string;
+  const trigger = async (body: Record<string, unknown>) => {
+    const r = await page.request.post(`${API_URL}/v1/trigger`, { headers: { Authorization: `Bearer ${key}` }, data: { workflow: "order_shipped", ...body } });
+    expect(r.status(), await r.text()).toBe(202);
+    return r.json();
+  };
+  return { tid, appID: app.id as string, trigger, base: `/t/${tid}/apps/${app.id}` };
+}

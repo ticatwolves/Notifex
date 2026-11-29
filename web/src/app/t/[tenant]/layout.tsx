@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { api, found, unwrap } from "@/server/api";
 import { csrfToken } from "@/server/csrf";
+import { atLeast, type Role } from "@/server/tenant";
 
 // The tenant shell: switcher and section nav. Membership is checked by the
 // API on every call; a tenant the user doesn't belong to is a 404.
@@ -13,6 +14,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
     client.GET("/v1/me").then((r) => unwrap(r)),
   ]);
   const base = `/t/${t.id}`;
+  const role = (me.memberships.find((m) => m.tenant_id === t.id)?.role ?? "viewer") as Role;
   const sections = [
     ["Overview", base],
     ["Applications", `${base}/apps`],
@@ -20,6 +22,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
     ["Credentials", `${base}/credentials`],
     ["Settings", `${base}/settings`],
     ["Audit log", `${base}/audit`],
+    ...(atLeast(role, "admin") ? [["Usage", `${base}/usage`] as const] : []),
   ] as const;
   return (
     <>

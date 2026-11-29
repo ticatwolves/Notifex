@@ -258,3 +258,26 @@ Every console capability already exists in the Go API: auth, tenants, members, a
     - plus the slice 3–7 tests.
   - **Mutation checks:** turning auto-refresh off and showing Replay for any status each fail the run journey.
   - **One race fixed in the test:** navigating right after "Accept invitation" could interrupt the accept action; the test now waits for it to land.
+
+## Amendment (2026-11-29, Phase 6 slice 9): dashboards as built
+- **Pages:**
+  - **Metrics** (application tab): one measure at a time on one axis (accepted, sent or delivered, failed, failure rate, dispatch p95), optionally split by workflow, channel or environment, over 24 hours or 7 days (hourly) or 30 or 90 days (daily), with environment, workflow and channel filters in one row above the chart. Stat tiles give the window's totals, its failure rate and the worst bucket's p95.
+  - **Failures** (application tab): the top error codes from the daily error rollup as a bar list; a code lists its failed notifications (keyset pages) linking to each notification page.
+  - **Alerts** (application tab): rules with their state, last value and last firing; create, edit and delete for admins and owners (delete needs the rule's name typed).
+  - **Usage** (tenant nav, admin and owner only; the API answers 403 to others): billable notifications per day, a breakdown by channel, credential mode and billing basis, and today's platform SMS against the daily limit.
+- **Charts (§6):** hand-rolled SVG in `components/charts.tsx`, no library.
+  - Palette: eight categorical slots validated against the panel surface (`#121821`) for lightness band, chroma, colour-blind separation and contrast, as `--series-1..8` in `globals.css`. Series take slots in a fixed order; a ninth group folds into "Other" for counts, and for rates and latency (which can't be added) the smallest groups are dropped and the page says how many.
+  - Marks: 2px lines, 8px end-dots ringed with the surface, hairline grid, columns at most 24px wide with 4px rounded tops. A legend for two or more series and direct end labels when four or fewer fit.
+  - Interaction: a crosshair tooltip listing every series, driven by the pointer or by the arrow keys on the focused chart and announced through a live region; every chart has a table view (a focusable scroll region).
+  - The viewBox follows the measured width so text stays at 11px. Colours come from literal Tailwind classes, since the CSP blocks inline style attributes; the tooltip is positioned through the CSSOM, which the CSP allows.
+- **Data handling:** the API returns only buckets with data, so the page builds the bucket list itself and fills gaps: zero for counts, a gap for the failure rate and latency (no samples). The failure rate is failed ÷ accepted, the same formula the alert evaluator uses; accept-time rejections count in both.
+- **Alert rules:** the form takes a failure-rate threshold in percent and sends a fraction; the metric can't be changed after creation (the contract has no field for it). The form states the limitations as built in Phase 5: the rule's workflow runs in prod (else staging, else dev) with one address-less recipient, so webhook or channel-style Slack/Teams actions deliver and email or SMS actions fail as `recipient_missing`; windows widen to whole hours.
+- **Copy checked against the backend:** rollups and alert evaluation run every 5 minutes in the same scheduler tick; error codes count whole UTC days (the notification list uses the exact window); dispatch latency runs from accept to the vendor taking the message, so scheduled and quiet-hours delays count; past the platform SMS limit only platform SMS notifications are refused (`platform_sms_daily_limit`), and BYO SMS isn't limited.
+- **Tested:**
+  - **Playwright, 33 tests against the compose stack:**
+    - **empty dashboards and rule CRUD:** empty states on metrics and failures; owners reach usage from the tenant nav; a 0% threshold is refused with the percent message; the threshold unit follows the metric; create, edit (threshold and channel filter) and typed-confirmation delete;
+    - **real traffic:** three runs, each with one good and one address-less recipient, waited through a rollup tick. Then: the tiles read 6 accepted, 3 failed and 50%; the chart's tooltip reads the bucket from the keyboard; the table view holds the values; the split-by-channel failure-rate view; the `recipient_missing` drill-down down to a notification page; the rule firing at 50% and its run appearing with source `alert`. The alert's own run fails as `recipient_missing` too, which shows the address-less limitation as built;
+    - axe on all four pages (it caught the table view's scroll region not being focusable, now fixed);
+    - plus the slice 3–8 tests.
+  - **Vitest:** bucket filling, measures, folding into "Other", number formatting, windows and labels, and threshold conversion (125 tests in all).
+  - **Mutation checks:** ten unit mutations (gap versus zero, rate denominator, the "Other" slot, bucket bounds, percent conversion, prototype keys in the range lookup, among others) and five E2E mutations (usage nav for the wrong roles, unconverted threshold on create, channel filter dropped on edit, the failure-rate tile formula, arrow keys not moving the crosshair). All fifteen fail a test.

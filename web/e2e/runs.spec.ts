@@ -1,45 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { API_URL, asClient, createTenant, emailLink, sessionToken, signIn, signUp, toConsole, uniq, verifiedUser } from "./helpers";
+import { API_URL, asClient, emailLink, sessionToken, shopApp, signIn, signUp, toConsole, uniq } from "./helpers";
 
 test.skip(!process.env.WEB_URL, "run journeys need the full stack: set WEB_URL (make web-e2e-stack)");
 test.beforeEach(async ({ context }) => asClient(context));
 
 const section = (page: Page, name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
-// setup builds tenant → app (prod) → active "order_shipped" workflow with an
-// email template, through the API with the console session, and returns an
-// API key for triggers.
-async function setup(page: Page, baseURL: string) {
-  await verifiedUser(page, baseURL);
-  const tid = await createTenant(page, "Runs Co");
-  const auth = { Authorization: `Bearer ${await sessionToken(page.context())}` };
-  const post = async (path: string, data: unknown) => {
-    const r = await page.request.post(`${API_URL}${path}`, { headers: auth, data });
-    expect(r.status(), `${path} ${await r.text()}`).toBeLessThan(300);
-    return r.json();
-  };
-  const app = await post(`/v1/admin/tenants/${tid}/applications`, { name: "Shop", key: "shop" });
-  const env = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/environments`, { name: "prod" });
-  const wf = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/workflows`, { key: "order_shipped", name: "Order shipped" });
-  const act = await post(`/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}/actions`, { channel: "email", enabled: true });
-  const put = await page.request.put(`${API_URL}/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}/actions/${act.id}/templates/en`,
-    { headers: auth, data: { subject: "Order {{payload.id}}", text: "Shipped {{payload.id}}" } });
-  expect(put.status()).toBe(200);
-  const patch = await page.request.patch(`${API_URL}/v1/admin/tenants/${tid}/applications/${app.id}/workflows/${wf.id}`, { headers: auth, data: { status: "active" } });
-  expect(patch.status()).toBe(200);
-  const key = (await post(`/v1/admin/tenants/${tid}/applications/${app.id}/api-keys`, { environment_id: env.id, name: "e2e" })).key as string;
-  const trigger = async (body: Record<string, unknown>) => {
-    const r = await page.request.post(`${API_URL}/v1/trigger`, { headers: { Authorization: `Bearer ${key}` }, data: { workflow: "order_shipped", ...body } });
-    expect(r.status(), await r.text()).toBe(202);
-    return r.json();
-  };
-  return { tid, appID: app.id as string, trigger, base: `/t/${tid}/apps/${app.id}` };
-}
-
 test("runs explorer, run detail, timeline and replay against real dispatch", async ({ page, baseURL }) => {
   test.setTimeout(150_000); // the run-status finalizer runs every minute
-  const { base, trigger } = await setup(page, baseURL!);
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
   const email = uniq("rcpt");
   const run = await trigger({ payload: { id: "A-1" }, recipients: [{ id: "good", email }, { id: "noemail" }] });
 
@@ -84,7 +54,7 @@ test("runs explorer, run detail, timeline and replay against real dispatch", asy
 });
 
 test("cancel a scheduled run from the console", async ({ page, baseURL }) => {
-  const { base, trigger } = await setup(page, baseURL!);
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
   const at = new Date(Date.now() + 3600_000).toISOString();
   const run = await trigger({ payload: { id: "S-1" }, schedule_at: at, recipients: [{ email: uniq("sched") }, { email: uniq("sched") }] });
   await page.goto(`${base}/runs/${run.run_id}`);
@@ -97,7 +67,7 @@ test("cancel a scheduled run from the console", async ({ page, baseURL }) => {
 });
 
 test("viewers see runs but can't cancel or replay", async ({ page, browser, baseURL }) => {
-  const { tid, base, trigger } = await setup(page, baseURL!);
+  const { tid, base, trigger } = await shopApp(page, baseURL!, "Runs Co");
   const run = await trigger({ payload: { id: "V-1" }, schedule_at: new Date(Date.now() + 3600_000).toISOString(), recipients: [{ id: "x" }] });
   const viewer = uniq("viewer");
   const inv = await page.request.post(`${API_URL}/v1/admin/tenants/${tid}/invitations`, {
@@ -123,7 +93,7 @@ test("viewers see runs but can't cancel or replay", async ({ page, browser, base
 });
 
 test("run pages have no accessibility violations", async ({ page, baseURL }) => {
-  const { base, trigger } = await setup(page, baseURL!);
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
   const run = await trigger({ payload: { id: "X-1" }, recipients: [{ id: "r", email: uniq("axe") }, { id: "none" }] });
   for (const path of [`${base}/runs`, `${base}/runs/${run.run_id}`, `${base}/notifications/${run.notifications[1].id}`]) {
     await page.goto(path);
