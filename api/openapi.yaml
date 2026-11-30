@@ -122,6 +122,46 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /v1/workflows/{workflow_key}:
+    parameters:
+      - name: workflow_key
+        in: path
+        required: true
+        description: The workflow's key, as used in triggers.
+        example: deployment_finished
+        schema: { $ref: "#/components/schemas/WorkflowKey" }
+    get:
+      operationId: getDataPlaneWorkflow
+      tags: [trigger]
+      summary: Describe a workflow to its callers
+      description: |
+        What a caller needs before triggering (ADR-018): status, payload schema and channels of a workflow in the
+        key's application. Needs the `read` scope. For a `terraform` key, a workflow that isn't exposed to Terraform
+        is `403 workflow_not_exposed`, so a plan fails before anything is sent.
+      x-notifex-status: implemented
+      x-notifex-phase: 7
+      parameters:
+        - $ref: "#/components/parameters/NotifexClient"
+      responses:
+        "200":
+          description: The workflow.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/RequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataPlaneWorkflow" }
+              example:
+                key: deployment_finished
+                name: Deployment finished
+                status: active
+                payload_schema: { type: object, required: [service], properties: { service: { type: string } } }
+                channels: [slack, webhook]
+                exposed_to_terraform: true
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
   /v1/trigger:
     post:
       operationId: trigger
@@ -142,10 +182,15 @@ paths:
         7 days ahead is `400 schedule_horizon_exceeded`. Retrying with the same
         `Idempotency-Key` and body returns the original run; a different body
         returns `409 idempotency_conflict`.
+
+        A `terraform` key (ADR-018) may trigger only workflows exposed to
+        Terraform (`403 workflow_not_exposed`), checked after the workflow is
+        found and before anything is written.
       x-notifex-status: implemented
       x-notifex-phase: 3
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/NotifexClient"
       requestBody:
         required: true
         content:
@@ -219,7 +264,7 @@ paths:
       description: |
         Moves the run's queued, deferred and retrying notifications to `canceled`; a notification
         being sent finishes normally (ADR-016 §4). Idempotent: a settled run is returned unchanged.
-        Needs the `trigger` scope.
+        Needs the `trigger` scope. `terraform` keys can't cancel (`403 forbidden`, ADR-018).
       x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
@@ -262,7 +307,8 @@ paths:
       description: |
         Creates a new notification in the same run (`replay_of` = the original) from the run's
         snapshot, billed on its own (ADR-016 §5). Allowed from `failed`, `expired` and
-        `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope.
+        `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope. `terraform` keys
+        can't replay (`403 forbidden`, ADR-018).
       x-notifex-status: implemented
       x-notifex-phase: 5
       parameters:
@@ -2343,6 +2389,15 @@ components:
       schema: { type: integer, minimum: 0 }
 
   parameters:
+    NotifexClient:
+      name: Notifex-Client
+      in: header
+      required: false
+      description: |
+        The official client making the call (ADR-018): `sdk:go`, `sdk:node`, `sdk:python` or `terraform`, optionally
+        followed by `/<version>` (e.g. `sdk:go/0.1.0`). Recorded as the run's `source`; any other value, or none,
+        records `rest`. Informational only: it never changes what the API key may do.
+      schema: { type: string, maxLength: 64, pattern: "^[a-z:]{1,32}(/[0-9A-Za-z.+-]{1,24})?$" }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2464,7 +2519,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Forbidden:
-      description: "`forbidden` (role too low), `reauth_required` (sensitive action needs a re-authentication in the last 10 minutes), `email_not_verified`, `tenant_limit_reached`, or `channel_not_allowed`."
+      description: "`forbidden` (role too low), `reauth_required` (sensitive action needs a re-authentication in the last 10 minutes), `email_not_verified`, `tenant_limit_reached`, `channel_not_allowed`, or `workflow_not_exposed` (a `terraform` key and a workflow not exposed to Terraform, ADR-018)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2561,6 +2616,7 @@ components:
         - not_found
         - workflow_not_found
         - workflow_not_active
+        - workflow_not_exposed
         - recipient_missing
         - template_missing
         - method_not_allowed
@@ -3152,14 +3208,21 @@ components:
       properties:
         data: { type: array, items: { $ref: "#/components/schemas/Environment" } }
 
+    APIKeyKind:
+      type: string
+      enum: [backend, terraform]
+      description: |
+        `backend` (default): any workflow in the key's application. `terraform` (ADR-018): only workflows exposed to
+        Terraform, and no cancel or replay. Fixed at creation; a rotation keeps it.
     APIKey:
       type: object
       additionalProperties: false
-      required: [id, environment_id, name, prefix, scopes, created_at]
+      required: [id, environment_id, name, kind, prefix, scopes, created_at]
       properties:
         id: { $ref: "#/components/schemas/APIKeyID" }
         environment_id: { $ref: "#/components/schemas/EnvironmentID" }
         name: { type: string }
+        kind: { $ref: "#/components/schemas/APIKeyKind" }
         prefix: { type: string, pattern: "^[a-z0-9]{12}$", description: "Public part of the key, for identification." }
         scopes: { type: array, items: { type: string } }
         expires_at: { type: [string, "null"], format: date-time }
@@ -3173,6 +3236,7 @@ components:
       properties:
         environment_id: { $ref: "#/components/schemas/EnvironmentID" }
         name: { type: string, minLength: 1, maxLength: 200 }
+        kind: { $ref: "#/components/schemas/APIKeyKind" }
         scopes: { type: array, items: { type: string, maxLength: 64 }, maxItems: 32 }
         expires_at: { type: string, format: date-time }
     APIKeyCreated:
@@ -3421,7 +3485,7 @@ components:
     Workflow:
       type: object
       additionalProperties: false
-      required: [id, application_id, key, name, description, status, payload_schema, actions, created_at, updated_at]
+      required: [id, application_id, key, name, description, status, payload_schema, exposed_to_terraform, actions, created_at, updated_at]
       properties:
         id: { $ref: "#/components/schemas/WorkflowID" }
         application_id: { $ref: "#/components/schemas/ApplicationID" }
@@ -3430,6 +3494,7 @@ components:
         description: { type: string }
         status: { $ref: "#/components/schemas/WorkflowStatus" }
         payload_schema: { type: [object, "null"], description: "JSON Schema (2020-12) the trigger payload must satisfy, or null." }
+        exposed_to_terraform: { type: boolean, description: "Whether `terraform` keys may read and trigger it (ADR-018). Off by default." }
         actions: { type: array, items: { $ref: "#/components/schemas/Action" } }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -3442,6 +3507,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: string, maxLength: 2000 }
         payload_schema: { type: [object, "null"] }
+        exposed_to_terraform: { type: boolean, description: "Absent means false (ADR-018)." }
     WorkflowPatch:
       type: object
       additionalProperties: false
@@ -3451,6 +3517,7 @@ components:
         description: { type: string, maxLength: 2000 }
         status: { $ref: "#/components/schemas/WorkflowStatus" }
         payload_schema: { type: [object, "null"], description: Null removes the schema. }
+        exposed_to_terraform: { type: boolean }
     WorkflowList:
       type: object
       additionalProperties: false
@@ -3458,6 +3525,22 @@ components:
       properties:
         data: { type: array, items: { $ref: "#/components/schemas/Workflow" } }
         next_cursor: { $ref: "#/components/schemas/NextCursor" }
+    DataPlaneWorkflow:
+      type: object
+      additionalProperties: false
+      description: A workflow as its callers see it (ADR-018); no ids or template content.
+      required: [key, name, status, payload_schema, channels, exposed_to_terraform]
+      properties:
+        key: { $ref: "#/components/schemas/WorkflowKey" }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/WorkflowStatus" }
+        payload_schema: { type: [object, "null"], description: "JSON Schema (2020-12) the payload must satisfy, or null." }
+        channels:
+          type: array
+          description: Channels of the workflow's enabled actions; a trigger's `channels` can only narrow these.
+          items: { $ref: "#/components/schemas/Channel" }
+        exposed_to_terraform: { type: boolean }
     Action:
       type: object
       additionalProperties: false

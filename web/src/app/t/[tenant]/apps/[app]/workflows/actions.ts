@@ -65,6 +65,16 @@ export async function setWorkflowStatus(_p: FormState, form: FormData): Promise<
   });
 }
 
+export async function setTerraformExposure(_p: FormState, form: FormData): Promise<FormState> {
+  return run(form, async () => {
+    const exposed = str(form, "exposed") === "true";
+    unwrap(await (await api()).PATCH("/v1/admin/tenants/{tenant_id}/applications/{application_id}/workflows/{workflow_id}", {
+      params: { path: wfPath(form) }, body: { exposed_to_terraform: exposed },
+    }));
+    return { ok: true, message: exposed ? "Exposed to Terraform." : "No longer exposed to Terraform." };
+  });
+}
+
 export async function saveSchema(_p: FormState, form: FormData): Promise<FormState> {
   return run(form, async () => {
     const raw = str(form, "payload_schema");

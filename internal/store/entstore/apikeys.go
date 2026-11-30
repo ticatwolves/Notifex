@@ -28,6 +28,11 @@ func (k apiKeys) Create(ctx context.Context, tid store.TenantID, in store.NewAPI
 	if scopes == nil {
 		scopes = []string{}
 	}
+	kind := in.Kind
+	if kind == "" {
+		kind = store.KeyBackend
+	}
+	// Unknown kinds are refused by ent's generated enum validator (ErrInvalid).
 	row, err := k.c.APIKey.Create().
 		SetTenantID(tid.UUID()).
 		SetApplicationID(in.ApplicationID).
@@ -36,6 +41,7 @@ func (k apiKeys) Create(ctx context.Context, tid store.TenantID, in store.NewAPI
 		SetPrefix(in.Prefix).
 		SetHash(in.Hash).
 		SetScopes(scopes).
+		SetKind(apikey.Kind(kind)).
 		SetNillableExpiresAt(in.ExpiresAt).
 		Save(scoped(ctx, tid))
 	if err != nil {
@@ -140,7 +146,7 @@ func toAPIKey(r *ent.APIKey) store.APIKey {
 	return store.APIKey{
 		ID: r.ID, TenantID: store.TenantID(r.TenantID), ApplicationID: r.ApplicationID,
 		EnvironmentID: r.EnvironmentID, Name: r.Name, Prefix: r.Prefix, Hash: r.Hash,
-		Scopes: r.Scopes, ExpiresAt: r.ExpiresAt, LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt,
+		Scopes: r.Scopes, Kind: store.APIKeyKind(r.Kind), ExpiresAt: r.ExpiresAt, LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }

@@ -359,12 +359,27 @@ type APIKey struct {
 	Prefix        string
 	Hash          []byte
 	Scopes        []string
+	Kind          APIKeyKind
 	ExpiresAt     *time.Time
 	LastUsedAt    *time.Time
 	RevokedAt     *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
+
+// APIKeyKind limits what a key may reach (ADR-018).
+type APIKeyKind string
+
+const (
+	// KeyBackend may trigger any workflow of its application.
+	KeyBackend APIKeyKind = "backend"
+	// KeyTerraform may trigger and read only workflows exposed to Terraform,
+	// and can't cancel or replay.
+	KeyTerraform APIKeyKind = "terraform"
+)
+
+// Valid reports whether k is a known kind.
+func (k APIKeyKind) Valid() bool { return k == KeyBackend || k == KeyTerraform }
 
 // NewAPIKey is the input to APIKeyStore.Create.
 type NewAPIKey struct {
@@ -374,6 +389,7 @@ type NewAPIKey struct {
 	Prefix        string
 	Hash          []byte
 	Scopes        []string
+	Kind          APIKeyKind // "" means KeyBackend
 	ExpiresAt     *time.Time
 }
 
@@ -742,8 +758,10 @@ type Workflow struct {
 	Description   string
 	Status        WorkflowStatus
 	PayloadSchema map[string]any // nil: none
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// ExposedToTerraform lets terraform keys read and trigger it (ADR-018).
+	ExposedToTerraform bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NewWorkflow is the input to WorkflowStore.Create.
@@ -753,6 +771,8 @@ type NewWorkflow struct {
 	Name          string
 	Description   string
 	PayloadSchema map[string]any
+	// ExposedToTerraform starts the workflow exposed to terraform keys.
+	ExposedToTerraform bool
 }
 
 // WorkflowPatch updates selected fields. ClearSchema removes the payload
@@ -763,6 +783,8 @@ type WorkflowPatch struct {
 	Status        *WorkflowStatus
 	PayloadSchema map[string]any
 	ClearSchema   bool
+	// ExposedToTerraform sets the flag when non-nil.
+	ExposedToTerraform *bool
 }
 
 // WorkflowStore persists workflows. Every method is scoped to tenant and

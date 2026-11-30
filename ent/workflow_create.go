@@ -107,6 +107,20 @@ func (_c *WorkflowCreate) SetPayloadSchema(v map[string]interface{}) *WorkflowCr
 	return _c
 }
 
+// SetExposedToTerraform sets the "exposed_to_terraform" field.
+func (_c *WorkflowCreate) SetExposedToTerraform(v bool) *WorkflowCreate {
+	_c.mutation.SetExposedToTerraform(v)
+	return _c
+}
+
+// SetNillableExposedToTerraform sets the "exposed_to_terraform" field if the given value is not nil.
+func (_c *WorkflowCreate) SetNillableExposedToTerraform(v *bool) *WorkflowCreate {
+	if v != nil {
+		_c.SetExposedToTerraform(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *WorkflowCreate) SetID(v uuid.UUID) *WorkflowCreate {
 	_c.mutation.SetID(v)
@@ -180,6 +194,10 @@ func (_c *WorkflowCreate) defaults() error {
 		v := workflow.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.ExposedToTerraform(); !ok {
+		v := workflow.DefaultExposedToTerraform
+		_c.mutation.SetExposedToTerraform(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if workflow.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized workflow.DefaultID (forgotten import ent/runtime?)")
@@ -235,6 +253,9 @@ func (_c *WorkflowCreate) check() error {
 		if err := workflow.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Workflow.status": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.ExposedToTerraform(); !ok {
+		return &ValidationError{Name: "exposed_to_terraform", err: errors.New(`ent: missing required field "Workflow.exposed_to_terraform"`)}
 	}
 	return nil
 }
@@ -306,6 +327,10 @@ func (_c *WorkflowCreate) createSpec() (*Workflow, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.PayloadSchema(); ok {
 		_spec.SetField(workflow.FieldPayloadSchema, field.TypeJSON, value)
 		_node.PayloadSchema = value
+	}
+	if value, ok := _c.mutation.ExposedToTerraform(); ok {
+		_spec.SetField(workflow.FieldExposedToTerraform, field.TypeBool, value)
+		_node.ExposedToTerraform = value
 	}
 	return _node, _spec
 }

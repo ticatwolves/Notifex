@@ -224,6 +224,10 @@ func classify(err error) (codes.Code, string, string) {
 		return codes.NotFound, "workflow_not_found", "no workflow with this key in the API key's application"
 	case errors.Is(err, trigger.ErrWorkflowNotActive):
 		return codes.FailedPrecondition, "workflow_not_active", "the workflow is not active"
+	case errors.Is(err, trigger.ErrWorkflowNotExposed):
+		return codes.PermissionDenied, "workflow_not_exposed", "this workflow is not exposed to Terraform; expose it in the console to use it with a terraform key"
+	case errors.Is(err, trigger.ErrKeyKindForbidden):
+		return codes.PermissionDenied, "forbidden", "terraform keys can't cancel runs or replay notifications"
 	case errors.Is(err, trigger.ErrIdempotencyConflict):
 		return codes.AlreadyExists, "idempotency_conflict", "this idempotency_key was used with a different request"
 	case errors.Is(err, trigger.ErrScheduleHorizon):

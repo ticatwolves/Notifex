@@ -269,6 +269,7 @@ func TestAPIKeys(t *testing.T) {
 	assert.Equal(t, g.tenant.ID, got.TenantID, "prefix lookup resolves the tenant")
 	assert.Equal(t, g.key.Hash, got.Hash)
 	assert.Empty(t, got.Scopes)
+	assert.Equal(t, store.KeyBackend, got.Kind, "kind defaults to backend")
 	_, err = f.s.APIKeys().GetByPrefix(ctx, "nope")
 	require.ErrorIs(t, err, store.ErrNotFound)
 
@@ -287,10 +288,20 @@ func TestAPIKeys(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrConflict, "prefixes are globally unique")
 	_, err = f.s.APIKeys().Create(ctx, g.tenant.ID, store.NewAPIKey{ApplicationID: g.app.ID, EnvironmentID: g.env.ID, Name: "x"})
 	require.ErrorIs(t, err, store.ErrInvalid)
+	// Kind (ADR-018): stored as given, unknown kinds refused.
+	tf, err := f.s.APIKeys().Create(ctx, g.tenant.ID, store.NewAPIKey{ApplicationID: g.app.ID, EnvironmentID: g.env.ID, Name: "tf",
+		Prefix: "pt" + uuid.NewString()[:10], Hash: []byte("h"), Kind: store.KeyTerraform})
+	require.NoError(t, err)
+	got, err = f.s.APIKeys().GetByPrefix(ctx, tf.Prefix)
+	require.NoError(t, err)
+	assert.Equal(t, store.KeyTerraform, got.Kind)
+	_, err = f.s.APIKeys().Create(ctx, g.tenant.ID, store.NewAPIKey{ApplicationID: g.app.ID, EnvironmentID: g.env.ID, Name: "bad",
+		Prefix: "pb" + uuid.NewString()[:10], Hash: []byte("h"), Kind: "operator"})
+	require.ErrorIs(t, err, store.ErrInvalid)
 
 	list, err := f.s.APIKeys().List(ctx, g.tenant.ID, g.app.ID, store.Page{})
 	require.NoError(t, err)
-	require.Len(t, list, 1)
+	require.Len(t, list, 2)
 
 	// Revoke is idempotent and keeps the first timestamp.
 	t1 := time.Now().UTC().Truncate(time.Microsecond)

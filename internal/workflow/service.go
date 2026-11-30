@@ -143,6 +143,8 @@ type CreateInput struct {
 	Name          string
 	Description   string
 	PayloadSchema map[string]any
+	// ExposedToTerraform lets terraform keys read and trigger it (ADR-018).
+	ExposedToTerraform bool
 }
 
 var keyRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$`)
@@ -177,6 +179,7 @@ func (s *Service) Create(ctx context.Context, a tenant.Actor, appID uuid.UUID, i
 		}
 		w, err := tx.Workflows().Create(ctx, a.TenantID, store.NewWorkflow{
 			ApplicationID: appID, Key: in.Key, Name: in.Name, Description: in.Description, PayloadSchema: in.PayloadSchema,
+			ExposedToTerraform: in.ExposedToTerraform,
 		})
 		if err != nil {
 			return err
@@ -184,7 +187,8 @@ func (s *Service) Create(ctx context.Context, a tenant.Actor, appID uuid.UUID, i
 		out = View{Workflow: w, Actions: []store.Action{}}
 		return audit.Record(ctx, tx, actorOf(a), audit.Event{
 			TenantID: &a.TenantID, Action: "workflow.create", EntityType: "workflow", EntityID: w.ID.String(),
-			After: map[string]any{"application_id": appID.String(), "key": w.Key, "name": w.Name, "has_payload_schema": w.PayloadSchema != nil},
+			After: map[string]any{"application_id": appID.String(), "key": w.Key, "name": w.Name, "has_payload_schema": w.PayloadSchema != nil,
+				"exposed_to_terraform": w.ExposedToTerraform},
 		})
 	})
 	return out, wrap("create workflow", err)
@@ -197,6 +201,8 @@ type Patch struct {
 	Status        *store.WorkflowStatus
 	PayloadSchema map[string]any
 	ClearSchema   bool
+	// ExposedToTerraform sets the flag when non-nil (ADR-018).
+	ExposedToTerraform *bool
 }
 
 // Update changes a workflow. Activating requires at least one enabled
@@ -239,6 +245,7 @@ func (s *Service) Update(ctx context.Context, a tenant.Actor, appID, id uuid.UUI
 		}
 		w, err := tx.Workflows().Update(ctx, a.TenantID, appID, id, store.WorkflowPatch{
 			Name: p.Name, Description: p.Description, Status: p.Status, PayloadSchema: p.PayloadSchema, ClearSchema: p.ClearSchema,
+			ExposedToTerraform: p.ExposedToTerraform,
 		})
 		if err != nil {
 			return err
@@ -253,7 +260,8 @@ func (s *Service) Update(ctx context.Context, a tenant.Actor, appID, id uuid.UUI
 }
 
 func wfAudit(w store.Workflow) map[string]any {
-	return map[string]any{"name": w.Name, "description_len": len(w.Description), "status": string(w.Status), "has_payload_schema": w.PayloadSchema != nil}
+	return map[string]any{"name": w.Name, "description_len": len(w.Description), "status": string(w.Status), "has_payload_schema": w.PayloadSchema != nil,
+		"exposed_to_terraform": w.ExposedToTerraform}
 }
 
 func activatable(acts []store.Action) error {

@@ -218,6 +218,7 @@ type KeyInput struct {
 	EnvironmentID uuid.UUID
 	Name          string
 	Scopes        []string
+	Kind          store.APIKeyKind // "" means backend (ADR-018)
 	ExpiresAt     *time.Time
 }
 
@@ -234,7 +235,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, a Actor, appID uuid.UUID, in
 		return auth.Issued{}, err
 	}
 	k, err := auth.IssueAPIKey(ctx, s.st, s.KeyHasher, actorOf(a.User), a.TenantID, auth.IssueInput{
-		ApplicationID: appID, EnvironmentID: env.ID, Name: strings.TrimSpace(in.Name), Scopes: in.Scopes, ExpiresAt: in.ExpiresAt,
+		ApplicationID: appID, EnvironmentID: env.ID, Name: strings.TrimSpace(in.Name), Scopes: in.Scopes, Kind: in.Kind, ExpiresAt: in.ExpiresAt,
 	})
 	return k, wrap("create api key", err)
 }
@@ -242,6 +243,9 @@ func (s *Service) CreateAPIKey(ctx context.Context, a Actor, appID uuid.UUID, in
 func (s *Service) validateKeyInput(in KeyInput) error {
 	if strings.TrimSpace(in.Name) == "" || len(in.Name) > 200 {
 		return fmt.Errorf("%w: name must be 1-200 characters", store.ErrInvalid)
+	}
+	if in.Kind != "" && !in.Kind.Valid() {
+		return fmt.Errorf("%w: kind must be backend or terraform", store.ErrInvalid)
 	}
 	if len(in.Scopes) > maxScopes {
 		return fmt.Errorf("%w: at most %d scopes", store.ErrInvalid, maxScopes)
@@ -303,8 +307,8 @@ type Rotated struct {
 	OldKeyRevokedAt time.Time
 }
 
-// RotateAPIKey issues a replacement key with the same environment, scopes and
-// expiry, and schedules the old key's revocation after grace (0–7 days).
+// RotateAPIKey issues a replacement key with the same environment, scopes,
+// kind and expiry, and schedules the old key's revocation after grace (0–7 days).
 func (s *Service) RotateAPIKey(ctx context.Context, a Actor, appID, keyID uuid.UUID, grace time.Duration) (Rotated, error) {
 	if grace < 0 || grace > MaxRotationGrace {
 		return Rotated{}, fmt.Errorf("%w: grace period must be between 0 and 7 days", store.ErrInvalid)
@@ -325,7 +329,7 @@ func (s *Service) RotateAPIKey(ctx context.Context, a Actor, appID, keyID uuid.U
 	err = s.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
 		var err error
 		out.New, err = auth.IssueAPIKey(ctx, tx, s.KeyHasher, actorOf(a.User), a.TenantID, auth.IssueInput{
-			ApplicationID: appID, EnvironmentID: env.ID, Name: old.Name, Scopes: old.Scopes, ExpiresAt: old.ExpiresAt,
+			ApplicationID: appID, EnvironmentID: env.ID, Name: old.Name, Scopes: old.Scopes, Kind: old.Kind, ExpiresAt: old.ExpiresAt,
 		})
 		if err != nil {
 			return err

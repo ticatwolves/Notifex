@@ -14,9 +14,9 @@ All tenant-owned entities carry `tenant_id`, `created_at`, `updated_at`. Ids are
 | `Policy` | tenant_id, application_id? (override; null fields inherit), quiet_hours (start, end, timezone, use_recipient_timezone, channels), rate_limits_per_minute (per channel), allowed_channels, max_attempts (1–10, default 5), `payload_retention_days` (1–7, default 7; **tenant policy only**). One per scope. Masking of recipients is always on, not a setting |
 | `Application` | tenant_id, name, key (slug), description |
 | `Environment` | tenant_id, application_id, name (`dev/staging/prod`); composite FK (tenant_id, application_id) |
-| `ApiKey` | tenant_id, application_id, environment_id, name, prefix, hash, scopes, expires_at, last_used_at (throttled to 1/min), revoked_at; composite FK (tenant_id, application_id, environment_id) |
+| `ApiKey` | tenant_id, application_id, environment_id, name, `kind` (`backend` default, or `terraform`: only exposed workflows, no cancel/replay; ADR-018), prefix, hash, scopes, expires_at, last_used_at (throttled to 1/min), revoked_at; composite FK (tenant_id, application_id, environment_id) |
 | `ChannelCredential` | tenant_id, application_id?, environment_id? (composite FKs), channel, provider, `mode` (`platform/byo`), name, config (non-secret JSON), `secret_ciphertext` 🔒 (per provider), secret_hint, status (`pending/verified/disabled`; pending and verified are usable), verified_at, rotated_at. At most one non-disabled per scope and channel. ADR-013 |
-| `Workflow` | tenant_id, application_id, key (stable slug, unique per application), name, description, payload_schema (JSON Schema 2020-12, optional, ≤ 64 KiB, no remote `$ref`), status (`draft/active/archived`). Exposure flags (MCP/Terraform, doc 12) are added with those features |
+| `Workflow` | tenant_id, application_id, key (stable slug, unique per application), name, description, payload_schema (JSON Schema 2020-12, optional, ≤ 64 KiB, no remote `$ref`), status (`draft/active/archived`), `exposed_to_terraform` (bool, default false; ADR-018). The MCP exposure flag (doc 12) is added with MCP |
 | `Action` | tenant_id, workflow_id, channel (one action per channel per workflow), enabled. `conditions` are added when they are evaluated (not before Phase 3) |
 | `Template` | tenant_id, action_id, locale (unique per action), content by channel: email subject/html/text/layout, sms text, slack text/blocks, webhook body (ADR-012) |
 | `ConfigSnapshot` | tenant_id, hash (SHA-256 of canonical JSON), doc (JSONB: workflow, enabled actions, all their templates, effective brand and policy, resolved credential refs), created_at. PK (tenant_id, hash); immutable, deduplicated, deleted when no run references it (ADR-014 §2) |
@@ -104,6 +104,7 @@ Response `202`:
 | 400 | `template_invalid` | template syntax, render budget or channel limit (console; `details` gives field, line, column) |
 | 401 | `unauthenticated` | bad/missing API key |
 | 403 | `channel_not_allowed` | policy disallows channel |
+| 403 | `workflow_not_exposed` | a `terraform` key and a workflow not exposed to Terraform (ADR-018) |
 | 404 | `workflow_not_found` | |
 | 409 | `idempotency_conflict` | same key, different request hash |
 | 429 | `rate_limited` / `quota_exceeded` | with `Retry-After` |
@@ -192,7 +193,7 @@ run, err := client.Trigger(ctx, notifex.TriggerInput{
     IdempotencyKey: id,
 })
 ```
-Requirements: automatic idempotency key generation if absent (reused across retries), retries with jittered backoff on `429/503/5xx`, typed errors (including per-notification errors), context/timeout support, optional gRPC transport, sandbox mode (`mock` vendors).
+Requirements (as decided in ADR-018): automatic idempotency key generation if absent (UUIDv7, reused across retries), at most 3 attempts with full-jitter backoff on `429/503/5xx` and network errors, `Retry-After` honoured up to 30 s, typed errors (per-notification rejections are part of the `202` result, not errors), context/timeout support, `Notifex-Client` header for source attribution, plain `http://` refused except localhost, the key never logged. REST only for now; a gRPC transport (Go) comes later. There is no sandbox mode: the server has none, and a trigger `dry_run` is a future contract change.
 
 ## Template language
 - Handlebars subset, defined in ADR-012 (`{{payload.order_id}}`, `{{#if}}`, `{{#each}}`, `{{#with}}`, `{{brand.colors.primary}}`, `{{recipient.locale}}`). No helpers, partials or triple-stash.
@@ -200,5 +201,5 @@ Requirements: automatic idempotency key generation if absent (reused across retr
 - HTML email is sanitized; plain-text part auto-generated.
 - Per-channel limits validated (SMS ≤ 3 segments, push payload size, Slack block schema, WhatsApp approved-template variables).
 
-## Terraform provider resources
-`notifex_application`, `notifex_workflow`, `notifex_action`, `notifex_template`, `notifex_brand_profile`, `notifex_policy`, `notifex_api_key`, data sources for workflows/applications. Credential secrets are **not** managed via Terraform (portal only).
+## Terraform provider
+Trigger and observe only (ADR-018; all configuration lives in the portal): the data source `notifex_workflow` (exists, exposed, payload schema, channels; plans fail early) and the action `notifex_trigger_workflow` (Terraform ≥ 1.14). It authenticates with a `terraform` API key, which reaches only workflows exposed to Terraform. Configuration resources (applications, workflows, templates, brand, policy, keys) were listed here before and are not planned; credentials are never managed outside the portal.

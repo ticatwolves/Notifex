@@ -64,6 +64,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workflows/{workflow_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The workflow's key, as used in triggers.
+                 * @example deployment_finished
+                 */
+                workflow_key: components["schemas"]["WorkflowKey"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Describe a workflow to its callers
+         * @description What a caller needs before triggering (ADR-018): status, payload schema and channels of a workflow in the
+         *     key's application. Needs the `read` scope. For a `terraform` key, a workflow that isn't exposed to Terraform
+         *     is `403 workflow_not_exposed`, so a plan fails before anything is sent.
+         */
+        get: operations["getDataPlaneWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/trigger": {
         parameters: {
             query?: never;
@@ -89,6 +117,10 @@ export interface paths {
          *     7 days ahead is `400 schedule_horizon_exceeded`. Retrying with the same
          *     `Idempotency-Key` and body returns the original run; a different body
          *     returns `409 idempotency_conflict`.
+         *
+         *     A `terraform` key (ADR-018) may trigger only workflows exposed to
+         *     Terraform (`403 workflow_not_exposed`), checked after the workflow is
+         *     found and before anything is written.
          */
         post: operations["trigger"];
         delete?: never;
@@ -147,7 +179,7 @@ export interface paths {
          * Cancel a run's pending notifications
          * @description Moves the run's queued, deferred and retrying notifications to `canceled`; a notification
          *     being sent finishes normally (ADR-016 §4). Idempotent: a settled run is returned unchanged.
-         *     Needs the `trigger` scope.
+         *     Needs the `trigger` scope. `terraform` keys can't cancel (`403 forbidden`, ADR-018).
          */
         post: operations["cancelRun"];
         delete?: never;
@@ -186,7 +218,8 @@ export interface paths {
          * Re-dispatch a failed notification from its original snapshot
          * @description Creates a new notification in the same run (`replay_of` = the original) from the run's
          *     snapshot, billed on its own (ADR-016 §5). Allowed from `failed`, `expired` and
-         *     `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope.
+         *     `sent_unconfirmed` (the last can deliver twice). Needs the `trigger` scope. `terraform` keys
+         *     can't replay (`403 forbidden`, ADR-018).
          */
         post: operations["replayNotification"];
         delete?: never;
@@ -1667,7 +1700,7 @@ export interface components {
          * @description Stable machine-readable error code (docs/03 §Error codes).
          * @enum {string}
          */
-        ErrorCode: "validation_failed" | "template_invalid" | "schedule_horizon_exceeded" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "account_locked" | "forbidden" | "reauth_required" | "email_not_verified" | "tenant_limit_reached" | "link_required" | "conflict" | "channel_not_allowed" | "not_found" | "workflow_not_found" | "workflow_not_active" | "recipient_missing" | "template_missing" | "method_not_allowed" | "idempotency_conflict" | "payload_expired" | "payload_too_large" | "rate_limited" | "quota_exceeded" | "credential_unavailable" | "platform_sms_daily_limit" | "platform_email_suspended" | "internal" | "unavailable";
+        ErrorCode: "validation_failed" | "template_invalid" | "schedule_horizon_exceeded" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "account_locked" | "forbidden" | "reauth_required" | "email_not_verified" | "tenant_limit_reached" | "link_required" | "conflict" | "channel_not_allowed" | "not_found" | "workflow_not_found" | "workflow_not_active" | "workflow_not_exposed" | "recipient_missing" | "template_missing" | "method_not_allowed" | "idempotency_conflict" | "payload_expired" | "payload_too_large" | "rate_limited" | "quota_exceeded" | "credential_unavailable" | "platform_sms_daily_limit" | "platform_email_suspended" | "internal" | "unavailable";
         /** @enum {string} */
         EnvironmentName: "dev" | "staging" | "prod";
         WhoAmI: {
@@ -2107,10 +2140,17 @@ export interface components {
         EnvironmentList: {
             data: components["schemas"]["Environment"][];
         };
+        /**
+         * @description `backend` (default): any workflow in the key's application. `terraform` (ADR-018): only workflows exposed to
+         *     Terraform, and no cancel or replay. Fixed at creation; a rotation keeps it.
+         * @enum {string}
+         */
+        APIKeyKind: "backend" | "terraform";
         APIKey: {
             id: components["schemas"]["APIKeyID"];
             environment_id: components["schemas"]["EnvironmentID"];
             name: string;
+            kind: components["schemas"]["APIKeyKind"];
             /** @description Public part of the key, for identification. */
             prefix: string;
             scopes: string[];
@@ -2129,6 +2169,7 @@ export interface components {
         APIKeyCreate: {
             environment_id: components["schemas"]["EnvironmentID"];
             name: string;
+            kind?: components["schemas"]["APIKeyKind"];
             scopes?: string[];
             /** Format: date-time */
             expires_at?: string;
@@ -2376,6 +2417,8 @@ export interface components {
             status: components["schemas"]["WorkflowStatus"];
             /** @description JSON Schema (2020-12) the trigger payload must satisfy, or null. */
             payload_schema: Record<string, never> | null;
+            /** @description Whether `terraform` keys may read and trigger it (ADR-018). Off by default. */
+            exposed_to_terraform: boolean;
             actions: components["schemas"]["Action"][];
             /** Format: date-time */
             created_at: string;
@@ -2387,6 +2430,8 @@ export interface components {
             name: string;
             description?: string;
             payload_schema?: Record<string, never> | null;
+            /** @description Absent means false (ADR-018). */
+            exposed_to_terraform?: boolean;
         };
         WorkflowPatch: {
             name?: string;
@@ -2394,10 +2439,23 @@ export interface components {
             status?: components["schemas"]["WorkflowStatus"];
             /** @description Null removes the schema. */
             payload_schema?: Record<string, never> | null;
+            exposed_to_terraform?: boolean;
         };
         WorkflowList: {
             data: components["schemas"]["Workflow"][];
             next_cursor?: components["schemas"]["NextCursor"];
+        };
+        /** @description A workflow as its callers see it (ADR-018); no ids or template content. */
+        DataPlaneWorkflow: {
+            key: components["schemas"]["WorkflowKey"];
+            name: string;
+            description?: string;
+            status: components["schemas"]["WorkflowStatus"];
+            /** @description JSON Schema (2020-12) the payload must satisfy, or null. */
+            payload_schema: Record<string, never> | null;
+            /** @description Channels of the workflow's enabled actions; a trigger's `channels` can only narrow these. */
+            channels: components["schemas"]["Channel"][];
+            exposed_to_terraform: boolean;
         };
         Action: {
             id: components["schemas"]["ActionID"];
@@ -2640,7 +2698,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `forbidden` (role too low), `reauth_required` (sensitive action needs a re-authentication in the last 10 minutes), `email_not_verified`, `tenant_limit_reached`, or `channel_not_allowed`. */
+        /** @description `forbidden` (role too low), `reauth_required` (sensitive action needs a re-authentication in the last 10 minutes), `email_not_verified`, `tenant_limit_reached`, `channel_not_allowed`, or `workflow_not_exposed` (a `terraform` key and a workflow not exposed to Terraform, ADR-018). */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -2698,6 +2756,12 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description The official client making the call (ADR-018): `sdk:go`, `sdk:node`, `sdk:python` or `terraform`, optionally
+         *     followed by `/<version>` (e.g. `sdk:go/0.1.0`). Recorded as the run's `source`; any other value, or none,
+         *     records `rest`. Informational only: it never changes what the API key may do.
+         */
+        NotifexClient: string;
         /** @description Optional. Unique per logical trigger (UUID recommended); reuse it on retries. Kept 24 h. The SDKs always send one (ADR-014 §3). */
         IdempotencyKey: string;
         Limit: number;
@@ -2815,12 +2879,79 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getDataPlaneWorkflow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The official client making the call (ADR-018): `sdk:go`, `sdk:node`, `sdk:python` or `terraform`, optionally
+                 *     followed by `/<version>` (e.g. `sdk:go/0.1.0`). Recorded as the run's `source`; any other value, or none,
+                 *     records `rest`. Informational only: it never changes what the API key may do.
+                 */
+                "Notifex-Client"?: components["parameters"]["NotifexClient"];
+            };
+            path: {
+                /**
+                 * @description The workflow's key, as used in triggers.
+                 * @example deployment_finished
+                 */
+                workflow_key: components["schemas"]["WorkflowKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "key": "deployment_finished",
+                     *       "name": "Deployment finished",
+                     *       "status": "active",
+                     *       "payload_schema": {
+                     *         "type": "object",
+                     *         "required": [
+                     *           "service"
+                     *         ],
+                     *         "properties": {
+                     *           "service": {
+                     *             "type": "string"
+                     *           }
+                     *         }
+                     *       },
+                     *       "channels": [
+                     *         "slack",
+                     *         "webhook"
+                     *       ],
+                     *       "exposed_to_terraform": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DataPlaneWorkflow"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     trigger: {
         parameters: {
             query?: never;
             header?: {
                 /** @description Optional. Unique per logical trigger (UUID recommended); reuse it on retries. Kept 24 h. The SDKs always send one (ADR-014 §3). */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The official client making the call (ADR-018): `sdk:go`, `sdk:node`, `sdk:python` or `terraform`, optionally
+                 *     followed by `/<version>` (e.g. `sdk:go/0.1.0`). Recorded as the run's `source`; any other value, or none,
+                 *     records `rest`. Informational only: it never changes what the API key may do.
+                 */
+                "Notifex-Client"?: components["parameters"]["NotifexClient"];
             };
             path?: never;
             cookie?: never;

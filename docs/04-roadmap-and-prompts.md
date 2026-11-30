@@ -76,7 +76,8 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 
 ## Phase 7 — SDKs and Terraform provider
 - Go, Node, Python SDKs with retries/idempotency/typed errors (incl. per-notification errors); docs and quickstarts.
-- Terraform provider resources per docs/03.
+- Terraform provider: trigger and observe only (ADR-018), not configuration resources.
+- **Plan approved 2026-11-30** (ADR-018). Slices: 1 contract + ADR-018 · 2 backend (API key `kind`, `exposed_to_terraform`, default deny in `trigger.Service`, `Notifex-Client` source, data-plane workflow read, console controls) · 3 Go SDK · 4 Node SDK · 5 Python SDK · 6 Terraform provider (data source + action) · 7 sweep (cross-transport parity, quickstarts). REST only; no CLI, GitHub Action or gRPC transport yet; nothing published.
 
 ## Phase 8 — Scale and production hardening
 - Load tests (k6) for accept path, outbox lag and dispatch throughput; fair-queue noisy-neighbor test; per-tenant concurrency caps; autoscaling on SQS queue age.

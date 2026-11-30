@@ -25,7 +25,10 @@ type TriggerAPI interface {
 	GetNotification(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.NotificationView, error)
 	CancelRun(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.RunView, error)
 	Replay(ctx context.Context, p auth.Principal, id uuid.UUID) (trigger.NotificationView, error)
+	DescribeWorkflow(ctx context.Context, p auth.Principal, key string) (trigger.WorkflowInfo, error)
 }
+
+var workflowKeyRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$`)
 
 var idempotencyKeyRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{8,128}$`)
 
@@ -75,7 +78,7 @@ func registerTrigger(r *gin.Engine, d Deps) {
 			}
 			req.IdempotencyKey = k
 		}
-		req.Source = "rest"
+		req.Source = trigger.SourceFromClient(c.GetHeader("Notifex-Client"), "rest")
 		res, err := t.Accept(c.Request.Context(), principal(c), req)
 		if err != nil {
 			dataError(c, err)
@@ -84,6 +87,26 @@ func registerTrigger(r *gin.Engine, d Deps) {
 		c.JSON(http.StatusAccepted, gin.H{
 			"run_id": ids.Format(ids.Run, res.Run.ID), "status": string(res.Run.Status), "notifications": outcomesJSON(res.Notifications),
 		})
+	})
+	r.GET("/v1/workflows/:workflow_key", key, requireScope("read"), func(c *gin.Context) {
+		k := c.Param("workflow_key")
+		if !workflowKeyRE.MatchString(k) { // can't exist
+			dataError(c, trigger.ErrWorkflowNotFound)
+			return
+		}
+		w, err := t.DescribeWorkflow(c.Request.Context(), principal(c), k)
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		out := gin.H{
+			"key": w.Key, "name": w.Name, "status": string(w.Status), "payload_schema": w.PayloadSchema,
+			"channels": w.Channels, "exposed_to_terraform": w.ExposedToTerraform,
+		}
+		if w.Description != "" {
+			out["description"] = w.Description
+		}
+		c.JSON(http.StatusOK, out)
 	})
 	r.GET("/v1/runs", key, requireScope("read"), func(c *gin.Context) {
 		q, ok := runQuery(c)
@@ -178,6 +201,10 @@ func dataError(c *gin.Context, err error) {
 		writeError(c, http.StatusNotFound, "workflow_not_found", "no workflow with this key in the API key's application")
 	case errors.Is(err, trigger.ErrWorkflowNotActive):
 		writeError(c, http.StatusConflict, "workflow_not_active", "the workflow is not active")
+	case errors.Is(err, trigger.ErrWorkflowNotExposed):
+		writeError(c, http.StatusForbidden, "workflow_not_exposed", "this workflow is not exposed to Terraform; expose it in the console to use it with a terraform key")
+	case errors.Is(err, trigger.ErrKeyKindForbidden):
+		writeError(c, http.StatusForbidden, "forbidden", "terraform keys can't cancel runs or replay notifications")
 	case errors.Is(err, trigger.ErrIdempotencyConflict):
 		writeError(c, http.StatusConflict, "idempotency_conflict", "this Idempotency-Key was used with a different request")
 	case errors.Is(err, trigger.ErrPayloadExpired):

@@ -34,6 +34,8 @@ const (
 	FieldStatus = "status"
 	// FieldPayloadSchema holds the string denoting the payload_schema field in the database.
 	FieldPayloadSchema = "payload_schema"
+	// FieldExposedToTerraform holds the string denoting the exposed_to_terraform field in the database.
+	FieldExposedToTerraform = "exposed_to_terraform"
 	// Table holds the table name of the workflow in the database.
 	Table = "workflows"
 )
@@ -50,6 +52,7 @@ var Columns = []string{
 	FieldDescription,
 	FieldStatus,
 	FieldPayloadSchema,
+	FieldExposedToTerraform,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -84,6 +87,8 @@ var (
 	DefaultDescription string
 	// DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	DescriptionValidator func(string) error
+	// DefaultExposedToTerraform holds the default value on creation for the "exposed_to_terraform" field.
+	DefaultExposedToTerraform bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -161,4 +166,9 @@ func ByDescription(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByExposedToTerraform orders the results by the exposed_to_terraform field.
+func ByExposedToTerraform(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExposedToTerraform, opts...).ToFunc()
 }

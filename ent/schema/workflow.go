@@ -25,6 +25,8 @@ func (Workflow) Fields() []ent.Field {
 		field.String("description").MaxLen(2000).Default(""),
 		field.Enum("status").Values("draft", "active", "archived").Default("draft"),
 		field.JSON("payload_schema", map[string]any{}).Optional(),
+		// Default deny for terraform keys (ADR-018).
+		field.Bool("exposed_to_terraform").Default(false),
 	}
 }
 

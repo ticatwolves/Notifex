@@ -26,7 +26,7 @@ func toWorkflow(r *ent.Workflow) store.Workflow {
 	return store.Workflow{
 		ID: r.ID, TenantID: store.TenantID(r.TenantID), ApplicationID: r.ApplicationID, Key: r.Key,
 		Name: r.Name, Description: r.Description, Status: store.WorkflowStatus(r.Status),
-		PayloadSchema: r.PayloadSchema, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		PayloadSchema: r.PayloadSchema, ExposedToTerraform: r.ExposedToTerraform, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -35,7 +35,7 @@ func (w workflows) Create(ctx context.Context, tid store.TenantID, in store.NewW
 		return store.Workflow{}, invalid("workflow key %q", in.Key)
 	}
 	c := w.c.Workflow.Create().SetTenantID(tid.UUID()).SetApplicationID(in.ApplicationID).
-		SetKey(in.Key).SetName(in.Name).SetDescription(in.Description)
+		SetKey(in.Key).SetName(in.Name).SetDescription(in.Description).SetExposedToTerraform(in.ExposedToTerraform)
 	if in.PayloadSchema != nil {
 		c.SetPayloadSchema(in.PayloadSchema)
 	}
@@ -92,6 +92,9 @@ func (w workflows) Update(ctx context.Context, tid store.TenantID, appID, id uui
 	}
 	if p.Status != nil {
 		u.SetStatus(workflow.Status(*p.Status))
+	}
+	if p.ExposedToTerraform != nil {
+		u.SetExposedToTerraform(*p.ExposedToTerraform)
 	}
 	switch {
 	case p.ClearSchema:

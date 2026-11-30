@@ -107,12 +107,14 @@ func registerWorkflows(one *gin.RouterGroup, w WorkflowAdmin, previewLimit *rate
 			Name          string         `json:"name"`
 			Description   string         `json:"description"`
 			PayloadSchema map[string]any `json:"payload_schema"`
+			Exposed       bool           `json:"exposed_to_terraform"`
 		}
 		if !bindJSON(c, &in) {
 			return
 		}
 		v, err := w.Create(c.Request.Context(), actor(c), id[0], workflow.CreateInput{
 			Key: in.Key, Name: in.Name, Description: in.Description, PayloadSchema: in.PayloadSchema,
+			ExposedToTerraform: in.Exposed,
 		})
 		if err != nil {
 			consoleError(c, err)
@@ -144,11 +146,12 @@ func registerWorkflows(one *gin.RouterGroup, w WorkflowAdmin, previewLimit *rate
 			Description   *string               `json:"description"`
 			Status        *store.WorkflowStatus `json:"status"`
 			PayloadSchema json.RawMessage       `json:"payload_schema"` // absent: unchanged; null: remove
+			Exposed       *bool                 `json:"exposed_to_terraform"`
 		}
 		if !bindJSON(c, &in) {
 			return
 		}
-		p := workflow.Patch{Name: in.Name, Description: in.Description, Status: in.Status}
+		p := workflow.Patch{Name: in.Name, Description: in.Description, Status: in.Status, ExposedToTerraform: in.Exposed}
 		switch {
 		case in.PayloadSchema == nil:
 		case bytes.Equal(bytes.TrimSpace(in.PayloadSchema), []byte("null")):
@@ -161,7 +164,7 @@ func registerWorkflows(one *gin.RouterGroup, w WorkflowAdmin, previewLimit *rate
 				return
 			}
 		}
-		if p.Name == nil && p.Description == nil && p.Status == nil && in.PayloadSchema == nil {
+		if p.Name == nil && p.Description == nil && p.Status == nil && in.PayloadSchema == nil && in.Exposed == nil {
 			writeError(c, http.StatusBadRequest, "validation_failed", "nothing to update")
 			return
 		}
@@ -340,7 +343,7 @@ func workflowJSON(v workflow.View) gin.H {
 	return gin.H{
 		"id": ids.Format(ids.Workflow, v.ID), "application_id": ids.Format(ids.Application, v.ApplicationID),
 		"key": v.Key, "name": v.Name, "description": v.Description, "status": string(v.Status),
-		"payload_schema": schema, "actions": acts, "created_at": v.CreatedAt.UTC(), "updated_at": v.UpdatedAt.UTC(),
+		"payload_schema": schema, "exposed_to_terraform": v.ExposedToTerraform, "actions": acts, "created_at": v.CreatedAt.UTC(), "updated_at": v.UpdatedAt.UTC(),
 	}
 }
 

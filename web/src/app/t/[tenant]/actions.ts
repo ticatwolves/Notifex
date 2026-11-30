@@ -125,7 +125,11 @@ export async function createKey(_p: FormState, form: FormData): Promise<FormStat
     const scopes = form.getAll("scopes").filter((s): s is string => typeof s === "string");
     const res = unwrap(await (await api()).POST("/v1/admin/tenants/{tenant_id}/applications/{application_id}/api-keys", {
       params: { path: { tenant_id: T(form), application_id: str(form, "app") } },
-      body: { environment_id: str(form, "environment"), name: str(form, "name"), scopes: str(form, "access") === "limited" ? scopes : undefined },
+      body: {
+        environment_id: str(form, "environment"), name: str(form, "name"),
+        kind: str(form, "kind") === "terraform" ? "terraform" : "backend",
+        scopes: str(form, "access") === "limited" ? scopes : undefined,
+      },
     }));
     return { ok: true, oneTime: { label: `New key "${res.api_key.name}"`, value: res.key } };
   }, ["name"]);

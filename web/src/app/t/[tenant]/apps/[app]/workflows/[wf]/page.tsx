@@ -6,7 +6,7 @@ import { Empty, PageHeader, Section } from "@/components/page";
 import { api, found } from "@/server/api";
 import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
-import { addAction, deleteAction, deleteWorkflow, saveSchema, setActionEnabled, setWorkflowStatus, updateWorkflow } from "../actions";
+import { addAction, deleteAction, deleteWorkflow, saveSchema, setActionEnabled, setTerraformExposure, setWorkflowStatus, updateWorkflow } from "../actions";
 
 export const metadata = { title: "Workflow" };
 
@@ -43,6 +43,16 @@ export default async function Workflow({ params }: { params: Promise<{ tenant: s
           </div>
         </Section>
       ) : null}
+
+      <Section title="Terraform access" id="terraform" description={wf.exposed_to_terraform
+        ? "Exposed: Terraform keys of this application can read and trigger it."
+        : "Not exposed: Terraform keys are refused (workflow_not_exposed). Backend keys aren't affected."}>
+        {edit ? (
+          <ActionForm action={setTerraformExposure} csrf={csrf} submit={wf.exposed_to_terraform ? "Stop exposing to Terraform" : "Expose to Terraform"} tone="plain" inline>
+            {hidden}<input type="hidden" name="exposed" value={String(!wf.exposed_to_terraform)} />
+          </ActionForm>
+        ) : null}
+      </Section>
 
       <Section title="Channels" id="channels" description="Each channel sends independently; one failing never blocks another.">
         {wf.actions.length === 0 ? <Empty>No channels yet.</Empty> : (

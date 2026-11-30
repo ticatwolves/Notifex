@@ -88,6 +88,20 @@ func (_u *WorkflowUpdate) ClearPayloadSchema() *WorkflowUpdate {
 	return _u
 }
 
+// SetExposedToTerraform sets the "exposed_to_terraform" field.
+func (_u *WorkflowUpdate) SetExposedToTerraform(v bool) *WorkflowUpdate {
+	_u.mutation.SetExposedToTerraform(v)
+	return _u
+}
+
+// SetNillableExposedToTerraform sets the "exposed_to_terraform" field if the given value is not nil.
+func (_u *WorkflowUpdate) SetNillableExposedToTerraform(v *bool) *WorkflowUpdate {
+	if v != nil {
+		_u.SetExposedToTerraform(*v)
+	}
+	return _u
+}
+
 // Mutation returns the WorkflowMutation object of the builder.
 func (_u *WorkflowUpdate) Mutation() *WorkflowMutation {
 	return _u.mutation
@@ -185,6 +199,9 @@ func (_u *WorkflowUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.PayloadSchemaCleared() {
 		_spec.ClearField(workflow.FieldPayloadSchema, field.TypeJSON)
 	}
+	if value, ok := _u.mutation.ExposedToTerraform(); ok {
+		_spec.SetField(workflow.FieldExposedToTerraform, field.TypeBool, value)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{workflow.Label}
@@ -262,6 +279,20 @@ func (_u *WorkflowUpdateOne) SetPayloadSchema(v map[string]interface{}) *Workflo
 // ClearPayloadSchema clears the value of the "payload_schema" field.
 func (_u *WorkflowUpdateOne) ClearPayloadSchema() *WorkflowUpdateOne {
 	_u.mutation.ClearPayloadSchema()
+	return _u
+}
+
+// SetExposedToTerraform sets the "exposed_to_terraform" field.
+func (_u *WorkflowUpdateOne) SetExposedToTerraform(v bool) *WorkflowUpdateOne {
+	_u.mutation.SetExposedToTerraform(v)
+	return _u
+}
+
+// SetNillableExposedToTerraform sets the "exposed_to_terraform" field if the given value is not nil.
+func (_u *WorkflowUpdateOne) SetNillableExposedToTerraform(v *bool) *WorkflowUpdateOne {
+	if v != nil {
+		_u.SetExposedToTerraform(*v)
+	}
 	return _u
 }
 
@@ -391,6 +422,9 @@ func (_u *WorkflowUpdateOne) sqlSave(ctx context.Context) (_node *Workflow, err 
 	}
 	if _u.mutation.PayloadSchemaCleared() {
 		_spec.ClearField(workflow.FieldPayloadSchema, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.ExposedToTerraform(); ok {
+		_spec.SetField(workflow.FieldExposedToTerraform, field.TypeBool, value)
 	}
 	_node = &Workflow{config: _u.config}
 	_spec.Assign = _node.assignValues
