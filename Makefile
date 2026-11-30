@@ -29,13 +29,13 @@ VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
 
 .PHONY: help
 help: ## Show targets
-	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
 
 ## ---- local stack ----
 .PHONY: dev
 dev: ## Start the local stack (postgres, elasticmq, api, dispatcher, scheduler)
 	VERSION=$(VERSION) docker compose up --build -d
-	@echo "api http://localhost:8080  grpc localhost:9090  ops :9100/:9101/:9102  elasticmq :9325"
+	@echo "console http://localhost:3000  api http://localhost:8080  grpc localhost:9090  ops :9100/:9101/:9102  elasticmq :9325"
 
 .PHONY: down
 down: ## Stop the local stack (keeps volumes)
@@ -95,6 +95,35 @@ api-lint: $(VACUUM) ## Lint the OpenAPI spec (vacuum, Spectral-compatible rules)
 
 .PHONY: check
 check: lint test vuln buf-lint api-lint migrate-check ## Everything CI runs on Go code
+
+## ---- console (web/, ADR-017) ----
+WEB_IMAGE ?= notifex-web
+
+.PHONY: web-install
+web-install: ## Install the console's pinned dependencies (npm ci)
+	cd web && npm ci --no-audit --no-fund
+
+.PHONY: web-gen
+web-gen: ## Regenerate the console's typed API client from api/openapi.yaml
+	cd web && npm run gen:api
+
+.PHONY: web-check
+web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
+	cd web && npm run check:api && npm run lint && npm run typecheck && npm test && \
+	  NOTIFEX_API_URL=http://127.0.0.1:8080 npm run build && NOTIFEX_API_URL=http://127.0.0.1:8080 npm run check:bundle && \
+	  npm audit --audit-level=high
+
+.PHONY: web-e2e
+web-e2e: ## Console Playwright smoke only (builds and serves the app; journeys skip without the stack)
+	cd web && npx playwright test
+
+.PHONY: web-e2e-stack
+web-e2e-stack: ## Console Playwright smoke + journeys against the running stack (make dev first)
+	cd web && WEB_URL=http://localhost:3000 npx playwright test
+
+.PHONY: web-image
+web-image: ## Build the console image for linux/arm64
+	docker buildx build --platform linux/arm64 -f deploy/docker/web.Dockerfile -t $(WEB_IMAGE):$(VERSION) --load web
 
 ## ---- codegen / db ----
 .PHONY: generate

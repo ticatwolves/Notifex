@@ -19,7 +19,7 @@ import (
 type RollupReads interface {
 	Metrics(ctx context.Context, a tenant.Actor, appID uuid.UUID, q rollup.MetricsQuery) ([]rollup.Series, error)
 	Failures(ctx context.Context, a tenant.Actor, appID uuid.UUID, q rollup.FailureQuery) (rollup.FailureReport, error)
-	Usage(ctx context.Context, a tenant.Actor, from, to time.Time) ([]store.UsageDay, error)
+	Usage(ctx context.Context, a tenant.Actor, from, to time.Time) (rollup.UsageReport, error)
 }
 
 var channels = map[string]bool{"email": true, "sms": true, "push": true, "slack": true, "outlook": true, "whatsapp": true, "webhook": true}
@@ -187,16 +187,17 @@ func registerRollups(one *gin.RouterGroup, rr RollupReads) {
 		if !ok {
 			return
 		}
-		rows, err := rr.Usage(c.Request.Context(), actor(c), from, to)
+		rep, err := rr.Usage(c.Request.Context(), actor(c), from, to)
 		if err != nil {
 			consoleError(c, err)
 			return
 		}
-		out := make([]gin.H, len(rows))
-		for i, u := range rows {
+		out := make([]gin.H, len(rep.Days))
+		for i, u := range rep.Days {
 			out[i] = gin.H{"day": u.Day.Format(time.DateOnly), "channel": u.Channel, "credential_mode": u.CredentialMode,
 				"billing_basis": u.BillingBasis, "count": u.Count}
 		}
-		c.JSON(http.StatusOK, gin.H{"data": out})
+		sms := rep.PlatformSMS
+		c.JSON(http.StatusOK, gin.H{"data": out, "platform_sms": gin.H{"limit": sms.Limit, "used_today": sms.UsedToday, "remaining": sms.Remaining}})
 	})
 }

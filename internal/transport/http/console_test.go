@@ -97,9 +97,9 @@ func newConsoleEnvWith(t *testing.T, limits Limits, trusted []string, mk func(*a
 	_, _ = rand.Read(recipientKey)
 	deps.Triggers = trigger.NewService(st, ts, deps.Credentials.(*credential.Service), cipher, nil,
 		trigger.Config{RecipientHashKey: recipientKey, PlatformSMSDailyCap: 1_000_000}, log, nil)
-	deps.Runs = runs.New(st, log, nil)
 	deps.Rollups = rollup.New(st, log, nil)
 	deps.Alerts = alert.New(st, nil, log, nil)
+	deps.Runs = runs.New(st, log, nil).WithOperations(deps.Triggers.(*trigger.Service))
 	ops := operator.NewService(st, kp, auth.NewPasswordHasher(4), log, operator.DefaultPolicy)
 	deps.Operators = ops
 	h := NewRouter(deps)

@@ -9,7 +9,7 @@ Start with [CLAUDE.md](CLAUDE.md) and [docs/](docs/). Decisions are in [docs/adr
 Requires Go (version in `go.mod`), Docker, and GNU make.
 
 ```bash
-make dev        # postgres, elasticmq, migrate (one-shot), api, dispatcher, scheduler
+make dev        # postgres, elasticmq, migrate (one-shot), api, dispatcher, scheduler, web console (:3000)
 make seed       # local tenant + app + env + active "order_shipped" workflow; prints a fresh API key
 curl -s -H "Authorization: Bearer <key>" localhost:8080/v1/whoami
 curl -s -H "Authorization: Bearer <key>" -H 'Content-Type: application/json' localhost:8080/v1/trigger \
@@ -49,12 +49,16 @@ make buf-lint   # protobuf contract lint
 make migrate-check  # ent/schema and migrations/ in sync
 make migrate-lint   # squawk: unsafe migration operations
 make image      # linux/arm64 core image
+make web-check  # console: typed-client drift, eslint, tsc, vitest, build, npm audit
+make web-e2e    # console Playwright smoke (security headers, guard, CSRF cookie, axe)
+make web-image  # linux/arm64 console image
 ```
 
 ## Ports
 
 | Service | Port | Purpose |
 |---|---|---|
+| web | 3000 | console (Next.js); the browser talks only to it (ADR-017) |
 | api | 8080 | public REST |
 | api | 9090 | public gRPC |
 | every service | 9100 (host 9100/9101/9102) | ops: `/metrics`, `/healthz`, `/readyz`; never exposed via the ALB |

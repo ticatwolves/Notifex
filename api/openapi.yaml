@@ -1904,6 +1904,63 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/runs/{run_id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+      - $ref: "#/components/parameters/RunID"
+    post:
+      operationId: cancelAppRun
+      tags: [observability]
+      summary: Cancel a run's pending notifications from the console (developer, admin, owner)
+      description: |
+        The console counterpart of `POST /v1/runs/{run_id}/cancel` (ADR-017 §8): same rules and
+        response (ADR-016 §4), authorized by a session with `notifications.operate` instead of an API key.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: implemented
+      x-notifex-phase: 6
+      responses:
+        "200":
+          description: Pending notifications canceled; already-sent ones are unaffected. Idempotent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/admin/tenants/{tenant_id}/applications/{application_id}/notifications/{notification_id}/replay:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+      - $ref: "#/components/parameters/ApplicationIDPath"
+      - $ref: "#/components/parameters/NotificationID"
+    post:
+      operationId: replayAppNotification
+      tags: [observability]
+      summary: Replay a notification from the console (developer, admin, owner)
+      description: |
+        The console counterpart of `POST /v1/notifications/{notification_id}/replay` (ADR-017 §8):
+        same rules, response and errors (ADR-016 §5), authorized by a session with `notifications.operate`.
+      security: [{ consoleSession: [] }]
+      x-notifex-status: implemented
+      x-notifex-phase: 6
+      responses:
+        "202":
+          description: Replay accepted as a new notification in the same run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `payload_expired`: the payload was purged after the tenant's retention period.
+            `conflict`: the notification isn't in a replayable status, a replay of it is still pending, or the run was canceled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/admin/tenants/{tenant_id}/applications/{application_id}/metrics:
     parameters:
       - $ref: "#/components/parameters/TenantIDPath"
@@ -1977,7 +2034,7 @@ paths:
       operationId: getTenantUsage
       tags: [observability]
       summary: Billable usage by day (admin, owner)
-      description: From `usage_daily` (ADR-007), by channel, credential mode and billing basis.
+      description: From `usage_daily` (ADR-007), by channel, credential mode and billing basis, plus today's platform SMS against the daily limit (`platform_sms`, Phase 6).
       security: [{ consoleSession: [] }]
       x-notifex-status: implemented
       x-notifex-phase: 5
@@ -2717,6 +2774,15 @@ components:
       additionalProperties: false
       required: [data]
       properties:
+        platform_sms:
+          type: object
+          additionalProperties: false
+          description: "Platform SMS today (UTC) against the tenant's daily limit (Phase 6, ADR-017 §8)."
+          required: [limit, used_today, remaining]
+          properties:
+            limit: { type: integer, minimum: 0 }
+            used_today: { type: integer, minimum: 0 }
+            remaining: { type: integer, minimum: 0 }
         data:
           type: array
           items:

@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/ticatwolves/notifex/internal/audit"
+	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/rbac"
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/tenant"
@@ -40,6 +42,8 @@ type Service struct {
 	// Finalizer cursors (leader-local; a new leader starts from the top).
 	cursor [2]uuid.UUID
 
+	ops Operations // console cancel and replay (optional)
+
 	mEvaluated *prometheus.CounterVec
 	mChanges   *prometheus.CounterVec
 	mWrapped   *prometheus.CounterVec
@@ -66,6 +70,18 @@ func New(st store.Store, log *slog.Logger, reg prometheus.Registerer) *Service {
 
 // SetClock overrides the clock (tests).
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
+
+// Operations are the run operations the console offers (trigger.Service).
+type Operations interface {
+	CancelRunAs(ctx context.Context, p auth.Principal, id uuid.UUID, actor audit.Actor) (trigger.RunView, error)
+	ReplayAs(ctx context.Context, p auth.Principal, id uuid.UUID, actor audit.Actor) (trigger.NotificationView, error)
+}
+
+// WithOperations enables console cancel and replay (ADR-017 §8).
+func (s *Service) WithOperations(ops Operations) *Service {
+	s.ops = ops
+	return s
+}
 
 // SettleResult is one finalizer run.
 type SettleResult struct {
@@ -249,4 +265,63 @@ func (s *Service) GetNotification(ctx context.Context, a tenant.Actor, appID, id
 		return trigger.NotificationView{}, fmt.Errorf("get notification: %w", err)
 	}
 	return trigger.NotificationViewOf(n, evs), nil
+}
+
+// ---- console operations (ADR-017 §8: developer and up)
+
+// ErrUnavailable means cancel and replay aren't wired in this process.
+var ErrUnavailable = errors.New("runs: operations unavailable")
+
+// principal acts in the target's own environment of the application.
+func principal(tid store.TenantID, appID, envID uuid.UUID) auth.Principal {
+	return auth.Principal{TenantID: tid, ApplicationID: appID, EnvironmentID: envID}
+}
+
+func actorOf(a tenant.Actor) audit.Actor {
+	return audit.Actor{Type: store.ActorUser, ID: a.ID.String()}
+}
+
+// Cancel cancels one of the application's runs, as the data-plane cancel
+// does, audited as the console user.
+func (s *Service) Cancel(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (View, error) {
+	if err := require(a, rbac.OperateNotifications); err != nil {
+		return View{}, err
+	}
+	if s.ops == nil {
+		return View{}, ErrUnavailable
+	}
+	r, err := s.st.Runs().Get(ctx, a.TenantID, id)
+	if err != nil {
+		return View{}, fmt.Errorf("cancel run: %w", err)
+	}
+	if r.ApplicationID != appID {
+		return View{}, fmt.Errorf("cancel run: %w", store.ErrNotFound)
+	}
+	if _, err := s.ops.CancelRunAs(ctx, principal(a.TenantID, appID, r.EnvironmentID), id, actorOf(a)); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, a, appID, id)
+}
+
+// Replay replays one of the application's notifications, as the
+// data-plane replay does, audited as the console user.
+func (s *Service) Replay(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (trigger.NotificationView, error) {
+	if err := require(a, rbac.OperateNotifications); err != nil {
+		return trigger.NotificationView{}, err
+	}
+	if s.ops == nil {
+		return trigger.NotificationView{}, ErrUnavailable
+	}
+	n, err := s.st.Notifications().Get(ctx, a.TenantID, id)
+	if err != nil {
+		return trigger.NotificationView{}, fmt.Errorf("replay: %w", err)
+	}
+	if n.ApplicationID != appID {
+		return trigger.NotificationView{}, fmt.Errorf("replay: %w", store.ErrNotFound)
+	}
+	v, err := s.ops.ReplayAs(ctx, principal(a.TenantID, appID, n.EnvironmentID), id, actorOf(a))
+	if err != nil {
+		return trigger.NotificationView{}, err
+	}
+	return v, nil
 }

@@ -98,7 +98,9 @@ var sweepBodies = map[string]func(ids map[string]string) any{
 	"GET /applications/:application_id/metrics":                        nil,
 	"GET /applications/:application_id/failures":                       nil,
 	"GET /usage": nil,
-	"GET /applications/:application_id/alert-rules": nil,
+	"POST /applications/:application_id/runs/:run_id/cancel":                   nil,
+	"POST /applications/:application_id/notifications/:notification_id/replay": nil,
+	"GET /applications/:application_id/alert-rules":                            nil,
 	"POST /applications/:application_id/alert-rules": func(map[string]string) any {
 		return map[string]any{"name": "x", "metric": "failure_rate", "threshold": 0.5, "window_minutes": 60, "workflow": "order"}
 	},
@@ -302,6 +304,12 @@ func TestBOLASweep(t *testing.T) {
 	require.Equal(t, 200, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"name":"Failures"`)
 	assert.Contains(t, rec.Body.String(), `"threshold":0.2`)
+
+	// A's run was not canceled and its notification not replayed.
+	rec = e.do(call{method: "GET", path: appPath + "/runs/" + a["run_id"], token: ownerA})
+	require.Equal(t, 200, rec.Code)
+	assert.NotContains(t, rec.Body.String(), `"status":"canceled"`)
+	assert.Contains(t, rec.Body.String(), `"total":1`, "no replay added to A's run")
 
 	// A's brand and policy were never written (defaults, updated_at null).
 	rec = e.do(call{method: "GET", path: base + "/brand", token: ownerA})

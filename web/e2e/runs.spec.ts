@@ -1,0 +1,89 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { asClient, joinAs, shopApp, uniq } from "./helpers";
+
+test.skip(!process.env.WEB_URL, "run journeys need the full stack: set WEB_URL (make web-e2e-stack)");
+test.beforeEach(async ({ context }) => asClient(context));
+
+const section = (page: Page, name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });
+
+test("runs explorer, run detail, timeline and replay against real dispatch", async ({ page, baseURL }) => {
+  test.setTimeout(150_000); // the run-status finalizer runs every minute
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
+  const email = uniq("rcpt");
+  const run = await trigger({ payload: { id: "A-1" }, recipients: [{ id: "good", email }, { id: "noemail" }] });
+
+  await page.goto(`${base}/runs`);
+  await expect(page.getByRole("link", { name: run.run_id })).toBeVisible();
+  await page.getByLabel("Workflow").selectOption("order_shipped");
+  await page.getByRole("button", { name: "Filter" }).click();
+  await expect(page.getByRole("link", { name: run.run_id })).toBeVisible();
+  await page.getByLabel("Status").selectOption("canceled");
+  await page.getByRole("button", { name: "Filter" }).click();
+  await expect(page.getByText("No runs match.")).toBeVisible();
+
+  await page.goto(`${base}/runs/${run.run_id}`);
+  await expect(page.getByText("Updating every 5 seconds")).toBeVisible(); // unsettled: polling
+  const failedRow = page.getByRole("listitem").filter({ hasText: "recipient noemail" });
+  await expect(failedRow.getByText("recipient_missing")).toBeVisible();
+  // The good one is dispatched (mock vendor) while the page refreshes itself.
+  await expect(page.getByRole("listitem").filter({ hasText: "recipient good" }).getByText(/^(sent|delivered)$/i)).toBeVisible({ timeout: 20_000 });
+
+  // The failed notification's timeline: masked recipient, the error, no payload.
+  await failedRow.getByRole("link").click();
+  await expect(page.getByText("recipient_missing").first()).toBeVisible();
+  await expect(page.getByText(/rejected/).first()).toBeVisible();
+  const goodID = run.notifications.find((n: { recipient_ref: string }) => n.recipient_ref === "good").id;
+  await page.goto(`${base}/notifications/${goodID}`);
+  await expect(page.getByText(/\*\*\*/).first()).toBeVisible();
+  expect(await page.content()).not.toContain(email); // the raw address never appears
+  expect(await page.content()).not.toContain("A-1"); // nor the payload
+  await expect(page.getByRole("button", { name: "Replay" })).toHaveCount(0); // a sent notification isn't replayable
+
+  // Replay the failed one from the console: a new notification linked to it.
+  const failedID = run.notifications.find((n: { recipient_ref: string }) => n.recipient_ref === "noemail").id;
+  await page.goto(`${base}/notifications/${failedID}`);
+  await section(page, "Replay").getByRole("button", { name: "Replay" }).click();
+  await expect(page.getByRole("link", { name: failedID })).toBeVisible(); // "Replay of"
+  expect(new URL(page.url()).pathname).not.toContain(failedID);
+
+  // The finalizer settles the run; the page stops polling.
+  await page.goto(`${base}/runs/${run.run_id}`);
+  await expect(page.getByText(/partially failed/i).first()).toBeVisible({ timeout: 100_000 });
+  await expect(page.getByText("Updating every 5 seconds")).toHaveCount(0);
+});
+
+test("cancel a scheduled run from the console", async ({ page, baseURL }) => {
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
+  const at = new Date(Date.now() + 3600_000).toISOString();
+  const run = await trigger({ payload: { id: "S-1" }, schedule_at: at, recipients: [{ email: uniq("sched") }, { email: uniq("sched") }] });
+  await page.goto(`${base}/runs/${run.run_id}`);
+  await expect(page.getByText(/Scheduled for/)).toBeVisible();
+  await section(page, "Cancel").getByRole("button", { name: "Cancel run" }).click();
+  // Canceling settles the run: the page re-renders with the outcome.
+  await expect(page.getByRole("heading", { name: "Cancel" })).toHaveCount(0);
+  await expect(page.getByText(/2: 0 delivered, 0 sent, 0 failed, 0 pending, 2 canceled/)).toBeVisible();
+  await expect(page.getByText("canceled").first()).toBeVisible();
+});
+
+test("viewers see runs but can't cancel or replay", async ({ page, browser, baseURL }) => {
+  const { tid, base, trigger } = await shopApp(page, baseURL!, "Runs Co");
+  const run = await trigger({ payload: { id: "V-1" }, schedule_at: new Date(Date.now() + 3600_000).toISOString(), recipients: [{ id: "x" }] });
+  const { page: p, context: b } = await joinAs(page, browser, baseURL!, tid, "Runs Co", "viewer");
+  await p.goto(`${base}/runs/${run.run_id}`);
+  await expect(p.getByRole("heading", { name: `Run ${run.run_id}` })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Cancel run" })).toHaveCount(0);
+  await p.goto(`${base}/notifications/${run.notifications[0].id}`);
+  await expect(p.getByRole("button", { name: "Replay" })).toHaveCount(0);
+  await b.close();
+});
+
+test("run pages have no accessibility violations", async ({ page, baseURL }) => {
+  const { base, trigger } = await shopApp(page, baseURL!, "Runs Co");
+  const run = await trigger({ payload: { id: "X-1" }, recipients: [{ id: "r", email: uniq("axe") }, { id: "none" }] });
+  for (const path of [`${base}/runs`, `${base}/runs/${run.run_id}`, `${base}/notifications/${run.notifications[1].id}`]) {
+    await page.goto(path);
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${path} ${v.id}: ${v.help}`)).toEqual([]);
+  }
+});

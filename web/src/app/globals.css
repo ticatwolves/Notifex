@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+/* Dark ops-console palette (ADR-017 §6). Contrast pairs meet WCAG 2.2 AA. */
+@theme {
+  --color-bg: #0b0f14;
+  --color-panel: #121821;
+  --color-panel-2: #18202b;
+  --color-border: #263241;
+  --color-fg: #e6edf3;
+  --color-muted: #9aa7b4;
+  --color-accent: #58a6ff;
+  --color-ok: #3fb950;
+  --color-warn: #d29922;
+  --color-bad: #f85149;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Chart roles (dataviz reference palette, dark steps; validated on the
+   console's chart surface #121821: lightness band, chroma, adjacent CVD
+   ΔE ≥ 8.4, normal-vision ΔE ≥ 19.3, contrast ≥ 3:1). Fixed order, never
+   cycled: a 9th group folds into "Other". */
+:root {
+  --chart-surface: #121821;
+  --chart-grid: #263241;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+}

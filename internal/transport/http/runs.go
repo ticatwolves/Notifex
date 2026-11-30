@@ -20,6 +20,8 @@ type RunsAdmin interface {
 	List(ctx context.Context, a tenant.Actor, appID uuid.UUID, q runs.Query) ([]runs.Summary, error)
 	Get(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (runs.View, error)
 	GetNotification(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (trigger.NotificationView, error)
+	Cancel(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (runs.View, error)
+	Replay(ctx context.Context, a tenant.Actor, appID, id uuid.UUID) (trigger.NotificationView, error)
 }
 
 var runStatuses = map[string]store.RunStatus{
@@ -172,6 +174,32 @@ func registerRuns(one *gin.RouterGroup, rs RunsAdmin) {
 			return
 		}
 		c.JSON(http.StatusOK, runJSON(v.RunView))
+	})
+	// Console cancel and replay (ADR-017 §8): the data-plane rules and
+	// errors (dataError), authorized by notifications.operate.
+	app.POST("/runs/:run_id/cancel", func(c *gin.Context) {
+		id, ok := pathIDs(c, pApp, pRun)
+		if !ok {
+			return
+		}
+		v, err := rs.Cancel(c.Request.Context(), actor(c), id[0], id[1])
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, runJSON(v.RunView))
+	})
+	app.POST("/notifications/:notification_id/replay", func(c *gin.Context) {
+		id, ok := pathIDs(c, pApp, pNotif)
+		if !ok {
+			return
+		}
+		v, err := rs.Replay(c.Request.Context(), actor(c), id[0], id[1])
+		if err != nil {
+			dataError(c, err)
+			return
+		}
+		c.JSON(http.StatusAccepted, notificationJSON(v))
 	})
 	app.GET("/notifications/:notification_id", func(c *gin.Context) {
 		id, ok := pathIDs(c, pApp, pNotif)

@@ -298,8 +298,19 @@ func TestReads(t *testing.T) {
 
 	usage, err := e.svc.Usage(ctx, owner, e.now.Truncate(24*time.Hour), e.now.Truncate(24*time.Hour))
 	require.NoError(t, err)
-	require.Len(t, usage, 1)
-	assert.Equal(t, int64(2), usage[0].Count)
+	require.Len(t, usage.Days, 1)
+	assert.Equal(t, int64(2), usage.Days[0].Count)
+	// Today's platform SMS against the tenant's limit (ADR-017 §8).
+	assert.Equal(t, rollup.PlatformSMS{}, usage.PlatformSMS, "no limit, nothing reserved")
+	limit := 50
+	_, err = e.st.Tenants().Update(ctx, w.tid, store.TenantPatch{PlatformSMSDailyLimit: &limit})
+	require.NoError(t, err)
+	ok, err := e.st.SMSLimits().Reserve(ctx, w.tid, e.now, 12, limit)
+	require.NoError(t, err)
+	require.True(t, ok)
+	usage, err = e.svc.Usage(ctx, owner, e.now.Truncate(24*time.Hour), e.now.Truncate(24*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, rollup.PlatformSMS{Limit: 50, UsedToday: 12, Remaining: 38}, usage.PlatformSMS)
 	_, err = e.svc.Usage(ctx, viewer, e.now, e.now)
 	require.ErrorIs(t, err, tenant.ErrForbidden, "usage is admin/owner")
 
@@ -312,7 +323,8 @@ func TestReads(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 	usage, err = e.svc.Usage(ctx, stranger, e.now.Truncate(24*time.Hour), e.now)
 	require.NoError(t, err)
-	assert.Empty(t, usage)
+	assert.Empty(t, usage.Days)
+	assert.Equal(t, 0, usage.PlatformSMS.UsedToday, "another tenant's SMS count is its own")
 	// The store's reads are tenant-scoped on their own, even given this app's id.
 	rows, err := e.st.Rollups().Metrics(ctx, w2.tid, store.MetricsQuery{ApplicationID: w.app.ID, From: h.Add(-time.Hour), To: h.Add(time.Hour)})
 	require.NoError(t, err)

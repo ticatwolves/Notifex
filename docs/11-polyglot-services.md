@@ -105,12 +105,14 @@ CMD ["node", "server.js"]
 Config is 12-factor env vars + SSM/Secrets Manager references in task definitions. Same binaries run locally and in AWS.
 
 ## Frontend ↔ backend rules (Next.js)
+The console's architecture is ADR-017 (Phase 6); where this section and ADR-017 differ, ADR-017 wins.
 - The browser talks only to the Next.js app and, for the public data plane docs/examples, to the documented API.
-- Server components and route handlers call the Go API with the user's session; the Go API remains the only authority for authorization (UI hiding is cosmetic).
+- Server components read and server actions write, calling the Go API with the user's session on an internal URL; the browser never calls the Go API (ADR-017 §1). The Go API remains the only authority for authorization (UI hiding is cosmetic).
 - Generate the typed client from OpenAPI; never hand-write API types.
 - Sessions (ADR-011): opaque server-side session tokens (`nfs_…`), not JWTs. The web app keeps the token in a `__Host-` HttpOnly, Secure, SameSite=Lax cookie and forwards it as a bearer token. The web app enforces CSRF on mutations (Origin check + double-submit).
 - Next.js 16/React 19: async `params`, `cookies()`, `headers()`; no `fetch` of internal URLs from client components; no secrets in `NEXT_PUBLIC_*`.
 - Template preview renders in a sandboxed iframe (`sandbox`, no scripts) with a strict CSP.
+- No shared caching of tenant data: every API call `no-store`, every console route rendered per request (ADR-017 §3).
 
 ## Quality gates per runtime (in CI)
 - Go: `go vet`, `golangci-lint`, `go test -race`, `govulncheck`, gosec.
