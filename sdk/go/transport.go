@@ -76,7 +76,7 @@ func (c *Client) do(ctx context.Context, r request, out any) error {
 			return fmt.Errorf("notifex: build request: %w", err)
 		}
 		req.Header.Set("Authorization", "Bearer "+c.key)
-		req.Header.Set("Notifex-Client", "sdk:go/"+Version)
+		req.Header.Set("Notifex-Client", c.client)
 		req.Header.Set("User-Agent", "notifex-go/"+Version)
 		req.Header.Set("Accept", "application/json")
 		if body != nil {

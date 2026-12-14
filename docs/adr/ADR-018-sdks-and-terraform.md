@@ -120,3 +120,28 @@ Tenants call Notifex from their backends today with raw HTTP or the gRPC stubs. 
 - **Contract test with `jsonschema`:** a 2020-12 validator with a registry holding the spec resolves its `$ref`s and checks each request's path, query, headers and body, and each fixture response. Three contract-breaking mutations each fail it.
 - **CI:** job `sdk-python` installs `uv` 0.12.15 from PyPI (pinned, no third-party action), runs `make sdk-python-check` (lock current, ruff, formatting, mypy strict on sources and tests, tests, build), then the tests on Python 3.10. `web-e2e` runs `make sdk-python-integration`.
 - **Tested:** 42 unit and contract tests (also run on Python 3.10.21 locally), and two integration tests against the stack (sync, every operation; async, trigger and read), with runs labelled `sdk:python`. **Mutation checks:** 23 of 23 fail a test. The first run found two gaps, now closed: a backoff test that sampled only twice (so a wrong cap could pass by chance), and no check that the default HTTP clients refuse redirects (every test injected its own client).
+
+## Amendment (2026-12-14, Phase 7 slice 6): Terraform provider as built
+- **Verified before building:**
+  - plugin framework v1.19.0 implements actions (`Invoke` with progress events, `ModifyPlan`, `Configure`, `ValidateConfig`);
+  - Terraform 1.17.2 plans, applies and `-invoke`s them;
+  - `terraform-plugin-testing` v1.16.0 has no dedicated action step, but an action attached with `action_trigger` runs during a normal test apply, so acceptance tests drive it through the built-in `terraform_data`.
+- **Module `terraform-provider-notifex`** (`go 1.25.8`, the test framework's floor; users run a binary, so this never reaches them). Registry address `registry.terraform.io/notifex/notifex` is a placeholder.
+- **Built on the Go SDK** (`replace ../sdk/go`), inheriting retries, idempotency handling and guardrails. The SDK gained `WithClientName`, so the provider sends `Notifex-Client: terraform/<version>`.
+- **`notifex_workflow`** reads `GET /v1/workflows/{key}`. Missing and not-exposed workflows fail with actionable messages.
+- **`notifex_trigger_workflow`:**
+  - `ValidateConfig` checks JSON, `wait_for` and `wait_timeout` without the API.
+  - `ModifyPlan` reads the workflow and fails the plan on not found, not exposed, not active, a channel outside the workflow, or a payload that breaks its JSON Schema. It uses the server's validator (`santhosh-tekuri/jsonschema/v6`) under a fixed `urn:` id, so no local path appears in messages and no remote `$ref` is fetched.
+  - `Invoke` triggers with the derived key (sha256 of workflow, recipients, payload and sorted channels; `idempotency_key` overrides it) and optionally waits for `sent`/`delivered`, polling every 2 s up to `wait_timeout`.
+  - `fail_on_error = false` turns API errors, rejections and wait failures into warnings.
+- **Found while building:**
+  - schema errors first included the working directory's path, so the schema now gets a fixed `urn:` id;
+  - API errors without a tailored message repeated the request id;
+  - a workflow deactivated between plan and apply now has its own message.
+- **Dev tooling:** `cmd/seed -terraform` issues a terraform key and exposes the seeded workflow.
+- **CI:** job `terraform-provider` runs `make tf-provider-check`: tidy, vet, lint, unit and race tests, and the acceptance tests on Terraform 1.17.2 and on the 1.14.0 minimum. Terraform comes from `hc-install`, which verifies HashiCorp's signature, so no third-party setup action is needed. `web-e2e` runs `make tf-provider-integration`.
+- **Tested:**
+  - unit: key derivation (stable across key and channel order, changes with any input), payload parsing, schema checks (messages without locations, no remote refs);
+  - acceptance with real Terraform against a mock API: data source outputs; the trigger on apply with the right headers, body and derived key; six plan-time failures, each with nothing sent; `fail_on_error` both ways, including a rejected notification and a 503 retried to success; `wait_for` until sent and its timeout; the key override;
+  - against the stack: `examples/deploy` plans, applies and waits until sent; the run is labelled `terraform`; re-invoking an identical trigger returns the same run.
+  - **Mutation checks:** 15 of 15 fail a test. Four were first written in a form that didn't compile; they were rewritten and rerun.

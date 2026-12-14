@@ -191,6 +191,20 @@ jobs:
         working-directory: sdk/python
         run: uv run --isolated --python 3.10 --with pytest --with pytest-asyncio --with jsonschema --with pyyaml pytest -q -p no:cacheprovider
 
+  terraform-provider:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: terraform-provider-notifex/go.mod
+      - uses: actions/cache@v6
+        with:
+          path: bin
+          key: tools-${{ runner.os }}-${{ hashFiles('Makefile') }}
+      - name: Provider gate (vet, lint, unit and acceptance tests on Terraform latest and 1.14)
+        run: make tf-provider-check
+
   web-e2e:
     runs-on: ubuntu-24.04
     needs: [web]
@@ -228,6 +242,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Python SDK against the stack (every operation, mock vendors)
         run: make sdk-python-integration
+      - name: Terraform provider against the stack (example config, real Terraform)
+        run: make tf-provider-integration
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=300 api web

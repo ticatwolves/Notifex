@@ -54,4 +54,13 @@ func TestSeedIsIdempotentAndTriggerable(t *testing.T) {
 	ten, err := st.Tenants().Get(ctx, b.Tenant.ID)
 	require.NoError(t, err)
 	assert.Equal(t, devseed.SeedSMSDailyLimit, ten.PlatformSMSDailyLimit)
+
+	// Terraform mode: a terraform key and the workflow exposed to it.
+	assert.False(t, b.Workflow.ExposedToTerraform)
+	assert.Equal(t, store.KeyBackend, b.APIKey.Key.Kind)
+	o.Terraform = true
+	c, err := devseed.Run(ctx, st, kp, h, o)
+	require.NoError(t, err)
+	assert.Equal(t, store.KeyTerraform, c.APIKey.Key.Kind)
+	assert.True(t, c.Workflow.ExposedToTerraform)
 }

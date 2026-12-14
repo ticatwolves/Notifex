@@ -516,3 +516,14 @@ func TestBackoffBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestClientName(t *testing.T) {
+	s := newServer(t, jsonResp(202, acceptedBody))
+	c, _ := client(t, s, WithClientName("terraform/0.1.0"))
+	if _, err := c.Trigger(context.Background(), trig()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.calls()[0].header.Get("Notifex-Client"); got != "terraform/0.1.0" {
+		t.Errorf("Notifex-Client = %q", got)
+	}
+}

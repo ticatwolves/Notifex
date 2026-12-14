@@ -13,6 +13,10 @@ PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 SQUAWK_VERSION        := 2.74.0
 VACUUM_VERSION        := v0.43.0
 OAPI_CODEGEN_VERSION  := v2.9.0
+HC_INSTALL_VERSION    := v0.9.4
+# Terraform for the provider's tests; 1.14.0 is the oldest with actions (ADR-018).
+TERRAFORM_VERSION     := 1.17.2
+TERRAFORM_MIN_VERSION := 1.14.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -28,6 +32,8 @@ BUF           := $(BIN)/buf-$(BUF_VERSION)
 PROTO_PLUGINS := $(BIN)/protoc-plugins-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)
 VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
 OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
+HC_INSTALL    := $(BIN)/hc-install-$(HC_INSTALL_VERSION)
+TERRAFORM     := $(BIN)/terraform-$(TERRAFORM_VERSION)/terraform
 
 .PHONY: help
 help: ## Show targets
@@ -143,6 +149,16 @@ sdk-python-integration: ## Python SDK against the local stack (make dev): seeds 
 	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-py-it -owner sdk-py-it@example.com -key-only) && \
 	  cd sdk/python && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key uv run pytest -q tests/test_integration.py
 
+.PHONY: tf-provider-check
+tf-provider-check: $(TERRAFORM) $(GOLANGCI_LINT) ## Terraform provider gate: vet, lint, unit + acceptance tests on Terraform latest and the 1.14 minimum
+	cd terraform-provider-notifex && go mod tidy -diff && go vet ./... && $(GOLANGCI_LINT) run --config ../.golangci.yml ./... && \
+	  TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TERRAFORM) go test -race -count=1 ./... && \
+	  TF_ACC=1 TF_ACC_TERRAFORM_VERSION=$(TERRAFORM_MIN_VERSION) go test -count=1 -run TestAcc ./...
+
+.PHONY: tf-provider-integration
+tf-provider-integration: $(TERRAFORM) ## Terraform provider against the local stack (make dev): example config, real Terraform
+	PATH=$(dir $(TERRAFORM)):$$PATH LOCAL_DATABASE_URL='$(LOCAL_DATABASE_URL)' terraform-provider-notifex/scripts/stack-test.sh
+
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
 	cd web && npm run check:api && npm run lint && npm run typecheck && npm test && \
@@ -253,6 +269,16 @@ $(OAPI_CODEGEN):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
 	mv $(BIN)/oapi-codegen $@
+
+$(HC_INSTALL):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/hashicorp/hc-install/cmd/hc-install@$(HC_INSTALL_VERSION)
+	mv $(BIN)/hc-install $@
+
+# hc-install verifies HashiCorp's signature on the release.
+$(TERRAFORM): $(HC_INSTALL)
+	@mkdir -p $(dir $@)
+	$(HC_INSTALL) install -version $(TERRAFORM_VERSION) -path $(dir $@) terraform
 
 $(BUF):
 	@mkdir -p $(BIN)

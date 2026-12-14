@@ -52,6 +52,7 @@ type config struct {
 	hc           *http.Client
 	timeout      time.Duration
 	retry        RetryPolicy
+	client       string
 }
 
 // Option configures a Client.
@@ -71,6 +72,11 @@ func WithHTTPClient(hc *http.Client) Option { return func(c *config) { c.hc = hc
 // Bound a whole call, retries included, with the context.
 func WithTimeout(d time.Duration) Option { return func(c *config) { c.timeout = d } }
 
+// WithClientName replaces the Notifex-Client header ("sdk:go/<Version>"),
+// for Notifex's own tools built on this SDK, such as the Terraform provider
+// ("terraform/0.1.0"). The API only uses it to label runs (ADR-018 §3).
+func WithClientName(name string) Option { return func(c *config) { c.client = name } }
+
 // WithRetry replaces the retry policy; zero fields keep their defaults.
 func WithRetry(p RetryPolicy) Option { return func(c *config) { c.retry = p } }
 
@@ -80,6 +86,8 @@ type Client struct {
 	key   string // never logged, printed or put in an error
 	hc    *http.Client
 	retry RetryPolicy
+	// client is the Notifex-Client header value.
+	client string
 	// Test seams.
 	sleep  func(d time.Duration, done <-chan struct{}) bool
 	newKey func() string
@@ -92,7 +100,8 @@ var ErrConfig = errors.New("notifex: invalid configuration")
 // New returns a Client. It fails when the key or base URL is missing, or
 // when the base URL is plain http to anything but localhost.
 func New(opts ...Option) (*Client, error) {
-	cfg := config{key: os.Getenv(EnvAPIKey), baseURL: os.Getenv(EnvBaseURL), retry: DefaultRetryPolicy, timeout: 30 * time.Second}
+	cfg := config{key: os.Getenv(EnvAPIKey), baseURL: os.Getenv(EnvBaseURL), retry: DefaultRetryPolicy, timeout: 30 * time.Second,
+		client: "sdk:go/" + Version}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -107,7 +116,7 @@ func New(opts ...Option) (*Client, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: cfg.timeout}
 	}
-	return &Client{base: base, key: strings.TrimSpace(cfg.key), hc: hc, retry: withDefaults(cfg.retry),
+	return &Client{base: base, key: strings.TrimSpace(cfg.key), hc: hc, retry: withDefaults(cfg.retry), client: cfg.client,
 		sleep: sleepCtx, newKey: newUUIDv7, now: time.Now}, nil
 }
 

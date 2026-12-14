@@ -33,6 +33,7 @@ func run() int {
 	env := flag.String("env", "dev", "environment: dev | staging | prod")
 	apiURL := flag.String("api", "http://localhost:8080", "API base URL for the printed curl command")
 	keyOnly := flag.Bool("key-only", false, "print only the API key (for scripts such as make load-smoke)")
+	terraform := flag.Bool("terraform", false, "issue a terraform key and expose the workflow to Terraform (ADR-018)")
 	flag.Parse()
 
 	cfg, err := config.Load("seed", app.Version)
@@ -66,7 +67,7 @@ func run() int {
 	defer func() { _ = sqlDB.Close() }()
 
 	res, err := devseed.Run(ctx, entstore.New(sqlDB), kp, hasher, devseed.Options{
-		TenantSlug: *slug, OwnerEmail: *email, AppKey: *appKey, Env: store.EnvironmentName(*env),
+		TenantSlug: *slug, OwnerEmail: *email, AppKey: *appKey, Env: store.EnvironmentName(*env), Terraform: *terraform,
 	})
 	if err != nil {
 		log.Error("seed failed", slog.Any("error", err))
