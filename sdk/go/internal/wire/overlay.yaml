@@ -1,0 +1,7 @@
+# Applied at generation time only; api/openapi.yaml is unchanged. Email
+# addresses become plain strings so the SDK needs no runtime dependency.
+overlay: 1.0.0
+info: { title: Go SDK wire types, version: 1.0.0 }
+actions:
+  - target: $..[?(@.format == 'email')].format
+    remove: true

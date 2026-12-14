@@ -1,0 +1,12 @@
+# Wire types for the Go SDK's data-plane operations (ADR-018 §4), generated
+# from api/openapi.yaml: `make sdk-go-gen`. Internal: the public API is the
+# hand-written types in package notifex.
+package: wire
+generate:
+  models: true
+output-options:
+  include-operation-ids: [getWhoami, trigger, getDataPlaneWorkflow, listRuns, getRun, cancelRun, getNotification, replayNotification]
+  name-normalizer: ToCamelCaseWithInitialisms
+  overlay:
+    path: overlay.yaml
+output: types.gen.go

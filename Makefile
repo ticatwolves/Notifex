@@ -12,6 +12,7 @@ PROTOC_GEN_GO_VERSION      := v1.36.12
 PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 SQUAWK_VERSION        := 2.74.0
 VACUUM_VERSION        := v0.43.0
+OAPI_CODEGEN_VERSION  := v2.9.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -26,6 +27,7 @@ GOVULNCHECK   := $(BIN)/govulncheck-$(GOVULNCHECK_VERSION)
 BUF           := $(BIN)/buf-$(BUF_VERSION)
 PROTO_PLUGINS := $(BIN)/protoc-plugins-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)
 VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
+OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
 
 .PHONY: help
 help: ## Show targets
@@ -106,6 +108,21 @@ web-install: ## Install the console's pinned dependencies (npm ci)
 .PHONY: web-gen
 web-gen: ## Regenerate the console's typed API client from api/openapi.yaml
 	cd web && npm run gen:api
+
+.PHONY: sdk-go-gen
+sdk-go-gen: $(OAPI_CODEGEN) ## Regenerate the Go SDK's wire types from api/openapi.yaml
+	cd sdk/go/internal/wire && $(OAPI_CODEGEN) -config oapi-codegen.yaml ../../../../api/openapi.yaml
+
+.PHONY: sdk-go-check
+sdk-go-check: sdk-go-gen $(GOLANGCI_LINT) ## Go SDK gate: wire types match the spec, vet, lint, tests (race)
+	git diff --exit-code -- sdk/go/internal/wire/types.gen.go
+	cd sdk/go && go mod tidy -diff && go vet ./... && $(GOLANGCI_LINT) run --config ../../.golangci.yml ./... && go test -race -count=1 ./...
+	cd sdk/go/contract && go mod tidy -diff && go vet ./... && go test -race -count=1 ./...
+
+.PHONY: sdk-go-integration
+sdk-go-integration: ## Go SDK against the local stack (make dev): seeds a dev key, runs -tags integration
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-go-it -owner sdk-go-it@example.com -key-only) && \
+	  cd sdk/go && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key go test -tags integration -count=1 -run TestAgainstTheStack -v ./
 
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
@@ -212,6 +229,11 @@ $(VACUUM):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/daveshanley/vacuum@$(VACUUM_VERSION)
 	mv $(BIN)/vacuum $@
+
+$(OAPI_CODEGEN):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
+	mv $(BIN)/oapi-codegen $@
 
 $(BUF):
 	@mkdir -p $(BIN)
