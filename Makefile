@@ -124,6 +124,15 @@ sdk-go-integration: ## Go SDK against the local stack (make dev): seeds a dev ke
 	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-go-it -owner sdk-go-it@example.com -key-only) && \
 	  cd sdk/go && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key go test -tags integration -count=1 -run TestAgainstTheStack -v ./
 
+.PHONY: sdk-node-check
+sdk-node-check: ## Node SDK gate: generated types match the spec, typecheck, tests, build, npm audit
+	cd sdk/node && npm run check:gen && npm run typecheck && npm test && npm run build && npm audit --audit-level=high
+
+.PHONY: sdk-node-integration
+sdk-node-integration: ## Node SDK against the local stack (make dev): seeds a dev key, runs the integration test
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-node-it -owner sdk-node-it@example.com -key-only) && \
+	  cd sdk/node && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key npm run test:integration
+
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
 	cd web && npm run check:api && npm run lint && npm run typecheck && npm test && \

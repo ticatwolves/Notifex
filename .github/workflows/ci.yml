@@ -152,6 +152,30 @@ jobs:
           GOTOOLCHAIN: local
         run: go vet ./... && go test -count=1 ./...
 
+  sdk-node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: sdk/node/.nvmrc
+          cache: npm
+          cache-dependency-path: sdk/node/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: sdk/node
+      - name: Node SDK gate (types match the spec, typecheck, tests, build, npm audit)
+        run: make sdk-node-check
+      # The SDK promises Node >= 22 (ADR-018): test and load the build there too.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Node SDK on its minimum Node
+        working-directory: sdk/node
+        run: |
+          npx vitest run
+          node -e 'const { Notifex } = require("./dist/cjs/index.js"); new Notifex({ apiKey: "k", baseUrl: "https://api.example.com" })'
+          node --input-type=module -e 'import { Notifex } from "./dist/esm/index.js"; new Notifex({ apiKey: "k", baseUrl: "https://api.example.com" })'
+
   web-e2e:
     runs-on: ubuntu-24.04
     needs: [web]
@@ -179,6 +203,10 @@ jobs:
           go-version-file: go.mod
       - name: Go SDK against the stack (every operation, mock vendors)
         run: make sdk-go-integration
+      - run: npm ci --no-audit --no-fund
+        working-directory: sdk/node
+      - name: Node SDK against the stack (every operation, mock vendors)
+        run: make sdk-node-integration
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=300 api web
