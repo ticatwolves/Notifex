@@ -78,9 +78,10 @@ Reads need the key's `read` scope (`WhoAmI` needs none); trigger, cancel and rep
 
 ## Safety
 
-- The base URL must be `https`, except `localhost`, `127.0.0.1` and `[::1]`.
+- The base URL must be `https`, except `localhost`, `127.0.0.1` and `[::1]`. Redirects aren't followed (the default HTTP client stops at the first one, which comes back as an `*Error`), so the key is never sent on to another URL.
 - The API key never appears in errors, logs or a printed `Client`.
 - Recipients come back masked; payloads and rendered content are never returned.
+- The SDK has no dependencies beyond the standard library, so its security fixes come with your Go: build with a current patch release of a supported Go version (for example, Go 1.27.5 or later fixes GO-2026-7052 in HTTP/2).
 
 ## Development
 

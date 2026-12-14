@@ -527,3 +527,28 @@ func TestClientName(t *testing.T) {
 		t.Errorf("Notifex-Client = %q", got)
 	}
 }
+
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	var hits []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if r.URL.Path == "/v1/whoami" {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	c, err := New(WithBaseURL(srv.URL), WithAPIKey(testKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.WhoAmI(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusFound {
+		t.Fatalf("err %v, want a 302 *Error", err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("redirect followed: %v", hits)
+	}
+}

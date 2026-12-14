@@ -150,14 +150,20 @@ sdk-python-integration: ## Python SDK against the local stack (make dev): seeds 
 	  cd sdk/python && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key uv run pytest -q tests/test_integration.py
 
 .PHONY: tf-provider-check
-tf-provider-check: $(TERRAFORM) $(GOLANGCI_LINT) ## Terraform provider gate: vet, lint, unit + acceptance tests on Terraform latest and the 1.14 minimum
+tf-provider-check: $(TERRAFORM) $(GOLANGCI_LINT) $(GOVULNCHECK) ## Terraform provider gate: vet, lint, govulncheck, unit + acceptance tests on Terraform latest and the 1.14 minimum
 	cd terraform-provider-notifex && go mod tidy -diff && go vet ./... && $(GOLANGCI_LINT) run --config ../.golangci.yml ./... && \
+	  $(GOVULNCHECK) ./... && \
 	  TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TERRAFORM) go test -race -count=1 ./... && \
 	  TF_ACC=1 TF_ACC_TERRAFORM_VERSION=$(TERRAFORM_MIN_VERSION) go test -count=1 -run TestAcc ./...
 
 .PHONY: tf-provider-integration
 tf-provider-integration: $(TERRAFORM) ## Terraform provider against the local stack (make dev): example config, real Terraform
 	PATH=$(dir $(TERRAFORM)):$$PATH LOCAL_DATABASE_URL='$(LOCAL_DATABASE_URL)' terraform-provider-notifex/scripts/stack-test.sh
+
+.PHONY: clients-parity
+clients-parity: $(TERRAFORM) ## REST, Go/Node/Python SDKs and the Terraform action give equivalent runs (make dev)
+	cd sdk/node && npm run build
+	PATH=$(dir $(TERRAFORM)):$$PATH LOCAL_DATABASE_URL='$(LOCAL_DATABASE_URL)' sdk/parity-test.sh
 
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit

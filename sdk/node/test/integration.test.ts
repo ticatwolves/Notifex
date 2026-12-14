@@ -8,7 +8,7 @@ import { ErrorCodes, Notifex, NotifexError, type TriggerInput } from "../src/ind
 const run = process.env["NOTIFEX_API_KEY"] && process.env["NOTIFEX_API_URL"] ? describe : describe.skip;
 
 run("against the stack", () => {
-  it("every operation", { timeout: 120_000 }, async () => {
+  it("every operation", { timeout: 240_000 }, async () => {
     const c = new Notifex();
     const me = await c.whoami();
     expect(me.apiKeyPrefix).toHaveLength(12);
@@ -31,13 +31,15 @@ run("against the stack", () => {
     expect(again.runId).toBe(res.runId);
 
     let sentId: string | undefined;
-    for (let i = 0; i < 60 && !sentId; i++) {
+    // Longer than the queue's 60 s visibility timeout: right after a dispatcher restart,
+    // a message handed to the dead consumer's long poll reappears only then.
+    for (let i = 0; i < 120 && !sentId; i++) {
       const r = await c.getRun(res.runId);
       expect(r.source).toBe("sdk:node");
       sentId = r.notifications.find((n) => n.recipientRef === "with-email" && (n.status === "sent" || n.status === "delivered"))?.id;
       if (!sentId) await new Promise((ok) => setTimeout(ok, 1000));
     }
-    expect(sentId, "sent within 60 s").toBeDefined();
+    expect(sentId, "sent within 120 s").toBeDefined();
     const n = await c.getNotification(sentId!);
     expect(n.recipientMasked).not.toBe("");
     expect(n.events.length).toBeGreaterThan(0);

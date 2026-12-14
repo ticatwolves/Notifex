@@ -26,6 +26,9 @@ make down
 - **Phase 2:** workflows, channel actions and templates with a sandboxed Handlebars-subset renderer and preview (ADR-012); brand profiles and sending policies; channel credentials, platform and BYO, with write-only encrypted secrets (ADR-013).
 - **Phase 4:** delivery receipts (a monotonic receipt state machine billing on delivery, platform SES events over SNS → SQS, signed BYO callbacks for SendGrid, Twilio, SES-over-SNS and WhatsApp, the 72 h `sent_unconfirmed` sweeper, platform-email reputation suspension); push via FCM and APNs; WhatsApp Cloud API template messages; Outlook via Microsoft Graph and Teams via Workflows; the gRPC `NotifexService` (`Trigger`, `TriggerBatch`, `GetRun`, `GetNotification`) on the same service layer as REST (ADR-015).
 - **Phase 3:** trigger intake (`POST /v1/trigger`, idempotency, config snapshots, encrypted payloads, atomic platform-SMS reservation, one-transaction accept with the outbox); SQS queues with the outbox relay and a leader-elected scheduler; the dispatcher (claim with lease, quiet hours and rate limits, retries with backoff, billing in the same transaction); channel adapters for SES, SNS, SendGrid, SMTP, Twilio, Slack and signed webhooks behind an SSRF-guarded dialer (ADR-014). Locally the dispatcher sends to the mock vendor (`DISPATCH_VENDORS=mock`).
+- **Phase 5:** the observability product (ADR-016): run status and history, notification timelines, cancel and replay, rollups with metrics, failures and usage, gRPC event streaming, tenant alert rules, and enforced retention (payload purge, partition drop).
+- **Phase 6:** the Next.js console (ADR-017), a backend-for-frontend the browser alone talks to: auth, tenant administration, workflows and template editor with previews, channel credentials, runs and timelines, dashboards and alerts.
+- **Phase 7:** client SDKs for [Go](sdk/go), [Node.js](sdk/node) and [Python](sdk/python), and a [Terraform provider](terraform-provider-notifex) that triggers workflows (ADR-018); Terraform keys reach only workflows exposed to Terraform. See [sdk/README.md](sdk/README.md). Nothing is published yet.
 
 The contract is [api/openapi.yaml](api/openapi.yaml): operations marked `implemented` are served and contract-tested; `draft` ones are designed for later phases.
 
@@ -52,7 +55,11 @@ make image      # linux/arm64 core image
 make web-check  # console: typed-client drift, eslint, tsc, vitest, build, npm audit
 make web-e2e    # console Playwright smoke (security headers, guard, CSRF cookie, axe)
 make web-image  # linux/arm64 console image
+make sdk-go-check sdk-node-check sdk-python-check  # SDKs: spec drift, lint, types, unit + contract tests
+make tf-provider-check  # provider: lint, unit + acceptance tests (Terraform latest and 1.14)
 ```
+
+Against the local stack (`make dev`): `make sdk-go-integration sdk-node-integration sdk-python-integration tf-provider-integration clients-parity`.
 
 ## Ports
 

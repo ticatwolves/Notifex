@@ -1,6 +1,6 @@
 # ADR-018 — SDKs and the Terraform provider
 
-- **Status:** Proposed (2026-11-30). Phase 7 plan approved as proposed.
+- **Status:** Accepted (2026-12-14), as built in Phase 7; the slice amendments below record what was built. Plan approved 2026-11-30.
 - **Decider:** Shobhit
 - **Builds on:** ADR-009 (repo layout: `sdk/go` and the provider are their own modules), ADR-014 (trigger contract, idempotency, per-notification errors), ADR-016 (runs, cancel, replay), docs/03 §SDK contract, docs/12 §6 (Terraform)
 
@@ -145,3 +145,34 @@ Tenants call Notifex from their backends today with raw HTTP or the gRPC stubs. 
   - acceptance with real Terraform against a mock API: data source outputs; the trigger on apply with the right headers, body and derived key; six plan-time failures, each with nothing sent; `fail_on_error` both ways, including a rejected notification and a 503 retried to success; `wait_for` until sent and its timeout; the key override;
   - against the stack: `examples/deploy` plans, applies and waits until sent; the run is labelled `terraform`; re-invoking an identical trigger returns the same run.
   - **Mutation checks:** 15 of 15 fail a test. Four were first written in a form that didn't compile; they were rewritten and rerun.
+
+## Amendment (2026-12-14, Phase 7 slice 7): sweep
+- **Client parity** (`sdk/parity-test.sh`, `make clients-parity`, in CI's `web-e2e`):
+  - the same trigger goes through plain REST, the Go, Node and Python SDKs and the Terraform action against the stack;
+  - every notification must settle, and the runs must match: channel, recipient, outcome and error code for each notification, with each run labelled with its client;
+  - REST against gRPC stays covered by `TestParityWithREST`;
+  - a deliberate difference (one client dropping the phone number) makes it fail.
+
+  Triggers write no audit events (they are data plane), so there were none to compare; the plan's wording was wrong on that point.
+- **Found while writing the shared docs:** the Go SDK followed redirects (Go's default, up to 10). Go strips `Authorization` only when the host changes, so a same-host redirect would have resent the key. The default client now stops at the first redirect, which comes back as an `*Error`, as in Node and Python. Tested and mutation-checked.
+- **Docs:** `sdk/README.md` (choosing a client, the rules they share, key kinds), and the root README's built list. Phases 5 and 6 were missing from that list; they are added along with Phase 7. The new gate and stack targets are listed too.
+- **Security fix from the gate:** `govulncheck` reported GO-2026-7052, a new advisory about excessive CPU from many trailers in HTTP/2 handling. It affected `golang.org/x/net` v0.62.0 and the Go 1.27.4 standard library, and our code reaches the affected paths (the API server, vendor calls).
+  - **Root module:** requires Go 1.27.5 and `x/net` v0.64.0 (`x/crypto` moved to v0.60.0 with it).
+  - **Core image:** pinned to `golang:1.27.5` by digest. The old `golang:1.27` digest predated the fix, so built binaries would have kept the vulnerable standard library.
+  - **Provider:** builds with `toolchain go1.27.5` and `x/net` v0.64.0. The new `x/net` needs Go 1.26, so its `go` line moved from 1.25.8 to 1.26.0. `grpc` moved to v1.83.2: the framework's v1.79.3 carried GO-2026-6441, and v1.83.1 carried GO-2026-6443.
+  - **Gate:** `make tf-provider-check` now runs `govulncheck`.
+  - **Go SDK:** its only findings are in the standard library, which depends on the user's Go version. It has no dependencies of its own, and raising its minimum would break the Go 1.25 promise, so its README tells users to build with a patched Go.
+- **A dispatcher restart delays in-flight messages by up to the visibility timeout (found by a test, reproduced).** After the stack rebuild, one notification was sent exactly 60 s after it was published.
+  - **Cause:** the killed dispatcher still had a 20 s long-poll open. ElasticMQ handed it the message and then hid it for the 60 s visibility timeout before the new dispatcher could receive it. The dispatcher's counters showed one receive and no failed attempt.
+  - **Reproduced** by restarting the dispatcher and triggering at once: the send took 60.6 s.
+  - **This is at-least-once delivery as designed (ADR-004), not a Phase 7 regression.** The SDK integration tests waited exactly 60 s and so raced it; they now wait 120 s, and parity waits 150 s.
+  - **Phase 8 hand-off:** measure this on real SQS during deploys, and consider releasing in-flight messages on shutdown (visibility 0) or shorter long polls while draining.
+- **Not done, handed on:**
+  - publishing the SDKs and the provider: names, registries, accounts, provenance and signing are the owner's call;
+  - a default base URL once the production domain exists;
+  - a gRPC transport for the Go SDK;
+  - the CLI, GitHub Action and MCP server (docs/12 T3–T6);
+  - a trigger `dry_run` contract change;
+  - the full integration-credential model (caps, IP allowlists) with MCP;
+  - an OpenTofu check of the provider.
+

@@ -244,6 +244,8 @@ jobs:
         run: make sdk-python-integration
       - name: Terraform provider against the stack (example config, real Terraform)
         run: make tf-provider-integration
+      - name: Client parity (REST, Go/Node/Python SDKs, Terraform action give equivalent runs)
+        run: make clients-parity
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=300 api web

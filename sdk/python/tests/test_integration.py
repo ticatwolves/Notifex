@@ -38,7 +38,9 @@ def test_every_operation_sync() -> None:
         assert again.run_id == res.run_id
 
         sent_id = None
-        for _ in range(60):
+        # Longer than the queue's 60 s visibility timeout: right after a dispatcher restart,
+        # a message handed to the dead consumer's long poll reappears only then.
+        for _ in range(120):
             run = c.get_run(res.run_id)
             assert run.source == "sdk:python"
             sent_id = next(
@@ -52,7 +54,7 @@ def test_every_operation_sync() -> None:
             if sent_id:
                 break
             time.sleep(1)
-        assert sent_id, "sent within 60 s"
+        assert sent_id, "sent within 120 s"
         n = c.get_notification(sent_id)
         assert n.recipient_masked and n.events
 

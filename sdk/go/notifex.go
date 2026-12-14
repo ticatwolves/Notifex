@@ -65,7 +65,8 @@ func WithAPIKey(key string) Option { return func(c *config) { c.key = key } }
 // be https, except for localhost, 127.0.0.1 and [::1].
 func WithBaseURL(u string) Option { return func(c *config) { c.baseURL = u } }
 
-// WithHTTPClient sets the HTTP client (default: a client with a 30 s timeout).
+// WithHTTPClient sets the HTTP client (default: a client with a 30 s timeout
+// that never follows redirects). A client you pass is used as it is.
 func WithHTTPClient(hc *http.Client) Option { return func(c *config) { c.hc = hc } }
 
 // WithTimeout bounds each attempt when the default HTTP client is used.
@@ -114,7 +115,9 @@ func New(opts ...Option) (*Client, error) {
 	}
 	hc := cfg.hc
 	if hc == nil {
-		hc = &http.Client{Timeout: cfg.timeout}
+		// Never follow redirects: a 3xx comes back as an *Error, and the key is
+		// never sent on to wherever it points.
+		hc = &http.Client{Timeout: cfg.timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	return &Client{base: base, key: strings.TrimSpace(cfg.key), hc: hc, retry: withDefaults(cfg.retry), client: cfg.client,
 		sleep: sleepCtx, newKey: newUUIDv7, now: time.Now}, nil

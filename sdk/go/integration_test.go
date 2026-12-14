@@ -23,7 +23,7 @@ func TestAgainstTheStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 
 	me, err := c.WhoAmI(ctx)
@@ -65,7 +65,9 @@ func TestAgainstTheStack(t *testing.T) {
 
 	// The good notification is dispatched by the mock vendor.
 	var sentID string
-	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+	// Longer than the queue's 60 s visibility timeout: right after a dispatcher
+	// restart, a message handed to the dead consumer's long poll reappears only then.
+	for deadline := time.Now().Add(120 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
 		run, err := c.GetRun(ctx, res.RunID)
 		if err != nil {
 			t.Fatal(err)
@@ -83,7 +85,7 @@ func TestAgainstTheStack(t *testing.T) {
 		}
 	}
 	if sentID == "" {
-		t.Fatal("the notification wasn't sent within 60 s")
+		t.Fatal("the notification wasn't sent within 120 s")
 	}
 	n, err := c.GetNotification(ctx, sentID)
 	if err != nil || n.RecipientMasked == "" || len(n.Events) == 0 {
