@@ -133,6 +133,16 @@ sdk-node-integration: ## Node SDK against the local stack (make dev): seeds a de
 	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-node-it -owner sdk-node-it@example.com -key-only) && \
 	  cd sdk/node && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key npm run test:integration
 
+.PHONY: sdk-python-check
+sdk-python-check: ## Python SDK gate: lock current, lint, format, mypy strict, tests, build
+	cd sdk/python && uv lock --check && uv run ruff check src tests && uv run ruff format --check src tests && \
+	  uv run mypy src tests && uv run pytest -q && uv build --quiet
+
+.PHONY: sdk-python-integration
+sdk-python-integration: ## Python SDK against the local stack (make dev): seeds a dev key, runs the integration tests
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-py-it -owner sdk-py-it@example.com -key-only) && \
+	  cd sdk/python && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key uv run pytest -q tests/test_integration.py
+
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
 	cd web && npm run check:api && npm run lint && npm run typecheck && npm test && \

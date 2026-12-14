@@ -176,6 +176,21 @@ jobs:
           node -e 'const { Notifex } = require("./dist/cjs/index.js"); new Notifex({ apiKey: "k", baseUrl: "https://api.example.com" })'
           node --input-type=module -e 'import { Notifex } from "./dist/esm/index.js"; new Notifex({ apiKey: "k", baseUrl: "https://api.example.com" })'
 
+  sdk-python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install uv (pinned)
+        run: |
+          python3 -m pip install --user --break-system-packages uv==0.12.15
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Python SDK gate (lock current, lint, format, mypy strict, tests, build)
+        run: make sdk-python-check
+      # The SDK promises Python >= 3.10 (ADR-018): run the tests there too.
+      - name: Python SDK on its minimum Python
+        working-directory: sdk/python
+        run: uv run --isolated --python 3.10 --with pytest --with pytest-asyncio --with jsonschema --with pyyaml pytest -q -p no:cacheprovider
+
   web-e2e:
     runs-on: ubuntu-24.04
     needs: [web]
@@ -207,6 +222,12 @@ jobs:
         working-directory: sdk/node
       - name: Node SDK against the stack (every operation, mock vendors)
         run: make sdk-node-integration
+      - name: Install uv (pinned)
+        run: |
+          python3 -m pip install --user --break-system-packages uv==0.12.15
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Python SDK against the stack (every operation, mock vendors)
+        run: make sdk-python-integration
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=300 api web
