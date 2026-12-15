@@ -57,6 +57,7 @@ func TestValidate(t *testing.T) {
 		{name: "zero shutdown", mutate: func(c *Config) { c.ShutdownTimeout = 0 }, wantErr: "SHUTDOWN_TIMEOUT"},
 		{name: "sample ratio > 1", mutate: func(c *Config) { c.TraceSampleRatio = 1.5 }, wantErr: "SAMPLER_RATIO"},
 		{name: "sqs endpoint in prod", mutate: func(c *Config) { c.Env = EnvProd; c.SQSEndpoint = "http://x" }, wantErr: "SQS_ENDPOINT"},
+		{name: "kms endpoint in staging", mutate: func(c *Config) { c.Env = EnvStaging; c.KMSEndpoint = "http://x" }, wantErr: "KMS_ENDPOINT"},
 		{name: "local pepper in staging", mutate: func(c *Config) { c.Env = EnvStaging; c.APIKeyPepper = LocalDevAPIKeyPepper }, wantErr: "API_KEY_PEPPER"},
 		{name: "local pepper locally ok", mutate: func(c *Config) { c.APIKeyPepper = LocalDevAPIKeyPepper }},
 		{name: "local master key in prod", mutate: func(c *Config) { c.Env = EnvProd; c.LocalMasterKey = LocalDevLocalMasterKey }, wantErr: "NOTIFEX_LOCAL_MASTER_KEY"},

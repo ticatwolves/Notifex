@@ -90,6 +90,7 @@ Every control-plane mutation is audited in the same transaction (ADR-010 helpers
 - **Accepting is atomic and email-bound.** Consuming the token, checking that the session's email matches, and creating the membership happen in one transaction. A mismatch rolls back, so the link stays usable by the right person. Accepting verifies the email, because the link proved the address.
 - **Deletion** marks the tenant deleted, revokes every API key and crypto-shreds the DEK in one audited transaction. Afterwards the tenant is `404` to everyone, its invitations can't be accepted, and it no longer counts toward the owner's cap.
 - **No KMS yet (Phase 8).** Deployed environments run with a KeyProvider that refuses to create DEKs, so tenant creation fails there while the rest of the API keeps working. The local master key is never used outside `local`.
+  - **Superseded (ADR-019 §4, Phase 8a slice 3):** deployed environments use the KMS provider and refuse to start without `NOTIFEX_KMS_KEY_ID`; `cmd/operator` works there too.
 
 ## Amendment (2026-11-27, Phase 1 slice 6): operator realm
 - **Provisioning is `cmd/operator create|disable`** (built as `operator`). It reads the password from stdin and prints the TOTP enrollment URI exactly once. It runs from a trusted terminal against the database, **never as an ECS task**, whose stdout would land in CloudWatch. Until the KMS KeyProvider exists (Phase 8) it refuses to run outside `local`. `disable` revokes every session of that operator in the same transaction.

@@ -153,3 +153,25 @@ Doing both in one phase would leave the first kind blocked on the second.
   - On ElasticMQ: the in-flight poll's messages are released and visible to another consumer at once (not after 60 s), and never started; a running handler outlives the signal and acks; the drain deadline cancels a handler about 1 s after the signal; a deferred message comes back unchanged with receive count 1; a tenant capped at 1 never has two sends in flight on a pool of 4, and each of its notifications is still sent exactly once.
   - Unit: cap defaults, override, clamp and zero; separate pools per channel and tenant; release is idempotent; 200 contending goroutines never exceed the cap; lookup caching and failing open; a deferral takes no claim and sends nothing.
   - Mutation checks, each failing a test: no release on shutdown, handlers given the signal context, the poll cancelled by the signal, no drain deadline, cap off by one, default rounding down, no clamp, no cache, a leaking release, deferral via `Retry` (bumps the attempt), the cap ignored.
+
+### Slice 3 — KMS key provider (built 2026-12-15)
+- **`internal/crypto/kms`** implements `crypto.KeyProvider` over an `API` interface (`DescribeKey`, `GenerateDataKey`, `Decrypt`); `*kms.Client` satisfies it.
+  - **Startup:** `New` resolves `NOTIFEX_KMS_KEY_ID` (ARN, key id or alias) to the key ARN with `DescribeKey`, and refuses a key that is disabled, pending deletion, asymmetric or not `ENCRYPT_DECRYPT`, or that the role can't describe.
+  - **Generate:** AES-256 under the resolved ARN, with the tenant encryption context. The DEK records the ARN, never an alias, so retargeting an alias can't orphan existing DEKs.
+  - **Unwrap:** only for accepted ARNs (current, plus `NOTIFEX_KMS_PREVIOUS_KEY_ARNS` during a CMK migration; aliases refused there); anything else is `ErrUnknownKey` without calling KMS. `Decrypt` always names the key, so a ciphertext can't be steered to another CMK.
+  - **Errors:** `InvalidCiphertext` and `IncorrectKey` become `crypto.ErrDecrypt`, like the local provider. Throttling, network errors and a disabled key stay operational errors the caller may retry.
+- **Wiring:** `app.NewKeyProvider` serves the API, dispatcher, scheduler and the operator CLI. Deployed environments refuse to start without a KMS key id and never fall back to a local key. `KMS_ENDPOINT` (for `local-kms`) is refused when deployed.
+- **IAM** (for slice 5): every grant is conditioned on `kms:EncryptionContext:purpose`, as listed in docs/10 §3. The operator TOTP secrets (`operator-totp`) share the tenant-data CMK but not its grants.
+- **The AWS SDK core moved from 1.48.2 to 1.50.0** with the KMS module (v1.65.0).
+- **Tests:**
+  - **Conformance suite** (`internal/crypto/cryptotest`), run against both the local provider and KMS on `local-kms` (pinned by digest; an emulator, never real KMS):
+    - round trip; fresh keys;
+    - binding to the encryption context (another tenant or purpose, an extra or missing key);
+    - tampering with the authenticated tail fails, and no tampering anywhere yields a different key;
+    - an unknown key id; concurrent use;
+    - field encryption end to end, including a DEK copied to another tenant.
+  - **Found while writing it:** `local-kms` puts the key ARN in clear at the start of the wrapped key and ignores it, because the key is named explicitly. The property was tightened to "never a different key", which is the security property.
+  - **KMS-specific:** CMK migration (the old key unwraps when listed, is refused when not, and naming the wrong accepted key fails); a key disabled at runtime is operational, not `ErrDecrypt`; startup validation; error mapping.
+  - Deployed environments without a key id refuse to start (`internal/app`).
+  - **Mutation checks**, each failing a test: any key id accepted, `Decrypt` without the key id, without the context, generate without the context, every error as `ErrDecrypt`, bad ciphertext not `ErrDecrypt`, a disabled key accepted, no size check, the alias stored as the key id.
+- **Not verified:** real KMS (8b). In particular, whether real KMS rejects tampering in its blob's metadata header is unknown; the property relied on holds either way.

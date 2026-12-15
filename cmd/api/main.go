@@ -66,7 +66,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		return nil, err
 	}
 	oauth := auth.NewOAuth(accounts, oauthProviders(ctx, rt), rt.Config.OAuthRedirectURIs)
-	keys, err := app.KeyProvider(rt)
+	keys, err := app.KeyProvider(ctx, rt)
 	if err != nil {
 		return nil, err
 	}

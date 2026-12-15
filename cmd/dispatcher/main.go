@@ -60,7 +60,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		return comps, nil
 	}
 
-	keys, err := app.KeyProvider(rt)
+	keys, err := app.KeyProvider(ctx, rt)
 	if err != nil {
 		return nil, err
 	}

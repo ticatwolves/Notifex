@@ -57,6 +57,15 @@ type Config struct {
 	// LocalMasterKey is the base64 32-byte master key for the local
 	// KeyProvider. Local only; deployed environments use KMS.
 	LocalMasterKey string `env:"NOTIFEX_LOCAL_MASTER_KEY"`
+	// KMSKeyID is the tenant-data CMK (key ARN, key id or alias) that wraps
+	// tenant DEKs in deployed environments (ADR-019 §4). Required there.
+	KMSKeyID string `env:"NOTIFEX_KMS_KEY_ID"`
+	// KMSPreviousKeyARNs are key ARNs of earlier tenant-data CMKs whose DEKs
+	// must still unwrap during a CMK migration (comma-separated).
+	KMSPreviousKeyARNs []string `env:"NOTIFEX_KMS_PREVIOUS_KEY_ARNS" envSeparator:","`
+	// KMSEndpoint overrides the KMS endpoint (local-kms in tests). Refused
+	// when deployed.
+	KMSEndpoint string `env:"KMS_ENDPOINT"`
 	// RecipientHashKey is the base64 HMAC key (>= 32 bytes) for
 	// notifications.recipient_hash (ADR-014 §4). Separate from the API key
 	// pepper so the two rotate independently.
@@ -225,6 +234,9 @@ func (c Config) Validate() error {
 	}
 	if c.Deployed() && c.LocalMasterKey != "" {
 		errs = append(errs, errors.New("NOTIFEX_LOCAL_MASTER_KEY must not be set outside local (use KMS)"))
+	}
+	if c.Deployed() && c.KMSEndpoint != "" {
+		errs = append(errs, errors.New("KMS_ENDPOINT must not be set outside local"))
 	}
 	if c.DispatchConcurrency < 1 || c.DispatchConcurrency > 500 {
 		errs = append(errs, fmt.Errorf("DISPATCH_CONCURRENCY %d: must be within [1, 500]", c.DispatchConcurrency))

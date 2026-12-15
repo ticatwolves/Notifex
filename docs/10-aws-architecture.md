@@ -55,7 +55,7 @@ Notes:
 - **Service-to-service** traffic uses ECS Service Connect.
 - **Tasks run in private subnets**; only the ALB is public. RDS is never publicly reachable.
 - Security groups chain: ALB → api/web/mcp; api/dispatcher/scheduler/insights → pgbouncer/RDS.
-- IAM: `sqs:SendMessage*` only for api/scheduler roles; `sqs:ReceiveMessage/DeleteMessage/ChangeMessageVisibility/SendMessage` for dispatcher on its channel queues; `sns:Publish` (phone numbers only, no topics) and `ses:SendEmail` only for the dispatcher; `kms:Decrypt` on the tenant-data key only for api/dispatcher/scheduler.
+- IAM: `sqs:SendMessage*` only for api/scheduler roles; `sqs:ReceiveMessage/DeleteMessage/ChangeMessageVisibility/SendMessage` for dispatcher on its channel queues; `sns:Publish` (phone numbers only, no topics) and `ses:SendEmail` only for the dispatcher; on the tenant-data key, each grant conditioned on `kms:EncryptionContext:purpose` (ADR-019 §4): `kms:DescribeKey` for every role that holds it; `kms:GenerateDataKey` with `tenant-dek` for api (tenant creation) and with `operator-totp` for the operator CLI task only; `kms:Decrypt` with `tenant-dek` for api/dispatcher/scheduler and with `operator-totp` for api (operator login) only.
 
 ## 4. Networking and egress
 - VPC with **2 AZs from day one** (CIDR plan reserves a 3rd), public subnets (ALB, NAT), private app subnets, isolated DB subnets.

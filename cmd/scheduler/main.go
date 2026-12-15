@@ -69,7 +69,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		WithRollups(rollup.New(st, rt.Logger, rt.Metrics)).
 		WithRetention(retention.New(st, sqlDB, rt.Logger, rt.Metrics), rt.Config.PurgeEnforce, rt.Config.PartitionDropEnforce)
 	if rt.Config.AlertsEnabled {
-		triggers, err := alertTriggers(rt, st)
+		triggers, err := alertTriggers(ctx, rt, st)
 		if err != nil {
 			return nil, err
 		}
@@ -80,8 +80,8 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 
 // alertTriggers builds the trigger service tenant alerts start runs with.
 // No publisher: this process's relay publishes the outbox rows.
-func alertTriggers(rt *app.Runtime, st *entstore.Store) (*trigger.Service, error) {
-	keys, err := app.KeyProvider(rt)
+func alertTriggers(ctx context.Context, rt *app.Runtime, st *entstore.Store) (*trigger.Service, error) {
+	keys, err := app.KeyProvider(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
