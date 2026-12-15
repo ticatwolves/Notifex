@@ -48,8 +48,14 @@ type Config struct {
 
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"20s"`
 
-	// DatabaseURL is the Postgres DSN (required by api, migrate, seed).
+	// DatabaseURL is the Postgres DSN (required by api, migrate, seed). For
+	// the api, dispatcher and operator CLI it is a notifex_app login when
+	// DatabaseSystemURL is set; migrate and the scheduler use the owner.
 	DatabaseURL string `env:"DATABASE_URL"`
+	// DatabaseSystemURL is a notifex_system login. Setting it turns on
+	// row-level security for the api, dispatcher and operator CLI (ADR-019
+	// §5); required for them outside local.
+	DatabaseSystemURL string `env:"DATABASE_SYSTEM_URL"`
 
 	// APIKeyPepper is the base64 HMAC key for stored API key hashes (>= 32
 	// bytes). Secrets Manager in AWS. Rotating it invalidates every key.

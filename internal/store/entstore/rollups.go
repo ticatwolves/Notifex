@@ -12,12 +12,13 @@ import (
 	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/notification"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // ---- rollups (ADR-016 §1, §7). The jobs are cross-tenant raw SQL; every
 // statement upserts absolute values, so re-running one is harmless.
 
-type rollups struct{ c *ent.Client }
+type rollups struct{ c client }
 
 var (
 	histLen = len(store.LatencyBounds) + 1
@@ -147,6 +148,7 @@ ON CONFLICT (tenant_id, day, channel, credential_mode, billing_basis) DO UPDATE 
 	count = EXCLUDED.count, computed_at = EXCLUDED.computed_at`
 
 func (s rollups) run(ctx context.Context, op, q string, args ...any) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx, q, args...)
 	if err != nil {
 		return 0, fmt.Errorf("rollups.%s: %w", op, mapErr(err, opWrite))
@@ -213,6 +215,7 @@ func filters(where []string, args []any, env *uuid.UUID, wf, ch string) ([]strin
 }
 
 func (s rollups) Metrics(ctx context.Context, tid store.TenantID, q store.MetricsQuery) ([]store.MetricsRow, error) {
+	ctx = scoped(ctx, tid)
 	table, at := "notification_rollups_hourly", "hour"
 	if q.Daily {
 		table, at = "notification_rollups_daily", "day"
@@ -260,6 +263,7 @@ func (s rollups) Metrics(ctx context.Context, tid store.TenantID, q store.Metric
 }
 
 func (s rollups) ErrorCodes(ctx context.Context, tid store.TenantID, q store.FailureQuery) ([]store.CodeCount, error) {
+	ctx = scoped(ctx, tid)
 	where := []string{"tenant_id = $1", "application_id = $2", "day >= date_trunc('day', $3::timestamptz, 'UTC')", "day < $4"}
 	args := []any{tid.UUID(), q.ApplicationID, q.From, q.To}
 	where, args = filters(where, args, q.EnvironmentID, q.WorkflowKey, q.Channel)
@@ -308,6 +312,7 @@ func (s rollups) Failed(ctx context.Context, tid store.TenantID, q store.Failure
 }
 
 func (s rollups) Usage(ctx context.Context, tid store.TenantID, from, to time.Time) ([]store.UsageDay, error) {
+	ctx = scoped(ctx, tid)
 	rows, err := s.c.QueryContext(ctx, `SELECT day, channel, credential_mode, billing_basis, count FROM usage_daily
 		WHERE tenant_id = $1 AND day >= $2 AND day <= $3 ORDER BY day, channel, credential_mode, billing_basis`, tid.UUID(), from, to)
 	if err != nil {

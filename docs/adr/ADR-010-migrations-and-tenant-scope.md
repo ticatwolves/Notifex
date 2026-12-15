@@ -18,7 +18,7 @@ CLAUDE.md requires reviewed migration files for every schema change, tenant scop
 1. **Store methods take `TenantID` explicitly** and add an explicit `tenant_id` predicate.
 2. **`TenantMixin`** on every tenant-owned table installs an ent interceptor and a mutation hook. Queries, updates and deletes get `tenant_id = <scope>` added. Creates must carry the scope's tenant id, or have it filled in. **With no scope, every operation fails (`tenantscope.ErrMissing`) in every environment.** Bypasses are explicit, named and greppable: `ReasonAPIKeyLookup`, `ReasonUserMemberships`, `ReasonPlatform`.
 3. **Composite foreign keys** (`(tenant_id, application_id)`, `(tenant_id, application_id, environment_id)`) make cross-tenant references impossible at the database level, even for raw SQL. `tenant_id` is denormalized onto `environments` and `api_keys` for this.
-4. Postgres row-level security remains the planned fourth layer (Phase 8).
+4. Postgres row-level security is the fourth layer (built in ADR-019 slice 4; on when a service sets `DATABASE_SYSTEM_URL`, required outside local).
 
 ### Errors
 A foreign-key violation on create maps to `ErrNotFound`, so another tenant's ids are indistinguishable from unknown ones. A restrict violation on delete maps to `ErrConflict`. Postgres error strings exclude DETAIL, so key values such as emails never appear in errors.

@@ -1,4 +1,4 @@
-h1:tk7kQ8uiIRohxKZbXwQxjPImdd3PsZCWw6OSEUvqlFQ=
+h1:LnJojUqyO14PnPEu3adzeh5Kvuo9xJHMgoxbaz7TpAc=
 20261127082446_init_core.up.sql h1:2Umsmqd8gIJFZr3/PL8rio99WbE8DYquRSbXUhYEKtg=
 20261127094332_console_sessions.up.sql h1:HCuWVemc3lO81j4EcFQcEpz7qIdmkmM5IUn2433aGyo=
 20261127121442_oauth_identities.up.sql h1:z21lOMF/PnOQC5VWKzd6q6ZXOsm9vXfsvIySiDUWkKU=
@@ -18,3 +18,4 @@ h1:tk7kQ8uiIRohxKZbXwQxjPImdd3PsZCWw6OSEUvqlFQ=
 20261129035647_usage_rollup_index.up.sql h1:LFFatnmOgy0GFxiedn9DT3n2WEbzOeXASfKZbXU7PSM=
 20261129035700_rollup_partial_indexes.up.sql h1:M429wcn1ddgVFiqb02ZIUptQgAfeDiAm90pY9Arx65E=
 20261130022452_sdk_terraform_exposure.up.sql h1:BG/u/j1eG/rSQdSQyDFhY77rF1xbiljOpiaLkbW+5C0=
+20261215090000_rls_tenant_isolation.up.sql h1:nyjN+xHxcUHiiRcM0oi3k3GdjQYQUo9iLPf9zrWDhEo=

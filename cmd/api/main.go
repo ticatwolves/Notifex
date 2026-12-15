@@ -16,7 +16,6 @@ import (
 	"github.com/ticatwolves/notifex/internal/callback"
 	"github.com/ticatwolves/notifex/internal/credential"
 	"github.com/ticatwolves/notifex/internal/crypto"
-	"github.com/ticatwolves/notifex/internal/db"
 	"github.com/ticatwolves/notifex/internal/dispatch"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
@@ -28,7 +27,6 @@ import (
 	"github.com/ticatwolves/notifex/internal/rollup"
 	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/store"
-	"github.com/ticatwolves/notifex/internal/store/entstore"
 	"github.com/ticatwolves/notifex/internal/tenant"
 	grpctransport "github.com/ticatwolves/notifex/internal/transport/grpc"
 	httptransport "github.com/ticatwolves/notifex/internal/transport/http"
@@ -46,13 +44,12 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	if err != nil {
 		return nil, err
 	}
-	sqlDB, err := db.Open(ctx, rt.Config.DatabaseURL, db.PoolConfig{})
+	// Row-level security when DATABASE_SYSTEM_URL is set (ADR-019 §5). The
+	// pools close after the servers drain.
+	st, err := app.Store(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
-	rt.OnShutdown(sqlDB.Close) // after servers drain
-	rt.Health.Register("postgres", sqlDB.PingContext)
-	st := entstore.New(sqlDB)
 
 	mailer, err := systemMailer(rt)
 	if err != nil {

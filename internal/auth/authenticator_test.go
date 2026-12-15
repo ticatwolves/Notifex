@@ -38,7 +38,7 @@ type env struct {
 
 func setup(t *testing.T) env {
 	t.Helper()
-	e := env{st: entstore.New(storetest.DB(t)), logs: &bytes.Buffer{}, reg: prometheus.NewRegistry()}
+	e := env{st: entstore.New(storetest.Pools(t)), logs: &bytes.Buffer{}, reg: prometheus.NewRegistry()}
 	pepper := make([]byte, 32)
 	_, _ = rand.Read(pepper)
 	var err error

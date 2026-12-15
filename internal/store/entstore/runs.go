@@ -14,6 +14,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // runWindow bounds where a run's notifications live: their UUIDv7 ids are
@@ -23,6 +24,7 @@ import (
 const runWindow = store.ReplayHorizon + time.Hour
 
 func (s runs) Lock(ctx context.Context, tid store.TenantID, id uuid.UUID) (store.Run, error) {
+	ctx = scoped(ctx, tid)
 	var locked uuid.UUID
 	if err := queryOne(ctx, s.c, &locked, `SELECT id FROM runs WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tid.UUID(), id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -85,6 +87,7 @@ func (s runs) List(ctx context.Context, tid store.TenantID, f store.RunFilter) (
 }
 
 func (s runs) Counts(ctx context.Context, tid store.TenantID, rs []store.Run) (map[uuid.UUID]store.RunCounts, error) {
+	ctx = scoped(ctx, tid)
 	out := map[uuid.UUID]store.RunCounts{}
 	if len(rs) == 0 {
 		return out, nil
@@ -136,7 +139,7 @@ func maxTime(a, b time.Time) time.Time {
 
 // ---- run-status finalizer (ADR-016 §3). Cross-tenant raw SQL.
 
-type runJobs struct{ c *ent.Client }
+type runJobs struct{ c client }
 
 // settleSQL derives each batch run's status from its notifications in one
 // statement and writes the ones that changed:
@@ -191,6 +194,7 @@ var (
 )
 
 func (s runJobs) Settle(ctx context.Context, unsettled bool, minID, after uuid.UUID, settledSince time.Time, limit int, now time.Time) (store.SettleBatch, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	q := settleSettled
 	if unsettled {
 		q = settleUnsettled

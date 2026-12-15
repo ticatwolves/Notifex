@@ -20,6 +20,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/observability"
 	"github.com/ticatwolves/notifex/internal/rbac"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // Errors. Transports map them to docs/03 codes (403 forbidden,
@@ -123,6 +124,9 @@ func (s *Service) Create(ctx context.Context, u User, name, slug string) (store.
 		return store.Tenant{}, ErrEmailNotVerified
 	}
 	var t store.Tenant
+	// Provisioning counts the user's tenants across tenants and writes a new
+	// one: a platform operation (ADR-019 §5: with RLS, on the system pool).
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonPlatform)
 	err := s.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
 		// Serialise this user's creates so the cap can't be raced.
 		if err := tx.Users().Lock(ctx, u.ID); err != nil {
@@ -450,6 +454,9 @@ func (s *Service) RevokeInvitation(ctx context.Context, a Actor, id uuid.UUID) e
 func (s *Service) Accept(ctx context.Context, u User, token string) (Member, error) {
 	now := s.now()
 	var out Member
+	// The token determines the tenant, so the transaction starts unscoped
+	// (ADR-019 §5: with RLS, on the system pool).
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonInvitation)
 	err := s.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
 		inv, err := tx.Invitations().Consume(ctx, hashToken(token), u.ID, now)
 		if errors.Is(err, store.ErrNotFound) {

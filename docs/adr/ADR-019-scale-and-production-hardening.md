@@ -82,6 +82,8 @@ Doing both in one phase would leave the first kind blocked on the second.
 - **Caching and crypto-shred:** the DEK cache and its 5-minute crypto-shred lag are unchanged (R6).
 
 ### 5. Row-level security as the fourth isolation layer
+> Built in slice 4 with four deliberate changes (no `FORCE`, a policy instead of `BYPASSRLS`, a missing scope raises, the scheduler stays on the owner). See the slice 4 amendment below; it overrides this section where they differ.
+
 - **What's in the migration:**
   - every tenant-owned table gets `ENABLE` and `FORCE ROW LEVEL SECURITY`, plus a policy `tenant_id = current_setting('app.tenant_id', true)::uuid` for all commands;
   - a missing setting gives NULL, so the query matches no rows: it fails closed.
@@ -175,3 +177,36 @@ Doing both in one phase would leave the first kind blocked on the second.
   - Deployed environments without a key id refuse to start (`internal/app`).
   - **Mutation checks**, each failing a test: any key id accepted, `Decrypt` without the key id, without the context, generate without the context, every error as `ErrDecrypt`, bad ciphertext not `ErrDecrypt`, a disabled key accepted, no size check, the alias stored as the key id.
 - **Not verified:** real KMS (8b). In particular, whether real KMS rejects tampering in its blob's metadata header is unknown; the property relied on holds either way.
+
+### Slice 4 — row-level security (built 2026-12-15)
+- **Migration `20261215090000_rls_tenant_isolation`** (hand-written; ent doesn't model policies):
+  - NOLOGIN group roles `notifex_app` and `notifex_system` (created if missing), with DML grants on all tables and sequences, default privileges for future tables and partitions, and none on `schema_migrations`. Login roles are members, created outside migrations (Terraform in AWS, `deploy/docker/local-roles.sql` in compose, `storetest` in tests), so no password is in a migration.
+  - `notifex_current_tenant()` returns `app.tenant_id` as a uuid and **raises** (SQLSTATE 42501) when it is missing or empty.
+  - The 27 tenant tables with a non-null `tenant_id` (partitioned parents included) get `ENABLE ROW LEVEL SECURITY`, a `tenant_isolation` policy for `notifex_app` (`USING` and `WITH CHECK` on `tenant_id = notifex_current_tenant()`), and a `system_all` policy for `notifex_system`.
+  - `audit_events` (nullable `tenant_id` for user and platform events): the app role reads only its tenant's rows and may append its tenant's or NULL-tenant events; it can't update or delete any.
+  - `TestEveryTenantTableHasRLS` fails when a table with `tenant_id` lacks RLS or either policy.
+- **Changes from §5, each for a reason:**
+  1. **`ENABLE` without `FORCE`.** With `FORCE`, the owner would be confined too, so the rollout §5 describes (policies inert while services connect as the owner, rollback by connection string) would not hold, and migrations and the scheduler would need a scope. Instead, every service that opts in **checks its login at startup** and refuses to start if it is a superuser, `BYPASSRLS`, a member of the table owner, outside its group, or in both groups.
+  2. **`notifex_system` sees everything through a `USING (true)` policy, not `BYPASSRLS`.** `BYPASSRLS` is a role attribute that members don't inherit, so each Terraform login would need it; a policy follows group membership. The effect on the tenant tables is the same.
+  3. **A missing scope raises instead of matching no rows.** An unscoped relay that saw nothing would look healthy. Raising made the first full run under RLS name every unscoped raw-SQL path (below).
+  4. **The scheduler stays on the owner connection**, not `notifex_system`: creating and dropping partitions (ADR-014) needs table ownership. It has no inbound surface and is leader-elected. The API, dispatcher and operator CLI are the RLS-confined services.
+- **How the scope reaches Postgres** (`internal/store/entstore/rls.go`), when a system pool is configured (`entstore.New(app, system)`):
+  - **Scoped statement outside a transaction:** its own short transaction on the app pool. `BEGIN` and `set_config('app.tenant_id', …, true)` go as one round trip (the tenant is re-parsed and only a canonical UUID is inlined); `COMMIT` when the rows are closed. Transaction-local, so the scope can't outlive the statement on a pooled connection, and it is safe with PgBouncer in transaction mode.
+  - **Inside a transaction:** `set_config` runs only when the statement's scope differs from the last one set, and is cleared for an unscoped statement, so a raw query can't inherit an earlier statement's tenant.
+  - **Bypassed (`tenantscope.Bypass`):** the system pool. A transaction begun with a bypassed context runs entirely on the system pool. A bypassed statement inside a transaction that began on the app pool is an error (`errBypassInTenantTx`), because a transaction can't change roles.
+  - `entstore.New(db)` alone is unchanged: one pool, nothing set (local runs and the scheduler).
+  - Raw SQL goes through the same path: sub-stores hold a `client` whose `ExecContext` and `QueryContext` route through the driver, not `*ent.Client`'s.
+- **Unscoped paths the first run found, and how each was resolved:**
+  - **Scoped** (the method has a tenant id but ran its raw SQL unscoped): `snapshots.Put`, `smsLimits.Reserve/Release/Count`, `usage.Record`, `vendorEvents.Insert/LockParked`, `reputation.Add/Window`, `rollups.Metrics/ErrorCodes/Usage`, `runs.Lock/Counts`, `workflows.Lock`, `memberships.LockOwners`, `audit.Append` (tenant events) and `audit.List`.
+  - **Cross-tenant, bypassed with a reason inside the store method:** the outbox relay methods, `scheduled.TakeDue`, `idempotency.DeleteExpired`, receipt sweeps, `reputation.Over/DeleteBefore`, `notifications.Unconfirmed`, retention, rollup jobs and `runJobs.Settle` (new reason `system_job`); `invitations.Consume` (new `invitation`); `credentials.Lookup` for vendor callbacks (new `callback_credential`); `memberships.CountOwnedBy` (`user_memberships`).
+  - **Transactions that span tenants start bypassed:** the scheduler's relay and mover, tenant provisioning (`platform`) and accepting an invitation (`invitation`).
+- **Wiring:** `DATABASE_SYSTEM_URL` turns RLS on for the API, dispatcher and operator CLI (`app.Store` / `app.OpenStore`, with the role checks above); `/readyz` checks both pools. **Outside local it is required**, as the KMS key is. Compose runs the API and dispatcher as `notifex_app_local` / `notifex_system_local`.
+- **Tests:**
+  - every store, service, transport and scheduler suite now runs with RLS on (`storetest.Pools`): app and system logins, as deployed; fixtures and assertions keep the owner connection;
+  - `TestRLSEnforcedByPostgres` goes around every Go-side guard with raw SQL: unscoped raises; a scoped query sees one tenant even without a `WHERE`; another tenant's rows can't be updated and `WITH CHECK` refuses inserting them; a transaction follows each statement's scope and clears it; the bypass runs as the system login; a bypass can't join an app transaction; the scope never survives on a reused connection;
+  - `TestOpenStoreChecksRoles` covers the startup checks;
+  - **Mutation checks**, each failing a test: commit becomes rollback, the scope set session-wide, never cleared inside a transaction, set only once per transaction, bypass ignored, a transaction ignoring bypass, bypass allowed inside an app transaction, a scoped statement run unscoped, deployed without a system pool, and each of the role checks dropped.
+- **End to end:** `make load-smoke` with the compose stack under RLS: 3,000 triggers at 50/s, every notification sent or delivered, no duplicate claims or usage records, no RLS errors logged.
+- **Cost, and an exception to the 10% budget:** accept latency on the same stack, RLS off vs on (steady runs): median 4.6 → 5.6 ms, p99 7.6 → 9.8 ms. That is about +1 ms median and +2 ms p99, inside the SLO (p99 < 100 ms) but over the charter's 10% regression budget, so it is recorded here as a deliberate exception and the new numbers are the baseline. The cost is two extra round trips per scoped statement run outside a transaction. Moving the accept path's pre-transaction reads into its transaction would remove most of it; not done here.
+- **Not verified:** RDS (8b). Terraform (slice 5) must create the two login roles with generated passwords in Secrets Manager, and give migrate and the scheduler the owner, the API, dispatcher and operator task the app and system logins.
+

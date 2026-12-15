@@ -97,7 +97,7 @@ type VendorClient interface { /* per-channel vendor call */ }
 - **Platform guardrails:** sandbox tenants, per-tenant daily SMS limit (atomic reservation at accept, released if a notification fails before reaching SNS), platform-wide SMS cap below the AWS account spend quota, bounce/complaint auto-suspension, transactional-only content for platform SMS.
 
 ## Multi-tenancy
-- Shared schema, `tenant_id` on every tenant-owned table; ent privacy rules + store layer enforce scoping. Postgres Row-Level Security as defense in depth.
+- Shared schema, `tenant_id` on every tenant-owned table; ent privacy rules + store layer enforce scoping. Postgres Row-Level Security as defense in depth (ADR-019 slice 4): the api and dispatcher connect as a `notifex_app` login, and every scoped statement runs in a transaction that sets `app.tenant_id`; a missing scope raises. Named cross-tenant paths (`tenantscope.Bypass`) use a separate `notifex_system` pool.
 - Per-tenant: quotas, rate limits, platform-SMS daily limit, brand, policy, credentials, payload retention (1–7 days), data encryption key.
 - **Fairness:** SQS fair queues within each channel queue; per-tenant concurrency caps in the consumer as a second line; separate queues per channel.
 - **Brand injection:** renderer exposes `{{brand.*}}` (display_name, logo_url, colors, email from_name, footer_text, legal_text, support_url) merged field by field from tenant → application override. Email layouts wrap content with brand automatically unless the template sets `layout: none` (ADR-012).

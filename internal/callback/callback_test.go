@@ -65,7 +65,7 @@ func newEnv(t *testing.T) env {
 	kp, err := nfxcrypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	c := nfxcrypto.NewCipher(kp, st.Tenants(), nfxcrypto.CipherOptions{})
 	cs := credential.NewService(st, c)
 	ts := tenant.NewService(st, kp, &mail.Recorder{}, quiet, "https://console.test", tenant.DefaultPolicy)

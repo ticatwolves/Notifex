@@ -55,6 +55,10 @@ linters:
         linters: [gosec, wrapcheck, noctx, bodyclose]
       - path: cmd/healthcheck/
         linters: [wrapcheck]
+      # A dialect.Driver shim (row-level security, ADR-019 §5) passes driver
+      # errors through unchanged; the store methods above it wrap with the op.
+      - path: internal/store/entstore/rls\.go
+        linters: [wrapcheck]
 
 formatters:
   enable:

@@ -83,7 +83,7 @@ func newH(t *testing.T) *h {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	ts := tenant.NewService(st, kp, &mail.Recorder{}, quiet, "https://console.test", tenant.DefaultPolicy)
 	c := crypto.NewCipher(kp, st.Tenants(), crypto.CipherOptions{})
 	cs := credential.NewService(st, c)

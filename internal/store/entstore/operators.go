@@ -14,7 +14,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type operators struct{ c *ent.Client }
+type operators struct{ c client }
 
 func (o operators) Create(ctx context.Context, in store.NewOperator) (store.Operator, error) {
 	if in.ID == uuid.Nil || in.PasswordHash == "" || len(in.TOTPCiphertext) == 0 {
@@ -75,7 +75,7 @@ func toOperator(r *ent.Operator) store.Operator {
 	}
 }
 
-type operatorSessions struct{ c *ent.Client }
+type operatorSessions struct{ c client }
 
 func (s operatorSessions) Create(ctx context.Context, in store.NewSession) (store.Session, error) {
 	if in.UserID == uuid.Nil || len(in.TokenHash) == 0 || !in.AbsoluteExpiresAt.After(in.Now) {

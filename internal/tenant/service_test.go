@@ -42,7 +42,7 @@ func newEnv(t *testing.T) *env {
 	_, _ = rand.Read(mk)
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
-	e := &env{st: entstore.New(storetest.DB(t)), mail: &mail.Recorder{}, now: time.Now().UTC().Truncate(time.Microsecond)}
+	e := &env{st: entstore.New(storetest.Pools(t)), mail: &mail.Recorder{}, now: time.Now().UTC().Truncate(time.Microsecond)}
 	e.svc = tenant.NewService(e.st, kp, e.mail, slog.New(slog.NewTextHandler(io.Discard, nil)), "https://console.test", tenant.DefaultPolicy)
 	e.svc.SetClock(func() time.Time { e.mu.Lock(); defer e.mu.Unlock(); return e.now })
 	e.svc.OnShred = func(id store.TenantID) { e.mu.Lock(); e.shred = append(e.shred, id); e.mu.Unlock() }

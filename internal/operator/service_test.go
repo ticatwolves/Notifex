@@ -45,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	e := &env{db: db, st: entstore.New(db), kp: kp, now: time.Now().UTC().Truncate(time.Microsecond)}
+	e := &env{db: db, st: entstore.New(storetest.Pools(t)), kp: kp, now: time.Now().UTC().Truncate(time.Microsecond)}
 	e.svc = operator.NewService(e.st, kp, auth.NewPasswordHasher(4), slog.New(slog.NewTextHandler(io.Discard, nil)), operator.DefaultPolicy)
 	e.svc.SetClock(e.clock)
 	return e

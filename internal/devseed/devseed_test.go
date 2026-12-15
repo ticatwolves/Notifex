@@ -30,7 +30,7 @@ func TestSeedIsIdempotentAndTriggerable(t *testing.T) {
 	_, _ = rand.Read(pepper)
 	h, err := auth.NewHasher(base64.StdEncoding.EncodeToString(pepper))
 	require.NoError(t, err)
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	o := devseed.Options{TenantSlug: "seed-test", OwnerEmail: "seed-owner@example.com", AppKey: "shop", Env: store.EnvDev}
 

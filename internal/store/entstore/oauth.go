@@ -14,7 +14,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type identities struct{ c *ent.Client }
+type identities struct{ c client }
 
 func (i identities) Create(ctx context.Context, in store.NewIdentity) (store.Identity, error) {
 	if in.UserID == uuid.Nil || in.Subject == "" {
@@ -82,7 +82,7 @@ func toIdentity(r *ent.UserIdentity) store.Identity {
 	}
 }
 
-type oauthStates struct{ c *ent.Client }
+type oauthStates struct{ c client }
 
 func (o oauthStates) Create(ctx context.Context, in store.NewOAuthState) error {
 	if len(in.StateHash) == 0 || in.CodeVerifier == "" || in.Nonce == "" || in.RedirectURI == "" || !in.ExpiresAt.After(in.Now) {

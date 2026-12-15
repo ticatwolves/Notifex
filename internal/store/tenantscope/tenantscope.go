@@ -54,6 +54,17 @@ const (
 	// scheduler leader's evaluator, ADR-016 §9); each rule is then handled
 	// within its own tenant.
 	ReasonAlertEvaluation Reason = "alert_evaluation"
+	// ReasonSystemJob is a scheduler-leader job over every tenant's rows: the
+	// outbox relay, the scheduled-dispatch mover, purges, rollups, receipt
+	// sweeps and settling (ADR-019 §5). With RLS these run as notifex_system.
+	ReasonSystemJob Reason = "system_job"
+	// ReasonInvitation consumes an invitation by its token; the token
+	// determines the tenant.
+	ReasonInvitation Reason = "invitation"
+	// ReasonCallbackCredential resolves the credential named in a vendor
+	// callback URL; the credential determines the tenant, and the callback's
+	// signature is verified with it before anything else happens.
+	ReasonCallbackCredential Reason = "callback_credential"
 )
 
 // Bypass returns ctx allowed to access tenant-owned tables without a scope.

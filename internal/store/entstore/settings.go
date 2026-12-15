@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/brandprofile"
 	"github.com/ticatwolves/notifex/ent/predicate"
 	"github.com/ticatwolves/notifex/ent/sendingpolicy"
@@ -38,7 +37,7 @@ func toSettings(appID *uuid.UUID, doc map[string]any, ret *int, updated time.Tim
 
 // ---- brand profiles
 
-type brands struct{ c *ent.Client }
+type brands struct{ c client }
 
 func brandScope(tid store.TenantID, appID *uuid.UUID) predicate.BrandProfile {
 	if appID == nil {
@@ -91,7 +90,7 @@ func (b brands) Delete(ctx context.Context, tid store.TenantID, appID uuid.UUID)
 
 // ---- policies
 
-type policies struct{ c *ent.Client }
+type policies struct{ c client }
 
 func policyScope(tid store.TenantID, appID *uuid.UUID) predicate.SendingPolicy {
 	if appID == nil {

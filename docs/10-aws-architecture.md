@@ -56,6 +56,7 @@ Notes:
 - **Tasks run in private subnets**; only the ALB is public. RDS is never publicly reachable.
 - Security groups chain: ALB → api/web/mcp; api/dispatcher/scheduler/insights → pgbouncer/RDS.
 - IAM: `sqs:SendMessage*` only for api/scheduler roles; `sqs:ReceiveMessage/DeleteMessage/ChangeMessageVisibility/SendMessage` for dispatcher on its channel queues; `sns:Publish` (phone numbers only, no topics) and `ses:SendEmail` only for the dispatcher; on the tenant-data key, each grant conditioned on `kms:EncryptionContext:purpose` (ADR-019 §4): `kms:DescribeKey` for every role that holds it; `kms:GenerateDataKey` with `tenant-dek` for api (tenant creation) and with `operator-totp` for the operator CLI task only; `kms:Decrypt` with `tenant-dek` for api/dispatcher/scheduler and with `operator-totp` for api (operator login) only.
+- Database logins (ADR-019 slice 4): Terraform creates `notifex_app` and `notifex_system` member logins with generated passwords in Secrets Manager. The api, dispatcher and operator task get both (`DATABASE_URL` = app login, `DATABASE_SYSTEM_URL` = system login) and refuse to start without them; migrate and the scheduler use the owner (partition DDL). No service connects as the RDS master user.
 
 ## 4. Networking and egress
 - VPC with **2 AZs from day one** (CIDR plan reserves a 3rd), public subnets (ALB, NAT), private app subnets, isolated DB subnets.

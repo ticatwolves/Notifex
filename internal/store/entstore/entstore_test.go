@@ -26,7 +26,7 @@ func newFixture(t *testing.T) fixture {
 	_, _ = rand.Read(key)
 	kp, err := crypto.NewLocal(key)
 	require.NoError(t, err)
-	return fixture{s: New(storetest.DB(t)), kp: kp}
+	return fixture{s: New(storetest.Pools(t)), kp: kp}
 }
 
 // tenant provisions a tenant with a real wrapped DEK bound to its id, the

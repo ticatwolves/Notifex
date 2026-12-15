@@ -64,7 +64,7 @@ func newConsoleEnv(t *testing.T, limits Limits, trusted []string) consoleEnv {
 // account service the router uses.
 func newConsoleEnvWith(t *testing.T, limits Limits, trusted []string, mk func(*auth.Accounts) ConsoleOAuth) consoleEnv {
 	t.Helper()
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	var logs bytes.Buffer
 	log := observability.NewLogger(config.Config{Service: "api", Env: "local", LogFormat: "json", LogLevel: slog.LevelDebug}, &logs)
 	rec := &mail.Recorder{}
@@ -290,7 +290,7 @@ func TestConsoleErrorMapping(t *testing.T) {
 
 func TestSessionsNeverAuthorizeTheDataPlane(t *testing.T) {
 	t.Parallel()
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	log := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 	rec := &mail.Recorder{}
 	accounts := auth.NewAccounts(st, auth.NewPasswordHasher(2), rec, log, "https://console.test", auth.DefaultSessionPolicy)

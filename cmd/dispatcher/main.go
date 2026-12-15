@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 
@@ -18,13 +17,11 @@ import (
 	"github.com/ticatwolves/notifex/internal/channel/vendor"
 	"github.com/ticatwolves/notifex/internal/credential"
 	"github.com/ticatwolves/notifex/internal/crypto"
-	"github.com/ticatwolves/notifex/internal/db"
 	"github.com/ticatwolves/notifex/internal/dispatch"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/worker"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
 	"github.com/ticatwolves/notifex/internal/receipt"
-	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
 
 func main() { os.Exit(app.Main("dispatcher", build)) }
@@ -34,16 +31,11 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		rt.Logger.Warn("DISPATCH_ENABLED is false and RECEIPTS_QUEUE is empty: nothing to run")
 		return nil, nil
 	}
-	if rt.Config.DatabaseURL == "" {
-		return nil, errors.New("DATABASE_URL is required")
-	}
-	sqlDB, err := db.Open(ctx, rt.Config.DatabaseURL, db.PoolConfig{})
+	// Row-level security when DATABASE_SYSTEM_URL is set (ADR-019 §5).
+	st, err := app.Store(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
-	rt.OnShutdown(sqlDB.Close)
-	rt.Health.Register("postgres", sqlDB.PingContext)
-	st := entstore.New(sqlDB)
 	client, err := sqsqueue.NewClient(ctx, rt.Config.AWSRegion, rt.Config.SQSEndpoint)
 	if err != nil {
 		return nil, err

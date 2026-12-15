@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ticatwolves/notifex/ent"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // ---- retention (ADR-006, ADR-016 §6). Cross-tenant, raw SQL with explicit
 // columns, like the other platform jobs.
 
-type retention struct{ c *ent.Client }
+type retention struct{ c client }
 
 // purgeCandidates selects notifications past their tenant's payload
 // retention, measured from terminal_at (the policy value is clamped to
@@ -25,6 +25,7 @@ const purgeCandidates = `
 	LIMIT $2`
 
 func (s retention) count(ctx context.Context, sub string, args ...any) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	var n int
 	if err := queryOne(ctx, s.c, &n, `SELECT count(*) FROM (`+sub+`) c`, args...); err != nil {
 		return 0, err
@@ -33,6 +34,7 @@ func (s retention) count(ctx context.Context, sub string, args ...any) (int, err
 }
 
 func (s retention) exec(ctx context.Context, op, query string, args ...any) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, fmt.Errorf("retention.%s: %w", op, mapErr(err, opWrite))

@@ -34,7 +34,7 @@ import (
 func TestWhoAmIEndToEnd(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	pepper, mk := make([]byte, 32), make([]byte, 32)
 	_, _ = rand.Read(pepper)
 	_, _ = rand.Read(mk)

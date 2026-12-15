@@ -12,7 +12,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
-type memberships struct{ c *ent.Client }
+type memberships struct{ c client }
 
 func (m memberships) Create(ctx context.Context, tid store.TenantID, userID uuid.UUID, role store.Role) (store.Membership, error) {
 	row, err := m.c.Membership.Create().
@@ -106,6 +106,7 @@ func mapSlice[T, U any](in []T, f func(T) U) []U {
 
 // LockOwners uses explicit tenant_id in raw SQL (no ent interceptor runs).
 func (m memberships) LockOwners(ctx context.Context, tid store.TenantID) ([]uuid.UUID, error) {
+	ctx = scoped(ctx, tid)
 	rows, err := m.c.QueryContext(ctx,
 		`SELECT user_id FROM memberships WHERE tenant_id = $1 AND role = 'owner' ORDER BY id FOR UPDATE`, tid.UUID())
 	if err != nil {
@@ -127,6 +128,7 @@ func (m memberships) LockOwners(ctx context.Context, tid store.TenantID) ([]uuid
 }
 
 func (m memberships) CountOwnedBy(ctx context.Context, userID uuid.UUID) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonUserMemberships)
 	rows, err := m.c.QueryContext(ctx, `
 		SELECT count(*) FROM memberships m JOIN tenants t ON t.id = m.tenant_id
 		WHERE m.user_id = $1 AND m.role = 'owner' AND t.status <> 'deleted'`, userID)

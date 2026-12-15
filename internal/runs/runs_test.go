@@ -47,7 +47,7 @@ func newEnv(t *testing.T) *env {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	e := &env{st: st, db: db, kp: kp, svc: runs.New(st, quiet, prometheus.NewRegistry()), now: time.Now().UTC()}
 	parts := partition.New(db)
 	for _, tbl := range []string{"notifications", "notification_events"} {

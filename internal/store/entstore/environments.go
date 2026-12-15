@@ -11,7 +11,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type environments struct{ c *ent.Client }
+type environments struct{ c client }
 
 func (e environments) Create(ctx context.Context, tid store.TenantID, appID uuid.UUID, name store.EnvironmentName) (store.Environment, error) {
 	row, err := e.c.Environment.Create().

@@ -12,9 +12,10 @@ import (
 	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/channelcredential"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
-type credentials struct{ c *ent.Client }
+type credentials struct{ c client }
 
 func toCredential(r *ent.ChannelCredential) store.ChannelCredential {
 	cfg := r.Config
@@ -68,6 +69,7 @@ func (s credentials) Get(ctx context.Context, tid store.TenantID, id uuid.UUID) 
 }
 
 func (s credentials) Lookup(ctx context.Context, id uuid.UUID) (store.ChannelCredential, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonCallbackCredential)
 	var tid uuid.UUID
 	err := queryOne(ctx, s.c, &tid, `SELECT tenant_id FROM channel_credentials WHERE id = $1`, id)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/ticatwolves/notifex/internal/store"
 	"github.com/ticatwolves/notifex/internal/store/storetest"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // v7At returns a UUIDv7 whose timestamp is t (random tail).
@@ -225,13 +226,15 @@ func TestOutboxAndScheduled(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, oldest.IsZero())
 
-	// Two relays claim disjoint sets (SKIP LOCKED).
+	// Two relays claim disjoint sets (SKIP LOCKED). A relay's transaction
+	// spans tenants, so it starts bypassed, as the scheduler's does.
+	relayCtx := tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	first := make(chan []int64, 1)
 	hold := make(chan struct{})
 	go func() {
-		_ = f.s.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
+		_ = f.s.WithTx(relayCtx, func(ctx context.Context, tx store.Store) error {
 			got, err := tx.Outbox().ClaimUnpublished(ctx, 3)
-			require.NoError(t, err)
+			assert.NoError(t, err) // not require: FailNow here would leave the test blocked on first
 			ids := make([]int64, len(got))
 			for i, m := range got {
 				ids[i] = m.ID
@@ -243,7 +246,7 @@ func TestOutboxAndScheduled(t *testing.T) {
 	}()
 	a := <-first
 	var b []int64
-	require.NoError(t, f.s.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
+	require.NoError(t, f.s.WithTx(relayCtx, func(ctx context.Context, tx store.Store) error {
 		got, err := tx.Outbox().ClaimUnpublished(ctx, 100)
 		for _, m := range got {
 			b = append(b, m.ID)

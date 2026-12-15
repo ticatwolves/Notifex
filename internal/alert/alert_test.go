@@ -79,7 +79,7 @@ func newEnv(t *testing.T) *env {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	e := &env{st: st, db: db, kp: kp, trig: &fakeTrigger{}, now: time.Now().UTC()}
 	e.svc = alert.New(st, e.trig, quiet, nil)
 	e.svc.SetClock(func() time.Time { return e.now })
