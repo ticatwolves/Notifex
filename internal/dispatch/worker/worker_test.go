@@ -657,7 +657,9 @@ func TestDispatcherOverElasticMQ(t *testing.T) {
 	w := worker.New(x.st, x.cipher, x.creds, x.reg, worker.DefaultConfig, quiet, nil)
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- worker.NewDispatcher(q, w, []string{"email", "sms"}).Start(cctx) }()
+	go func() {
+		done <- worker.NewDispatcher(q, w, []string{"email", "sms"}, worker.NewTenantCaps(10, x.st.Tenants(), quiet)).Start(cctx)
+	}()
 	defer func() { cancel(); require.NoError(t, <-done) }()
 
 	require.Eventually(t, func() bool {

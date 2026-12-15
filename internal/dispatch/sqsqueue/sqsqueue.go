@@ -35,8 +35,11 @@ type Options struct {
 	Wait time.Duration
 	// Concurrency is the number of in-flight handlers per channel (default 10).
 	Concurrency int
-	Log         *slog.Logger
-	Metrics     prometheus.Registerer
+	// Drain is how long running handlers get after shutdown begins before
+	// their context is cancelled (default DefaultDrain, ADR-019 §2).
+	Drain   time.Duration
+	Log     *slog.Logger
+	Metrics prometheus.Registerer
 }
 
 // Queue is the SQS JobQueue.
@@ -45,7 +48,7 @@ type Queue struct {
 	opts Options
 	urls sync.Map // channel → queue URL
 
-	published, received, acked, retried, poison *prometheus.CounterVec
+	published, received, acked, retried, deferred, released, poison *prometheus.CounterVec
 }
 
 // NewClient builds an SQS client. endpoint overrides the AWS endpoint
@@ -73,6 +76,9 @@ func New(c *sqs.Client, o Options) *Queue {
 	if o.Concurrency <= 0 {
 		o.Concurrency = 10
 	}
+	if o.Drain <= 0 {
+		o.Drain = DefaultDrain
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -85,10 +91,12 @@ func New(c *sqs.Client, o Options) *Queue {
 		received:  vec("notifex_queue_received_total", "Messages received from SQS."),
 		acked:     vec("notifex_queue_acked_total", "Messages deleted after handling."),
 		retried:   vec("notifex_queue_retried_total", "Messages republished with a delay."),
+		deferred:  vec("notifex_queue_deferred_total", "Messages republished unchanged because their tenant was at its concurrency cap (ADR-019 §3)."),
+		released:  vec("notifex_queue_released_total", "Messages received during shutdown and made visible again without being handled."),
 		poison:    vec("notifex_queue_poison_total", "Undecodable messages left for the DLQ."),
 	}
 	if o.Metrics != nil {
-		o.Metrics.MustRegister(q.published, q.received, q.acked, q.retried, q.poison)
+		o.Metrics.MustRegister(q.published, q.received, q.acked, q.retried, q.deferred, q.released, q.poison)
 	}
 	return q
 }
@@ -176,56 +184,24 @@ func (q *Queue) Consume(ctx context.Context, channel string, h dispatch.Handler)
 	if err != nil {
 		return err
 	}
-	sem := make(chan struct{}, q.opts.Concurrency)
-	var wg sync.WaitGroup
-	defer wg.Wait()
-	for ctx.Err() == nil {
-		// Never ask for more messages than there are free handler slots.
-		free := cap(sem) - len(sem)
-		if free == 0 {
-			select {
-			case sem <- struct{}{}:
-				<-sem
-			case <-ctx.Done():
-			}
-			continue
-		}
-		out, err := q.c.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
-			QueueUrl: aws.String(u), MaxNumberOfMessages: int32(min(free, 10)), //nolint:gosec // G115: ≤ 10
-			WaitTimeSeconds:             int32(q.opts.Wait / time.Second),       //nolint:gosec // G115: ≤ 20
-			VisibilityTimeout:           int32(q.opts.Visibility / time.Second), //nolint:gosec // G115: small
-			MessageSystemAttributeNames: []types.MessageSystemAttributeName{types.MessageSystemAttributeNameApproximateReceiveCount},
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			q.opts.Log.WarnContext(ctx, "sqs receive failed", slog.String("channel", channel), slog.Any("error", err))
-			select {
-			case <-time.After(time.Second):
-			case <-ctx.Done():
-			}
-			continue
-		}
-		for _, m := range out.Messages {
-			q.received.WithLabelValues(channel).Inc()
-			env, err := dispatch.Decode([]byte(aws.ToString(m.Body)))
-			if err != nil {
-				q.poison.WithLabelValues(channel).Inc()
-				q.opts.Log.ErrorContext(ctx, "undecodable queue message left for the DLQ",
-					slog.String("channel", channel), slog.String("message_id", aws.ToString(m.MessageId)))
-				continue
-			}
-			count, _ := strconv.Atoi(m.Attributes[string(types.MessageSystemAttributeNameApproximateReceiveCount)])
-			d := &delivery{q: q, channel: channel, url: u, receipt: aws.ToString(m.ReceiptHandle), env: env, receives: count}
-			sem <- struct{}{}
-			wg.Add(1)
-			go func() {
-				defer func() { <-sem; wg.Done() }()
-				h(ctx, d)
-			}()
-		}
+	l := &loop{
+		c: q.c, url: u, name: q.QueueName(channel), wait: q.opts.Wait, visibility: q.opts.Visibility,
+		concurrency: q.opts.Concurrency, drain: q.opts.Drain, log: q.opts.Log,
+		attrs:    []types.MessageSystemAttributeName{types.MessageSystemAttributeNameApproximateReceiveCount},
+		released: func(n int) { q.released.WithLabelValues(channel).Add(float64(n)) },
 	}
+	l.run(ctx, func(hctx context.Context, m types.Message) {
+		q.received.WithLabelValues(channel).Inc()
+		env, err := dispatch.Decode([]byte(aws.ToString(m.Body)))
+		if err != nil {
+			q.poison.WithLabelValues(channel).Inc()
+			q.opts.Log.ErrorContext(hctx, "undecodable queue message left for the DLQ",
+				slog.String("channel", channel), slog.String("message_id", aws.ToString(m.MessageId)))
+			return
+		}
+		count, _ := strconv.Atoi(m.Attributes[string(types.MessageSystemAttributeNameApproximateReceiveCount)])
+		h(hctx, &delivery{q: q, channel: channel, url: u, receipt: aws.ToString(m.ReceiptHandle), env: env, receives: count})
+	})
 	return nil
 }
 
@@ -266,6 +242,14 @@ func (d *delivery) Retry(ctx context.Context, delay time.Duration) error {
 		return err
 	}
 	d.q.retried.WithLabelValues(d.channel).Inc()
+	return d.Ack(ctx)
+}
+
+func (d *delivery) Defer(ctx context.Context, delay time.Duration) error {
+	if err := d.q.Publish(ctx, []dispatch.OutboundMessage{{Envelope: d.env, Delay: delay}}); err != nil {
+		return err
+	}
+	d.q.deferred.WithLabelValues(d.channel).Inc()
 	return d.Ack(ctx)
 }
 

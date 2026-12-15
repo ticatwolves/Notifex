@@ -705,11 +705,38 @@ type Dispatcher struct {
 	q        dispatch.JobQueue
 	w        *Worker
 	channels []string
+	caps     *TenantCaps
+	deferBy  func() time.Duration
 }
 
-// NewDispatcher builds the consumer for channels.
-func NewDispatcher(q dispatch.JobQueue, w *Worker, channels []string) *Dispatcher {
-	return &Dispatcher{q: q, w: w, channels: channels}
+// NewDispatcher builds the consumer for channels. caps (optional) applies
+// the per-tenant concurrency cap (ADR-019 §3).
+func NewDispatcher(q dispatch.JobQueue, w *Worker, channels []string, caps *TenantCaps) *Dispatcher {
+	return &Dispatcher{q: q, w: w, channels: channels, caps: caps,
+		deferBy: func() time.Duration { return time.Duration(1+rand.IntN(3)) * time.Second }} //nolint:gosec // G404: jitter, not a secret
+}
+
+// Handler is channel's handler: the worker wrapped with the tenant cap. A delivery over the cap is
+// deferred (republished unchanged after 1-3 s) before any database work.
+func (d *Dispatcher) Handler(channel string) dispatch.Handler {
+	if d.caps == nil {
+		return d.w.Handle
+	}
+	return func(ctx context.Context, del dispatch.Delivery) {
+		env := del.Envelope()
+		release, ok := d.caps.Acquire(ctx, channel, env.TenantID)
+		if !ok {
+			if err := del.Defer(ctx, d.deferBy()); err != nil {
+				// Left for redelivery after the visibility timeout.
+				d.w.log.WarnContext(ctx, "could not defer a delivery over the tenant concurrency cap",
+					slog.String(observability.KeyTenantID, env.TenantID.String()), slog.String("channel", channel), slog.Any("error", err))
+			}
+			d.w.mOutcomes.WithLabelValues(channel, "deferred_cap").Inc()
+			return
+		}
+		defer release()
+		d.w.Handle(ctx, del)
+	}
 }
 
 // Name implements lifecycle.Component.
@@ -721,7 +748,7 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	errs := make(chan error, len(d.channels))
 	for _, ch := range d.channels {
 		wg.Go(func() {
-			if err := d.q.Consume(ctx, ch, d.w.Handle); err != nil {
+			if err := d.q.Consume(ctx, ch, d.Handler(ch)); err != nil {
 				errs <- fmt.Errorf("consume %s: %w", ch, err)
 			}
 		})

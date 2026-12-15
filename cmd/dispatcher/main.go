@@ -52,7 +52,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	if rt.Config.ReceiptsQueue != "" {
 		// Platform SES events (ADR-015 §2). Independent of DISPATCH_ENABLED.
 		comps = append(comps, receipt.NewSESConsumer(
-			sqsqueue.NewRawConsumer(client, rt.Config.ReceiptsQueue, sqsqueue.RawOptions{Log: rt.Logger}),
+			sqsqueue.NewRawConsumer(client, rt.Config.ReceiptsQueue, sqsqueue.RawOptions{Log: rt.Logger, Drain: rt.Config.DispatchDrainTimeout}),
 			receipt.New(st, rt.Logger, rt.Metrics), rt.Logger))
 	}
 	if !rt.Config.DispatchEnabled {
@@ -87,8 +87,9 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 
 	q := sqsqueue.New(client, sqsqueue.Options{
 		Prefix: rt.Config.QueuePrefix, FairQueues: rt.Config.SQSFairQueues, Visibility: worker.DefaultConfig.Lease,
-		Concurrency: rt.Config.DispatchConcurrency, Log: rt.Logger, Metrics: rt.Metrics,
+		Concurrency: rt.Config.DispatchConcurrency, Drain: rt.Config.DispatchDrainTimeout, Log: rt.Logger, Metrics: rt.Metrics,
 	})
 	w := worker.New(st, cipher, credential.NewService(st, cipher), reg, worker.DefaultConfig, rt.Logger, rt.Metrics)
-	return append(comps, worker.NewDispatcher(q, w, dispatch.Channels)), nil
+	caps := worker.NewTenantCaps(rt.Config.DispatchConcurrency, st.Tenants(), rt.Logger)
+	return append(comps, worker.NewDispatcher(q, w, dispatch.Channels, caps)), nil
 }

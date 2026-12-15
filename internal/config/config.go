@@ -141,6 +141,10 @@ type Config struct {
 	AlertsEnabled bool `env:"ALERTS_ENABLED" envDefault:"false"`
 	// DispatchConcurrency is the in-flight handlers per channel per task.
 	DispatchConcurrency int `env:"DISPATCH_CONCURRENCY" envDefault:"10"`
+	// DispatchDrainTimeout is how long running handlers get to finish after
+	// SIGTERM before their context is cancelled (ADR-019 §2). The ECS
+	// stopTimeout must exceed it.
+	DispatchDrainTimeout time.Duration `env:"DISPATCH_DRAIN_TIMEOUT" envDefault:"30s"`
 
 	// Tracing: OTEL_EXPORTER_OTLP_ENDPOINT and friends are read by the OTel SDK
 	// directly. We only read it here to decide whether to install an exporter.
@@ -224,6 +228,9 @@ func (c Config) Validate() error {
 	}
 	if c.DispatchConcurrency < 1 || c.DispatchConcurrency > 500 {
 		errs = append(errs, fmt.Errorf("DISPATCH_CONCURRENCY %d: must be within [1, 500]", c.DispatchConcurrency))
+	}
+	if c.DispatchDrainTimeout < time.Second || c.DispatchDrainTimeout > 100*time.Second {
+		errs = append(errs, fmt.Errorf("DISPATCH_DRAIN_TIMEOUT %s: must be within [1s, 100s] (Fargate's stopTimeout is at most 120 s)", c.DispatchDrainTimeout))
 	}
 	if c.CallbacksEnabled {
 		u, err := url.Parse(c.PublicAPIURL)

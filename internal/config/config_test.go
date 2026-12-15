@@ -44,7 +44,7 @@ func TestLoadFromEnv(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	valid := Config{Env: EnvLocal, LogFormat: "json", ShutdownTimeout: time.Second, TraceSampleRatio: 1, PasswordHashConcurrency: 4, DispatchConcurrency: 10,
+	valid := Config{Env: EnvLocal, LogFormat: "json", ShutdownTimeout: time.Second, TraceSampleRatio: 1, PasswordHashConcurrency: 4, DispatchConcurrency: 10, DispatchDrainTimeout: 30 * time.Second,
 		TriggerRatePerMinute: 6000, PlatformSMSDailyCap: 10000}
 	tests := []struct {
 		name    string
@@ -75,6 +75,8 @@ func TestValidate(t *testing.T) {
 		}, wantErr: "https"},
 		{name: "callbacks locally ok", mutate: func(c *Config) { c.CallbacksEnabled = true; c.PublicAPIURL = "http://localhost:8080" }},
 		{name: "dispatch concurrency 0", mutate: func(c *Config) { c.DispatchConcurrency = 0 }, wantErr: "DISPATCH_CONCURRENCY"},
+		{name: "drain below 1s", mutate: func(c *Config) { c.DispatchDrainTimeout = 500 * time.Millisecond }, wantErr: "DISPATCH_DRAIN_TIMEOUT"},
+		{name: "drain above Fargate's stop window", mutate: func(c *Config) { c.DispatchDrainTimeout = 101 * time.Second }, wantErr: "DISPATCH_DRAIN_TIMEOUT"},
 		{name: "trigger rate 0", mutate: func(c *Config) { c.TriggerRatePerMinute = 0 }, wantErr: "TRIGGER_RATE_PER_MINUTE"},
 		{name: "negative sms cap", mutate: func(c *Config) { c.PlatformSMSDailyCap = -1 }, wantErr: "PLATFORM_SMS_DAILY_CAP"},
 		{name: "dev recipient key deployed", mutate: func(c *Config) { c.Env = EnvProd; c.RecipientHashKey = LocalDevRecipientHashKey }, wantErr: "RECIPIENT_HASH_KEY"},

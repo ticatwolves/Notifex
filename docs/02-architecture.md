@@ -50,7 +50,7 @@ Client SDK / REST / gRPC / MCP / CLI / Terraform action
 10. Return `202 Accepted` with `run_id` and notification ids. Never call vendors inline.
 
 ## Dispatch pipeline (ADR-004)
-**Queues.** One SQS standard queue per channel (`notifex-{env}-dispatch-{channel}`), each with a DLQ. `MessageGroupId = tenant_id` enables SQS fair queues: a noisy tenant's backlog doesn't raise dwell time for others. Separate queues per channel isolate slow vendors.
+**Queues.** One SQS standard queue per channel (`notifex-{env}-dispatch-{channel}`), each with a DLQ. `MessageGroupId = tenant_id` enables SQS fair queues: a noisy tenant's backlog doesn't raise dwell time for others. Separate queues per channel isolate slow vendors. Within a task, a per-tenant concurrency cap per channel (half the pool by default, the `dispatch_concurrency` quota to override) keeps one tenant's slow sends from holding every handler; a delivery over the cap is republished unchanged after 1–3 s (ADR-019 §3).
 
 **Envelope (IDs only, versioned):** `{v, tenant_id, run_id, notification_id, channel, attempt, enqueued_at, traceparent}`. No payload/PII, ever.
 

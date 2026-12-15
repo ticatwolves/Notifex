@@ -1,6 +1,6 @@
 # Threat Model v1 (STRIDE)
 
-- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28, for Phase 6 (the Next.js console, ADR-017), 2026-11-29, and for Phase 7 (SDKs and the Terraform provider, ADR-018), 2026-12-14.
+- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28, for Phase 6 (the Next.js console, ADR-017), 2026-11-29, for Phase 7 (SDKs and the Terraform provider, ADR-018), 2026-12-14, and for the Phase 8a plan (ADR-019), 2026-12-15.
 - **Method:** STRIDE per trust boundary, following docs/06 §1. Update on every new surface: Phase 1 (console, OAuth), Phase 3 (trigger and dispatch), Phase 4 (gRPC, vendor callbacks), and the MCP, Terraform and inbound-webhook work (doc 12).
 - **How to read the tables:** "Built" names the code or test that enforces a mitigation today. "Planned" names the phase that delivers it. A mitigation without one of those is a gap and appears under §6, Residual risks.
 
@@ -10,8 +10,8 @@
 |---|---|
 | REST `/healthz`, `/readyz`, `/v1/whoami`; gRPC `NotifexService` (including timeline streaming, Phase 5) and health; ops port | |
 | Vendor callbacks (`/v1/callbacks`, signed per provider) and platform SES events over SNS → SQS; receipt state machine, sweeper, reputation suspension (Phase 4) | Platform Slack and Outlook install flows (Phase 6) |
-| Push (FCM, APNs), WhatsApp Cloud API, Outlook (Graph) and Teams (Workflows) adapters (Phase 4) | SNS SMS delivery-log ingestion (Phase 8) |
-| API key issue, authentication and lifecycle | Egress allowlist proxy behind `netguard` (Phase 8) |
+| Push (FCM, APNs), WhatsApp Cloud API, Outlook (Graph) and Teams (Workflows) adapters (Phase 4) | SNS SMS delivery-log ingestion (deferred past 8a; needs the real log format from staging, ADR-019 §1) |
+| API key issue, authentication and lifecycle | Egress proxy behind `netguard` for webhooks (Phase 8a slice 6, ADR-019 §6); AWS infrastructure in Terraform (slices 5–6); KMS key provider (slice 3) |
 | Trigger intake (`POST /v1/trigger`, run and notification reads), outbox relay, scheduler, SQS dispatch, dispatcher, channel adapters with the `netguard` SSRF guard (Phase 3) | Push, Outlook, WhatsApp adapters (Phase 4) |
 | Console API: signup, login, sessions, OAuth, tenants, members, invitations, RBAC, audit log (Phase 1); console UI (Next.js, Phase 6, ADR-017), a BFF that alone reaches the API | |
 | Platform-operator realm with TOTP (Phase 1) | MCP server, Terraform actions, inbound webhooks (doc 12) |
@@ -189,24 +189,24 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 
 | # | Risk | L | I | Status / next action |
 |---|---|---|---|---|
-| R1 | ~~No rate limit on failed API-key auth~~ **Mitigated (Phase 1 slice 2):** per-IP limiter on failed API-key attempts (per task); WAF rule still to add as the cross-task layer | L | M | WAF rate rule with the AWS Terraform (Phase 8) |
+| R1 | ~~No rate limit on failed API-key auth~~ **Mitigated (Phase 1 slice 2):** per-IP limiter on failed API-key attempts (per task); WAF rule still to add as the cross-task layer | L | M | WAF rate rule on API-key auth paths: Phase 8a slice 6 (ADR-019 §6) |
 | R2 | **Shared-sender abuse once real vendors exist** (spam, phishing, SMS pumping) | H | H | Phases 2–3: verified domains, caps, suspension hooks before Stage 2 (real vendors) |
-| R3 | **SSRF through the webhook channel** — resolve-then-connect guard built (slice 6) | L | H | Egress allowlist proxy as a second layer before Stage 2 (AWS Terraform, Phase 8); keep the netguard tests mandatory for any new outbound client |
+| R3 | **SSRF through the webhook channel** — resolve-then-connect guard built (slice 6) | L | H | Egress proxy as a second layer before Stage 2: Phase 8a slice 6 (own subnet; security group denies the VPC CIDR and metadata address; ADR-019 §6); keep the netguard tests mandatory for any new outbound client |
 | R4 | ~~CI has never run on GitHub~~ **Mitigated:** CI (lint, race tests, migrations + squawk, vuln, contracts, gitleaks, image + Trivy) has run green on every merged PR since #4 | — | — | Keep CI required on `main` |
-| R5 | **GitHub Actions pinned by tag, not SHA** | L | H | Stage 2 TODO; Dependabot for actions |
+| R5 | **GitHub Actions pinned by tag, not SHA** | L | H | Phase 8a slice 7: pin by commit SHA, Dependabot for actions (ADR-019 §7) |
 | R6 | **Crypto-shred takes up to one DEK-cache TTL (5 min) on other instances** | L | M | Accepted (ADR-006); tenant deletion also stops processing first |
 | R7 | **Backups (PITR) keep payloads longer than tenant retention** | M | M | Accepted; covered by crypto-shred; disclose in the DPA (ADR-006) |
-| R8 | **No RLS yet;** isolation relies on app-layer enforcement plus composite FKs | L | H | Phase 8 RLS; meanwhile the isolation and scope tests are mandatory for new store methods |
+| R8 | **No RLS yet;** isolation relies on app-layer enforcement plus composite FKs | L | H | Phase 8a slice 4: RLS with `notifex_app` / `notifex_system` (bypass only through a separate pool), rolled out by connection string (ADR-019 §5); meanwhile the isolation and scope tests are mandatory for new store methods |
 | R9 | **Auth makes 3 DB queries per request;** caching would add a revocation lag | M | L | Measure in Phase 3 load tests; if caching, bound TTL ≤ 30 s |
 | R10 | **External pen test not done** | — | — | Stage 3 gate (charter §5); out of scope for automated work. Scope must include the in-house renderer (ADR-012) and credential handling (ADR-013) |
 | R11 | ~~SMTP host checked at save time only~~ **Mitigated (Phase 3 slice 6):** the SMTP adapter dials through `netguard`, which checks every resolved address before connecting | — | — | — |
-| R14 | **A slow or hostile webhook endpoint ties up dispatcher handlers** (15 s each) and retries | M | M | Per-tenant webhook rate limits in the policy; per-endpoint circuit breaking after load tests (slice 7) |
+| R14 | **A slow or hostile webhook endpoint ties up dispatcher handlers** (15 s each) and retries | M | M | Per-tenant webhook rate limits in the policy; the per-tenant concurrency cap per channel (Phase 8a slice 2, ADR-019 §3) bounds how many handlers one tenant's slow endpoint can hold on a task; per-endpoint circuit breaking after the 8b load tests |
 | R12 | **Credentials are unverified until the dispatcher exists;** a typo surfaces on first send, not on save | M | L | Accepted (ADR-013 §6); asynchronous verification in Phase 3/4 |
 | R15 | **BYO SES receipts need SNS `SignatureVersion=2`** (AWS defaults to 1); until a tenant changes it, its receipts are refused and its emails go `sent_unconfirmed` (unbilled) | M | L | Onboarding docs and a console check, not built in Phase 6 (its approved slices left receipt onboarding out); handed on to the integrations phase with the platform Slack/Outlook install flows; accepting v1 (SHA1) is a deliberate non-goal |
 | R16 | **Graph `Mail.Send` (application) can send as any mailbox** in the tenant's organisation unless they add an Exchange application access policy | M | M | Documented on the credential (the `sender` field's description, shown in the console's credential form); the policy command in onboarding is handed on to the integrations phase; can't be enforced from our side |
 | R17 | **Signature verifiers are security-critical code we own** (SendGrid ECDSA, Twilio HMAC, SNS RSA, Meta HMAC) | L | H | Mutation-checked (Phase 4); pen-test scope (R10); Twilio checked against its documented vector |
 | R13 | **Renderer is security-critical code we own** (template injection, resource exhaustion) | L | H | Fuzzed and mutation-checked (Phase 2 slice 2); run fuzz targets in CI nightly; pen-test scope (R10) |
-| R18 | **Index migrations run inside a transaction, so they can't use `CREATE INDEX CONCURRENTLY`;** on a large existing table an index build blocks writes for its duration (each such statement carries a justified `squawk-ignore`) | M (once tables are large) | M | Before production: a non-transactional mode in `cmd/migrate` for `CONCURRENTLY` (per-partition builds, then attach); until then indexes land while tables are small |
+| R18 | **Index migrations run inside a transaction, so they can't use `CREATE INDEX CONCURRENTLY`;** on a large existing table an index build blocks writes for its duration (each such statement carries a justified `squawk-ignore`) | M (once tables are large) | M | Phase 8a slice 7: a non-transactional mode in `cmd/migrate` for `CONCURRENTLY` (per-partition builds, then attach; ADR-019 §7); until then indexes land while tables are small |
 
 ## 7. Review triggers
 Update this document whenever any of these lands: a new external surface (endpoint group, protocol, callback), a new data store or queue, a new class of secret, a new tenant-supplied input that is rendered, fetched or executed, or a change to the operator realm. Every PR that adds a surface links the section it changes.

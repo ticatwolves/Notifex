@@ -7,7 +7,7 @@ All tenant-owned entities carry `tenant_id`, `created_at`, `updated_at`. Ids are
 
 | Entity | Key fields |
 |---|---|
-| `Tenant` | id (caller-generated, ADR-010), name, slug, status, plan, quotas (JSON), `platform_sms_daily_limit`, `sandbox` (bool, default true; lifted by operator), `dek_wrapped` (NULL after crypto-shred), `dek_key_id`, `dek_version` |
+| `Tenant` | id (caller-generated, ADR-010), name, slug, status, plan, quotas (JSON; `dispatch_concurrency` = handlers per channel per dispatcher task, 0–500, 0 = default half the pool, ADR-019 §3), `platform_sms_daily_limit`, `sandbox` (bool, default true; lifted by operator), `dek_wrapped` (NULL after crypto-shred), `dek_key_id`, `dek_version` |
 | `User` | email, password_hash?, oauth identities, status |
 | `Membership` | tenant_id, user_id, role (`owner/admin/developer/viewer`) |
 | `BrandProfile` | tenant_id, application_id? (override; null fields inherit), display_name, logo_url (https), colors (JSON), email from_name / reply_to, footer_text, legal_text, support_url, default_locale. One per scope |

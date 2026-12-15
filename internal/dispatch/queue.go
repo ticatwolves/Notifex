@@ -117,6 +117,12 @@ type Delivery interface {
 	// Retry republishes the envelope with attempt+1 after delay (≤ MaxDelay)
 	// and acks this delivery.
 	Retry(ctx context.Context, delay time.Duration) error
+	// Defer republishes the envelope unchanged (same attempt, same
+	// EnqueuedAt) after delay (≤ MaxDelay) and acks this delivery. It is for
+	// work that was not attempted (a tenant at its concurrency cap, ADR-019
+	// §3): a fresh message resets the receive count, so deferring never
+	// pushes a message towards the DLQ.
+	Defer(ctx context.Context, delay time.Duration) error
 }
 
 // Handler processes one delivery. It must Ack, Retry or (to let the

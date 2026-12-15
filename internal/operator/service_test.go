@@ -332,6 +332,7 @@ func TestUpdateTenant(t *testing.T) {
 		{"delete via status", operator.TenantPatch{Status: ptr(store.TenantDeleted), Reason: "x"}, store.ErrInvalid},
 		{"negative sms limit", operator.TenantPatch{PlatformSMSDailyLimit: intp(-1), Reason: "x"}, store.ErrInvalid},
 		{"negative quota", operator.TenantPatch{Quotas: map[string]int64{"apps": -1}, Reason: "x"}, store.ErrInvalid},
+		{"dispatch_concurrency above the pool bound", operator.TenantPatch{Quotas: map[string]int64{"dispatch_concurrency": 501}, Reason: "x"}, store.ErrInvalid},
 		{"empty plan", operator.TenantPatch{Plan: strp(" "), Reason: "x"}, store.ErrInvalid},
 		{"manual email suspension", operator.TenantPatch{PlatformEmailSuspended: boolp(true), Reason: "x"}, store.ErrInvalid},
 	}
