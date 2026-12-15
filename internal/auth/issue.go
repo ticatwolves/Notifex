@@ -18,6 +18,7 @@ type IssueInput struct {
 	EnvironmentID uuid.UUID
 	Name          string
 	Scopes        []string
+	Kind          store.APIKeyKind // "" means backend
 	ExpiresAt     *time.Time
 }
 
@@ -49,7 +50,7 @@ func IssueAPIKey(ctx context.Context, st store.Store, h *Hasher, actor audit.Act
 			}
 			key, err := tx.APIKeys().Create(ctx, tid, store.NewAPIKey{
 				ApplicationID: in.ApplicationID, EnvironmentID: in.EnvironmentID, Name: in.Name,
-				Prefix: parsed.Prefix, Hash: h.Hash(parsed), Scopes: in.Scopes, ExpiresAt: in.ExpiresAt,
+				Prefix: parsed.Prefix, Hash: h.Hash(parsed), Scopes: in.Scopes, Kind: in.Kind, ExpiresAt: in.ExpiresAt,
 			})
 			if errors.Is(err, store.ErrConflict) && attempt < 2 {
 				continue
@@ -64,7 +65,7 @@ func IssueAPIKey(ctx context.Context, st store.Store, h *Hasher, actor audit.Act
 			TenantID: &tid, Action: "api_key.create", EntityType: "api_key", EntityID: out.Key.ID.String(),
 			After: map[string]any{
 				"name": out.Key.Name, "prefix": out.Key.Prefix, "environment": string(env.Name),
-				"application_id": in.ApplicationID.String(), "scopes": out.Key.Scopes,
+				"application_id": in.ApplicationID.String(), "scopes": out.Key.Scopes, "kind": string(out.Key.Kind),
 			},
 		})
 	})

@@ -1,6 +1,6 @@
 # Threat Model v1 (STRIDE)
 
-- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28, and for Phase 6 (the Next.js console, ADR-017), 2026-11-29.
+- **Status:** v1, 2026-11-27, written at the end of Phase 0 (Stage 0 exit criterion). Revised for Phase 1 (console, OAuth, RBAC, operator realm) and Phase 2 (templates and rendering, brand and policy, channel credentials), 2026-11-28, for Phase 3 (trigger intake, SQS dispatch, channel adapters), 2026-11-28, for Phase 4 (vendor callbacks and receipts, push, WhatsApp, Microsoft 365, gRPC), 2026-11-28, for Phase 6 (the Next.js console, ADR-017), 2026-11-29, and for Phase 7 (SDKs and the Terraform provider, ADR-018), 2026-12-14.
 - **Method:** STRIDE per trust boundary, following docs/06 §1. Update on every new surface: Phase 1 (console, OAuth), Phase 3 (trigger and dispatch), Phase 4 (gRPC, vendor callbacks), and the MCP, Terraform and inbound-webhook work (doc 12).
 - **How to read the tables:** "Built" names the code or test that enforces a mitigation today. "Planned" names the phase that delivers it. A mitigation without one of those is a gap and appears under §6, Residual risks.
 
@@ -51,7 +51,7 @@ operator ──separate realm──► api (operator routes)     scheduler ─�
 CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 ```
 
-**B1** internet → api · **B2** console → api · **B3** api/dispatcher → Postgres and SQS · **B4** dispatcher → vendors and tenant webhook URLs · **B5** vendors → callbacks · **B6** operator → tenant data · **B7** CI/CD → production.
+**B1** internet → api · **B2** console → api · **B3** api/dispatcher → Postgres and SQS · **B4** dispatcher → vendors and tenant webhook URLs · **B5** vendors → callbacks · **B6** operator → tenant data · **B7** CI/CD → production · **B9** SDKs and the Terraform provider → api (Phase 7).
 
 ## 5. STRIDE by boundary
 
@@ -138,6 +138,18 @@ CI/CD (GitHub OIDC) ──► ECR, ECS, Terraform
 | Cross-tenant reads through runs, timelines, metrics, failures or usage | **Runs, run detail and notification detail built (Phase 5 slice 4):** every read is tenant-scoped through the store and checked against the application (and, on the data plane, the key's environment); the three console routes are in the route-driven BOLA sweep (55 routes, all 404 across tenants); store isolation tests for list and counts; mutation-checked. **Metrics, failures and usage built (slice 6):** rollup reads filter by tenant in SQL (tested directly with another tenant's id), after the service checks the application; usage needs the new `usage.view` capability (admin, owner); the three routes are in the BOLA sweep |
 | Streaming as a DoS vector | **Built (Phase 5 slice 7):** gRPC stream interceptors now enforce the same deadline and API-key checks as unary calls (before them, a streaming RPC would have skipped authentication); 20 open streams per key per API task (`rate_limited` beyond); streams end cleanly after 15 minutes; one indexed, partition-pruned query per stream per second (up to 500 events); `read` scope; the target must be in the key's environment; mutation-checked |
 | Alerts used to amplify sends | **Built (Phase 5 slice 8):** alerts trigger only the tenant's own workflow in the same application (validated at create and update), at most once per transition (a conditional state update; an evaluator that loses the race doesn't notify), with a cooldown (5 min–24 h) between firings; at most 50 rules per application; billed like any run; `source = alert`, actor `system`/rule id; rules are admin/owner and audited; the evaluator's cross-tenant listing is an explicit, reviewed tenant-scope bypass (`alert_evaluation`); off unless `ALERTS_ENABLED`; mutation-checked |
+
+### B9: SDKs and the Terraform provider → api (Phase 7; ADR-018)
+
+| Threat | Built | Planned |
+|---|---|---|
+| Terraform triggers a workflow nobody meant to expose | **Built (Phase 7 slice 2):** API key `kind` (`terraform`, fixed at creation, kept on rotation) and workflow flag `exposed_to_terraform` (off by default, toggled in the console, audited), enforced in `trigger.Service` for REST and gRPC before anything is written (`403 workflow_not_exposed`, tested that no run is created); same rule on the data-plane workflow read; mutation-checked | — |
+| A `terraform` key cancels runs or replays sends | **Built (Phase 7 slice 2):** refused in the service on cancel and replay (`403 forbidden`, gRPC `PERMISSION_DENIED`), state unchanged; mutation-checked | — |
+| Forged `Notifex-Client` header to gain access or hide | **Built (Phase 7 slice 2):** the header only labels the run's `source` (four allowlisted names, else `rest`; internal sources like `alert` can't be claimed); authorization never reads it; tested with forged values | — |
+| Retries cause duplicate sends | Idempotency keys on trigger, 24 h (ADR-014). **Built (Phase 7 slices 3–6):** the Go, Node and Python SDKs always send a key and reuse it on retries; replay (no key) is retried only when the request provably wasn't processed; ≤ 3 attempts with jitter; a long `Retry-After` is returned, not slept on; the Terraform action derives its key from the trigger, so an identical re-apply or `-invoke` within 24 h returns the original run (tested against the stack); mutation-checked in every SDK | — |
+| SDK or provider leaks the API key | **Built (Phase 7 slices 3–6):** the key never appears in errors, string forms or debug output (tested and mutation-checked per SDK: `String`/`GoString`; `util.inspect`/`JSON.stringify`; `repr`/`vars()`, no pickling); redirects are refused, so it's never sent on; plain `http://` refused except loopback; the provider's `api_key` is sensitive and defaults to `NOTIFEX_API_KEY` | — |
+| Plan-time checks send notifications | **Built (Phase 7 slice 6):** the action sends only in `Invoke` (apply or `-invoke`); `ModifyPlan` only reads the workflow; six plan-failure acceptance tests assert that nothing was sent | — |
+| Supply chain: typosquatted or hijacked SDK packages | — | Nothing published in Phase 7; before launch: reserved names, 2FA and provenance on npm/PyPI, signed Go tags (owner's call) |
 
 ### B5: vendor callbacks → api (Phase 4)
 

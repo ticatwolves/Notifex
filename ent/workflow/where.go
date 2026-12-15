@@ -90,6 +90,11 @@ func Description(v string) predicate.Workflow {
 	return predicate.Workflow(sql.FieldEQ(FieldDescription, v))
 }
 
+// ExposedToTerraform applies equality check predicate on the "exposed_to_terraform" field. It's identical to ExposedToTerraformEQ.
+func ExposedToTerraform(v bool) predicate.Workflow {
+	return predicate.Workflow(sql.FieldEQ(FieldExposedToTerraform, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v uuid.UUID) predicate.Workflow {
 	return predicate.Workflow(sql.FieldEQ(FieldTenantID, v))
@@ -473,6 +478,16 @@ func PayloadSchemaIsNil() predicate.Workflow {
 // PayloadSchemaNotNil applies the NotNil predicate on the "payload_schema" field.
 func PayloadSchemaNotNil() predicate.Workflow {
 	return predicate.Workflow(sql.FieldNotNull(FieldPayloadSchema))
+}
+
+// ExposedToTerraformEQ applies the EQ predicate on the "exposed_to_terraform" field.
+func ExposedToTerraformEQ(v bool) predicate.Workflow {
+	return predicate.Workflow(sql.FieldEQ(FieldExposedToTerraform, v))
+}
+
+// ExposedToTerraformNEQ applies the NEQ predicate on the "exposed_to_terraform" field.
+func ExposedToTerraformNEQ(v bool) predicate.Workflow {
+	return predicate.Workflow(sql.FieldNEQ(FieldExposedToTerraform, v))
 }
 
 // And groups predicates with the AND operator between them.

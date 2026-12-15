@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,6 +54,10 @@ type stack struct {
 	conn   *grpc.ClientConn
 	rest   http.Handler
 	st     *entstore.Store
+	tid    store.TenantID
+	appID  uuid.UUID
+	// issueTerraform issues a terraform key (ADR-018).
+	issueTerraform func() string
 }
 
 func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
@@ -99,7 +104,14 @@ func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
 		require.NoError(t, err)
 		return k.Plaintext
 	}
-	return stack{key: seed.APIKey.Plaintext, issue: issue, client: notifexv1.NewNotifexServiceClient(conn), conn: conn, rest: rest, st: st}
+	issueTerraform := func() string {
+		k, err := auth.IssueAPIKey(ctx, st, hasher, audit.System, seed.Tenant.ID, auth.IssueInput{
+			ApplicationID: seed.Application.ID, EnvironmentID: seed.Environment.ID, Name: "tf", Kind: store.KeyTerraform})
+		require.NoError(t, err)
+		return k.Plaintext
+	}
+	return stack{key: seed.APIKey.Plaintext, issue: issue, client: notifexv1.NewNotifexServiceClient(conn), conn: conn, rest: rest, st: st,
+		tid: seed.Tenant.ID, appID: seed.Application.ID, issueTerraform: issueTerraform}
 }
 
 func (s stack) ctx(t *testing.T) context.Context {
@@ -341,4 +353,36 @@ func TestScopes(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, c)
 	_, err = s.client.GetRun(withKey(readOnly), &notifexv1.GetRunRequest{RunId: res.GetRunId()})
 	require.NoError(t, err)
+}
+
+// Default deny for terraform keys holds over gRPC too (ADR-018 §2), with
+// the same reason as REST.
+func TestTerraformKeysOverGRPC(t *testing.T) {
+	t.Parallel()
+	s := newStack(t, nil)
+	tf := s.issueTerraform()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	t.Cleanup(cancel)
+	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+tf)
+
+	_, err := s.client.Trigger(ctx, grpcTrigger(t, "TF1", ""))
+	c, r, _ := reason(t, err)
+	assert.Equal(t, codes.PermissionDenied, c)
+	assert.Equal(t, "workflow_not_exposed", r)
+	code, body := s.restCall(t, "POST", "/v1/trigger", map[string]any{"workflow": devseed.WorkflowKey,
+		"payload": map[string]any{"order_id": "TF1", "tracking_url": "https://example.test/t"}, "recipients": []map[string]any{{"email": "a@example.test"}}},
+		map[string]string{"Authorization": "Bearer " + tf})
+	assert.Equal(t, 403, code)
+	assert.Equal(t, "workflow_not_exposed", body["error"].(map[string]any)["code"], "same reason over REST")
+
+	wf, err := s.st.Workflows().GetByKey(context.Background(), s.tid, s.appID, devseed.WorkflowKey)
+	require.NoError(t, err)
+	yes := true
+	_, err = s.st.Workflows().Update(context.Background(), s.tid, s.appID, wf.ID, store.WorkflowPatch{ExposedToTerraform: &yes})
+	require.NoError(t, err)
+	res, err := s.client.Trigger(ctx, grpcTrigger(t, "TF2", ""))
+	require.NoError(t, err)
+	run, err := s.client.GetRun(ctx, &notifexv1.GetRunRequest{RunId: res.GetRunId()})
+	require.NoError(t, err)
+	assert.Equal(t, "grpc", run.GetRun().GetSource(), "gRPC runs keep their source")
 }

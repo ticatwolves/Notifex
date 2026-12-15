@@ -31,7 +31,12 @@ type Principal struct {
 	APIKeyID      uuid.UUID
 	APIKeyPrefix  string
 	Scopes        []string
+	// KeyKind limits what the key may reach (ADR-018).
+	KeyKind store.APIKeyKind
 }
+
+// Terraform reports whether the key is a terraform key (ADR-018).
+func (p Principal) Terraform() bool { return p.KeyKind == store.KeyTerraform }
 
 // APIKeyAuthenticator resolves API keys to principals.
 type APIKeyAuthenticator struct {
@@ -120,7 +125,7 @@ func (a *APIKeyAuthenticator) Authenticate(ctx context.Context, raw string) (Pri
 	return Principal{
 		TenantID: key.TenantID, ApplicationID: key.ApplicationID,
 		EnvironmentID: key.EnvironmentID, Environment: env.Name,
-		APIKeyID: key.ID, APIKeyPrefix: key.Prefix, Scopes: key.Scopes,
+		APIKeyID: key.ID, APIKeyPrefix: key.Prefix, Scopes: key.Scopes, KeyKind: key.Kind,
 	}, nil
 }
 

@@ -77,7 +77,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
                     <div>
                       <p className="font-medium">{k.name} <span className="font-mono text-xs text-muted">{k.prefix}…</span></p>
                       <p className="text-xs text-muted">
-                        {envName.get(k.environment_id) ?? "?"} · {k.scopes.length ? `scopes: ${k.scopes.join(", ")}` : "full access"} · last used <When at={k.last_used_at} />
+                        {envName.get(k.environment_id) ?? "?"} · {k.kind === "terraform" ? "Terraform · " : ""}{k.scopes.length ? `scopes: ${k.scopes.join(", ")}` : "full access"} · last used <When at={k.last_used_at} />
                       </p>
                     </div>
                     {k.revoked_at ? <span className="text-xs text-bad">revoked <When at={k.revoked_at} /></span> : null}
@@ -117,6 +117,11 @@ export default async function App({ params }: { params: Promise<{ tenant: string
                     {envs.data.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </select>
                 </div>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Used by</legend>
+                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="backend" defaultChecked /> A backend service: any workflow of this application</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="terraform" /> Terraform: only workflows exposed to Terraform; can&apos;t cancel or replay</label>
+                </fieldset>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">Access</legend>
                   <label className="flex items-center gap-2 text-sm"><input type="radio" name="access" value="full" defaultChecked /> Full access (trigger and read)</label>

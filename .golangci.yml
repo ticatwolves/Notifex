@@ -47,6 +47,9 @@ linters:
         - github.com/ticatwolves/notifex/*
   exclusions:
     generated: strict
+    # npm packages can ship Go sources (e.g. flatted); never ours to lint.
+    paths:
+      - web/node_modules
     rules:
       - path: _test\.go
         linters: [gosec, wrapcheck, noctx, bodyclose]
@@ -61,3 +64,6 @@ formatters:
     goimports:
       local-prefixes:
         - github.com/ticatwolves/notifex
+  exclusions:
+    paths:
+      - web/node_modules

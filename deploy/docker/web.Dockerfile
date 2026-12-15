@@ -2,7 +2,7 @@
 # Notifex console (Next.js, ADR-003, ADR-017). Build context is web/.
 # The base image is pinned by digest (multi-arch index); bump it deliberately
 # and re-run the image scan.
-ARG NODE_IMAGE=node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+ARG NODE_IMAGE=node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app

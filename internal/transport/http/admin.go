@@ -503,10 +503,11 @@ func registerApps(one *gin.RouterGroup, t TenantAdmin) {
 			return
 		}
 		var in struct {
-			EnvironmentID string     `json:"environment_id"`
-			Name          string     `json:"name"`
-			Scopes        []string   `json:"scopes"`
-			ExpiresAt     *time.Time `json:"expires_at"`
+			EnvironmentID string           `json:"environment_id"`
+			Name          string           `json:"name"`
+			Kind          store.APIKeyKind `json:"kind"`
+			Scopes        []string         `json:"scopes"`
+			ExpiresAt     *time.Time       `json:"expires_at"`
 		}
 		if !bindJSON(c, &in) {
 			return
@@ -517,7 +518,7 @@ func registerApps(one *gin.RouterGroup, t TenantAdmin) {
 			return
 		}
 		k, err := t.CreateAPIKey(c.Request.Context(), actor(c), appID, tenant.KeyInput{
-			EnvironmentID: envID, Name: in.Name, Scopes: in.Scopes, ExpiresAt: in.ExpiresAt,
+			EnvironmentID: envID, Name: in.Name, Kind: in.Kind, Scopes: in.Scopes, ExpiresAt: in.ExpiresAt,
 		})
 		if err != nil {
 			consoleError(c, err)
@@ -595,7 +596,7 @@ func apiKeyJSON(k store.APIKey) gin.H {
 	}
 	return gin.H{
 		"id": ids.Format(ids.APIKey, k.ID), "environment_id": ids.Format(ids.Environment, k.EnvironmentID),
-		"name": k.Name, "prefix": k.Prefix, "scopes": scopes,
+		"name": k.Name, "kind": string(k.Kind), "prefix": k.Prefix, "scopes": scopes,
 		"expires_at": utcPtr(k.ExpiresAt), "last_used_at": utcPtr(k.LastUsedAt), "revoked_at": utcPtr(k.RevokedAt),
 		"created_at": k.CreatedAt.UTC(),
 	}

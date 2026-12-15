@@ -29,6 +29,9 @@ type Options struct {
 	OwnerEmail string
 	AppKey     string
 	Env        store.EnvironmentName
+	// Terraform issues a terraform key and exposes the workflow to
+	// Terraform (ADR-018), for running the provider against the stack.
+	Terraform bool
 }
 
 // Result is what Run created or found. APIKey is shown once.
@@ -83,8 +86,16 @@ func Run(ctx context.Context, st store.Store, kp crypto.KeyProvider, h *auth.Has
 		return r, err
 	}
 
+	kind := store.KeyBackend
+	if o.Terraform {
+		kind = store.KeyTerraform
+		yes := true
+		if r.Workflow, err = st.Workflows().Update(ctx, t.ID, r.Application.ID, r.Workflow.ID, store.WorkflowPatch{ExposedToTerraform: &yes}); err != nil {
+			return r, fmt.Errorf("expose workflow: %w", err)
+		}
+	}
 	r.APIKey, err = auth.IssueAPIKey(ctx, st, h, actor, t.ID, auth.IssueInput{
-		ApplicationID: r.Application.ID, EnvironmentID: r.Environment.ID,
+		ApplicationID: r.Application.ID, EnvironmentID: r.Environment.ID, Kind: kind,
 		Name: "seed " + time.Now().UTC().Format(time.RFC3339),
 	})
 	return r, err

@@ -1772,6 +1772,10 @@ func init() {
 	workflow.DefaultDescription = workflowDescDescription.Default.(string)
 	// workflow.DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	workflow.DescriptionValidator = workflowDescDescription.Validators[0].(func(string) error)
+	// workflowDescExposedToTerraform is the schema descriptor for exposed_to_terraform field.
+	workflowDescExposedToTerraform := workflowFields[6].Descriptor()
+	// workflow.DefaultExposedToTerraform holds the default value on creation for the exposed_to_terraform field.
+	workflow.DefaultExposedToTerraform = workflowDescExposedToTerraform.Default.(bool)
 	// workflowDescID is the schema descriptor for id field.
 	workflowDescID := workflowMixinFields0[0].Descriptor()
 	// workflow.DefaultID holds the default value on creation for the id field.

@@ -42,8 +42,14 @@ const (
 
 // Errors mapped by transports.
 var (
-	ErrWorkflowNotFound    = errors.New("trigger: workflow not found")
-	ErrWorkflowNotActive   = errors.New("trigger: workflow is not active")
+	ErrWorkflowNotFound  = errors.New("trigger: workflow not found")
+	ErrWorkflowNotActive = errors.New("trigger: workflow is not active")
+	// ErrWorkflowNotExposed: a terraform key and a workflow not exposed to
+	// Terraform (ADR-018).
+	ErrWorkflowNotExposed = errors.New("trigger: workflow is not exposed to terraform keys")
+	// ErrKeyKindForbidden: the key's kind may not do this (terraform keys
+	// can't cancel or replay; ADR-018).
+	ErrKeyKindForbidden    = errors.New("trigger: this key's kind can't do that")
 	ErrIdempotencyConflict = errors.New("trigger: idempotency key reused with a different request")
 	ErrScheduleHorizon     = errors.New("trigger: schedule_at is more than 7 days ahead")
 	// ErrPayloadExpired: the run's payload or the recipient was purged.
@@ -237,6 +243,12 @@ func (s *Service) Accept(ctx context.Context, p auth.Principal, req Request) (re
 	}
 	if err != nil {
 		return Result{}, fmt.Errorf("trigger: %w", err)
+	}
+	// Default deny for terraform keys (ADR-018), before the status so an
+	// unexposed workflow reveals nothing more. An idempotent retry above
+	// returns the key's own earlier run and sends nothing new.
+	if p.Terraform() && !wf.ExposedToTerraform {
+		return Result{}, ErrWorkflowNotExposed
 	}
 	if wf.Status != store.WorkflowActive {
 		return Result{}, ErrWorkflowNotActive

@@ -12,6 +12,11 @@ PROTOC_GEN_GO_VERSION      := v1.36.12
 PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 SQUAWK_VERSION        := 2.74.0
 VACUUM_VERSION        := v0.43.0
+OAPI_CODEGEN_VERSION  := v2.9.0
+HC_INSTALL_VERSION    := v0.9.4
+# Terraform for the provider's tests; 1.14.0 is the oldest with actions (ADR-018).
+TERRAFORM_VERSION     := 1.17.2
+TERRAFORM_MIN_VERSION := 1.14.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -26,6 +31,9 @@ GOVULNCHECK   := $(BIN)/govulncheck-$(GOVULNCHECK_VERSION)
 BUF           := $(BIN)/buf-$(BUF_VERSION)
 PROTO_PLUGINS := $(BIN)/protoc-plugins-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)
 VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
+OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
+HC_INSTALL    := $(BIN)/hc-install-$(HC_INSTALL_VERSION)
+TERRAFORM     := $(BIN)/terraform-$(TERRAFORM_VERSION)/terraform
 
 .PHONY: help
 help: ## Show targets
@@ -106,6 +114,56 @@ web-install: ## Install the console's pinned dependencies (npm ci)
 .PHONY: web-gen
 web-gen: ## Regenerate the console's typed API client from api/openapi.yaml
 	cd web && npm run gen:api
+
+.PHONY: sdk-go-gen
+sdk-go-gen: $(OAPI_CODEGEN) ## Regenerate the Go SDK's wire types from api/openapi.yaml
+	cd sdk/go/internal/wire && $(OAPI_CODEGEN) -config oapi-codegen.yaml ../../../../api/openapi.yaml
+
+.PHONY: sdk-go-check
+sdk-go-check: sdk-go-gen $(GOLANGCI_LINT) ## Go SDK gate: wire types match the spec, vet, lint, tests (race)
+	git diff --exit-code -- sdk/go/internal/wire/types.gen.go
+	cd sdk/go && go mod tidy -diff && go vet ./... && $(GOLANGCI_LINT) run --config ../../.golangci.yml ./... && go test -race -count=1 ./...
+	cd sdk/go/contract && go mod tidy -diff && go vet ./... && go test -race -count=1 ./...
+
+.PHONY: sdk-go-integration
+sdk-go-integration: ## Go SDK against the local stack (make dev): seeds a dev key, runs -tags integration
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-go-it -owner sdk-go-it@example.com -key-only) && \
+	  cd sdk/go && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key go test -tags integration -count=1 -run TestAgainstTheStack -v ./
+
+.PHONY: sdk-node-check
+sdk-node-check: ## Node SDK gate: generated types match the spec, typecheck, tests, build, npm audit
+	cd sdk/node && npm run check:gen && npm run typecheck && npm test && npm run build && npm audit --audit-level=high
+
+.PHONY: sdk-node-integration
+sdk-node-integration: ## Node SDK against the local stack (make dev): seeds a dev key, runs the integration test
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-node-it -owner sdk-node-it@example.com -key-only) && \
+	  cd sdk/node && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key npm run test:integration
+
+.PHONY: sdk-python-check
+sdk-python-check: ## Python SDK gate: lock current, lint, format, mypy strict, tests, build
+	cd sdk/python && uv lock --check && uv run ruff check src tests && uv run ruff format --check src tests && \
+	  uv run mypy src tests && uv run pytest -q && uv build --quiet
+
+.PHONY: sdk-python-integration
+sdk-python-integration: ## Python SDK against the local stack (make dev): seeds a dev key, runs the integration tests
+	@key=$$($(LOCAL_ENV) go run ./cmd/seed -tenant sdk-py-it -owner sdk-py-it@example.com -key-only) && \
+	  cd sdk/python && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key uv run pytest -q tests/test_integration.py
+
+.PHONY: tf-provider-check
+tf-provider-check: $(TERRAFORM) $(GOLANGCI_LINT) $(GOVULNCHECK) ## Terraform provider gate: vet, lint, govulncheck, unit + acceptance tests on Terraform latest and the 1.14 minimum
+	cd terraform-provider-notifex && go mod tidy -diff && go vet ./... && $(GOLANGCI_LINT) run --config ../.golangci.yml ./... && \
+	  $(GOVULNCHECK) ./... && \
+	  TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TERRAFORM) go test -race -count=1 ./... && \
+	  TF_ACC=1 TF_ACC_TERRAFORM_VERSION=$(TERRAFORM_MIN_VERSION) go test -count=1 -run TestAcc ./...
+
+.PHONY: tf-provider-integration
+tf-provider-integration: $(TERRAFORM) ## Terraform provider against the local stack (make dev): example config, real Terraform
+	PATH=$(dir $(TERRAFORM)):$$PATH LOCAL_DATABASE_URL='$(LOCAL_DATABASE_URL)' terraform-provider-notifex/scripts/stack-test.sh
+
+.PHONY: clients-parity
+clients-parity: $(TERRAFORM) ## REST, Go/Node/Python SDKs and the Terraform action give equivalent runs (make dev)
+	cd sdk/node && npm run build
+	PATH=$(dir $(TERRAFORM)):$$PATH LOCAL_DATABASE_URL='$(LOCAL_DATABASE_URL)' sdk/parity-test.sh
 
 .PHONY: web-check
 web-check: ## Console gate: client drift, lint, typecheck, unit tests, build, bundle budget + leak scan, npm audit
@@ -212,6 +270,21 @@ $(VACUUM):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/daveshanley/vacuum@$(VACUUM_VERSION)
 	mv $(BIN)/vacuum $@
+
+$(OAPI_CODEGEN):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
+	mv $(BIN)/oapi-codegen $@
+
+$(HC_INSTALL):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/hashicorp/hc-install/cmd/hc-install@$(HC_INSTALL_VERSION)
+	mv $(BIN)/hc-install $@
+
+# hc-install verifies HashiCorp's signature on the release.
+$(TERRAFORM): $(HC_INSTALL)
+	@mkdir -p $(dir $@)
+	$(HC_INSTALL) install -version $(TERRAFORM_VERSION) -path $(dir $@) terraform
 
 $(BUF):
 	@mkdir -p $(BIN)

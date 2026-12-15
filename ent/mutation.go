@@ -120,6 +120,7 @@ type APIKeyMutation struct {
 	hash           *[]byte
 	scopes         *[]string
 	appendscopes   []string
+	kind           *apikey.Kind
 	expires_at     *time.Time
 	last_used_at   *time.Time
 	revoked_at     *time.Time
@@ -572,6 +573,42 @@ func (m *APIKeyMutation) ResetScopes() {
 	m.appendscopes = nil
 }
 
+// SetKind sets the "kind" field.
+func (m *APIKeyMutation) SetKind(a apikey.Kind) {
+	m.kind = &a
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *APIKeyMutation) Kind() (r apikey.Kind, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldKind(ctx context.Context) (v apikey.Kind, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *APIKeyMutation) ResetKind() {
+	m.kind = nil
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (m *APIKeyMutation) SetExpiresAt(t time.Time) {
 	m.expires_at = &t
@@ -753,7 +790,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.tenant_id != nil {
 		fields = append(fields, apikey.FieldTenantID)
 	}
@@ -780,6 +817,9 @@ func (m *APIKeyMutation) Fields() []string {
 	}
 	if m.scopes != nil {
 		fields = append(fields, apikey.FieldScopes)
+	}
+	if m.kind != nil {
+		fields = append(fields, apikey.FieldKind)
 	}
 	if m.expires_at != nil {
 		fields = append(fields, apikey.FieldExpiresAt)
@@ -816,6 +856,8 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.Hash()
 	case apikey.FieldScopes:
 		return m.Scopes()
+	case apikey.FieldKind:
+		return m.Kind()
 	case apikey.FieldExpiresAt:
 		return m.ExpiresAt()
 	case apikey.FieldLastUsedAt:
@@ -849,6 +891,8 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldHash(ctx)
 	case apikey.FieldScopes:
 		return m.OldScopes(ctx)
+	case apikey.FieldKind:
+		return m.OldKind(ctx)
 	case apikey.FieldExpiresAt:
 		return m.OldExpiresAt(ctx)
 	case apikey.FieldLastUsedAt:
@@ -926,6 +970,13 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetScopes(v)
+		return nil
+	case apikey.FieldKind:
+		v, ok := value.(apikey.Kind)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
 		return nil
 	case apikey.FieldExpiresAt:
 		v, ok := value.(time.Time)
@@ -1044,6 +1095,9 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldScopes:
 		m.ResetScopes()
+		return nil
+	case apikey.FieldKind:
+		m.ResetKind()
 		return nil
 	case apikey.FieldExpiresAt:
 		m.ResetExpiresAt()
@@ -31792,22 +31846,23 @@ func (m *VendorEventMutation) ResetEdge(name string) error {
 // WorkflowMutation represents an operation that mutates the Workflow nodes in the graph.
 type WorkflowMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *uuid.UUID
-	tenant_id      *uuid.UUID
-	created_at     *time.Time
-	updated_at     *time.Time
-	application_id *uuid.UUID
-	key            *string
-	name           *string
-	description    *string
-	status         *workflow.Status
-	payload_schema *map[string]interface{}
-	clearedFields  map[string]struct{}
-	done           bool
-	oldValue       func(context.Context) (*Workflow, error)
-	predicates     []predicate.Workflow
+	op                   Op
+	typ                  string
+	id                   *uuid.UUID
+	tenant_id            *uuid.UUID
+	created_at           *time.Time
+	updated_at           *time.Time
+	application_id       *uuid.UUID
+	key                  *string
+	name                 *string
+	description          *string
+	status               *workflow.Status
+	payload_schema       *map[string]interface{}
+	exposed_to_terraform *bool
+	clearedFields        map[string]struct{}
+	done                 bool
+	oldValue             func(context.Context) (*Workflow, error)
+	predicates           []predicate.Workflow
 }
 
 var _ ent.Mutation = (*WorkflowMutation)(nil)
@@ -32251,6 +32306,42 @@ func (m *WorkflowMutation) ResetPayloadSchema() {
 	delete(m.clearedFields, workflow.FieldPayloadSchema)
 }
 
+// SetExposedToTerraform sets the "exposed_to_terraform" field.
+func (m *WorkflowMutation) SetExposedToTerraform(b bool) {
+	m.exposed_to_terraform = &b
+}
+
+// ExposedToTerraform returns the value of the "exposed_to_terraform" field in the mutation.
+func (m *WorkflowMutation) ExposedToTerraform() (r bool, exists bool) {
+	v := m.exposed_to_terraform
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExposedToTerraform returns the old "exposed_to_terraform" field's value of the Workflow entity.
+// If the Workflow object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WorkflowMutation) OldExposedToTerraform(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExposedToTerraform is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExposedToTerraform requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExposedToTerraform: %w", err)
+	}
+	return oldValue.ExposedToTerraform, nil
+}
+
+// ResetExposedToTerraform resets all changes to the "exposed_to_terraform" field.
+func (m *WorkflowMutation) ResetExposedToTerraform() {
+	m.exposed_to_terraform = nil
+}
+
 // Where appends a list predicates to the WorkflowMutation builder.
 func (m *WorkflowMutation) Where(ps ...predicate.Workflow) {
 	m.predicates = append(m.predicates, ps...)
@@ -32285,7 +32376,7 @@ func (m *WorkflowMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WorkflowMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.tenant_id != nil {
 		fields = append(fields, workflow.FieldTenantID)
 	}
@@ -32313,6 +32404,9 @@ func (m *WorkflowMutation) Fields() []string {
 	if m.payload_schema != nil {
 		fields = append(fields, workflow.FieldPayloadSchema)
 	}
+	if m.exposed_to_terraform != nil {
+		fields = append(fields, workflow.FieldExposedToTerraform)
+	}
 	return fields
 }
 
@@ -32339,6 +32433,8 @@ func (m *WorkflowMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case workflow.FieldPayloadSchema:
 		return m.PayloadSchema()
+	case workflow.FieldExposedToTerraform:
+		return m.ExposedToTerraform()
 	}
 	return nil, false
 }
@@ -32366,6 +32462,8 @@ func (m *WorkflowMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldStatus(ctx)
 	case workflow.FieldPayloadSchema:
 		return m.OldPayloadSchema(ctx)
+	case workflow.FieldExposedToTerraform:
+		return m.OldExposedToTerraform(ctx)
 	}
 	return nil, fmt.Errorf("unknown Workflow field %s", name)
 }
@@ -32437,6 +32535,13 @@ func (m *WorkflowMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPayloadSchema(v)
+		return nil
+	case workflow.FieldExposedToTerraform:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExposedToTerraform(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Workflow field %s", name)
@@ -32522,6 +32627,9 @@ func (m *WorkflowMutation) ResetField(name string) error {
 		return nil
 	case workflow.FieldPayloadSchema:
 		m.ResetPayloadSchema()
+		return nil
+	case workflow.FieldExposedToTerraform:
+		m.ResetExposedToTerraform()
 		return nil
 	}
 	return fmt.Errorf("unknown Workflow field %s", name)

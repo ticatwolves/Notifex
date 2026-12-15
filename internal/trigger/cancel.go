@@ -43,6 +43,9 @@ func (s *Service) CancelRunAs(ctx context.Context, p auth.Principal, id uuid.UUI
 }
 
 func (s *Service) cancelRun(ctx context.Context, p auth.Principal, id uuid.UUID, actor *audit.Actor) (RunView, error) {
+	if p.Terraform() {
+		return RunView{}, ErrKeyKindForbidden
+	}
 	if _, err := s.st.Runs().GetForEnv(ctx, p.TenantID, p.ApplicationID, p.EnvironmentID, id); err != nil {
 		return RunView{}, fmt.Errorf("cancel run: %w", err)
 	}
@@ -135,6 +138,9 @@ func (s *Service) ReplayAs(ctx context.Context, p auth.Principal, id uuid.UUID, 
 }
 
 func (s *Service) replayNotification(ctx context.Context, p auth.Principal, id uuid.UUID, actor *audit.Actor) (NotificationView, error) {
+	if p.Terraform() {
+		return NotificationView{}, ErrKeyKindForbidden
+	}
 	orig, err := s.st.Notifications().Get(ctx, p.TenantID, id)
 	if err != nil {
 		return NotificationView{}, fmt.Errorf("replay: %w", err)

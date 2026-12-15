@@ -21,6 +21,7 @@ var (
 		{Name: "prefix", Type: field.TypeString, Unique: true, Size: 32},
 		{Name: "hash", Type: field.TypeBytes},
 		{Name: "scopes", Type: field.TypeJSON},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"backend", "terraform"}, Default: "backend"},
 		{Name: "expires_at", Type: field.TypeTime, Nullable: true},
 		{Name: "last_used_at", Type: field.TypeTime, Nullable: true},
 		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
@@ -1148,6 +1149,7 @@ var (
 		{Name: "description", Type: field.TypeString, Size: 2000, Default: ""},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"draft", "active", "archived"}, Default: "draft"},
 		{Name: "payload_schema", Type: field.TypeJSON, Nullable: true},
+		{Name: "exposed_to_terraform", Type: field.TypeBool, Default: false},
 	}
 	// WorkflowsTable holds the schema information for the "workflows" table.
 	WorkflowsTable = &schema.Table{

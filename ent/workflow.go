@@ -37,7 +37,9 @@ type Workflow struct {
 	Status workflow.Status `json:"status,omitempty"`
 	// PayloadSchema holds the value of the "payload_schema" field.
 	PayloadSchema map[string]interface{} `json:"payload_schema,omitempty"`
-	selectValues  sql.SelectValues
+	// ExposedToTerraform holds the value of the "exposed_to_terraform" field.
+	ExposedToTerraform bool `json:"exposed_to_terraform,omitempty"`
+	selectValues       sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -47,6 +49,8 @@ func (*Workflow) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case workflow.FieldPayloadSchema:
 			values[i] = new([]byte)
+		case workflow.FieldExposedToTerraform:
+			values[i] = new(sql.NullBool)
 		case workflow.FieldKey, workflow.FieldName, workflow.FieldDescription, workflow.FieldStatus:
 			values[i] = new(sql.NullString)
 		case workflow.FieldCreatedAt, workflow.FieldUpdatedAt:
@@ -130,6 +134,12 @@ func (_m *Workflow) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field payload_schema: %w", err)
 				}
 			}
+		case workflow.FieldExposedToTerraform:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field exposed_to_terraform", values[i])
+			} else if value.Valid {
+				_m.ExposedToTerraform = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -192,6 +202,9 @@ func (_m *Workflow) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("payload_schema=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PayloadSchema))
+	builder.WriteString(", ")
+	builder.WriteString("exposed_to_terraform=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExposedToTerraform))
 	builder.WriteByte(')')
 	return builder.String()
 }

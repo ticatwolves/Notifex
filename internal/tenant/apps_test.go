@@ -121,6 +121,7 @@ func TestAPIKeyInputValidation(t *testing.T) {
 		"bad scope":   {EnvironmentID: f.devEnv.ID, Name: "k", Scopes: []string{"Trigger Everything"}},
 		"past expiry": {EnvironmentID: f.devEnv.ID, Name: "k", ExpiresAt: &past},
 		"too far":     {EnvironmentID: f.devEnv.ID, Name: "k", ExpiresAt: &far},
+		"bad kind":    {EnvironmentID: f.devEnv.ID, Name: "k", Kind: "operator"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.svc.CreateAPIKey(ctx, f.admin, f.app.ID, in)
@@ -141,6 +142,7 @@ func TestAPIKeyRotationGracePeriod(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, r.OldKeyRevokedAt.Equal(f.e.now.Add(time.Hour)))
 	assert.Equal(t, old.Key.Scopes, r.New.Key.Scopes, "same scopes")
+	assert.Equal(t, store.KeyBackend, r.New.Key.Kind)
 	assert.Equal(t, old.Key.EnvironmentID, r.New.Key.EnvironmentID)
 
 	for _, k := range []string{old.Plaintext, r.New.Plaintext} {
@@ -208,4 +210,44 @@ func TestDeleteEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, s.DeleteEnvironment(ctx, f.admin, app2.ID, f.prodEnv.ID), store.ErrNotFound, "environment of another app")
 	require.ErrorIs(t, s.DeleteEnvironment(ctx, f.admin, f.app.ID, uuid.New()), store.ErrNotFound)
+}
+
+// ADR-018: the kind is chosen at creation, defaults to backend, reaches the
+// principal, survives rotation and is audited.
+func TestAPIKeyKind(t *testing.T) {
+	t.Parallel()
+	f := newAppFixture(t)
+	ctx := context.Background()
+	s, a := f.e.svc, f.authn()
+
+	def, err := s.CreateAPIKey(ctx, f.dev, f.app.ID, tenant.KeyInput{EnvironmentID: f.devEnv.ID, Name: "svc"})
+	require.NoError(t, err)
+	assert.Equal(t, store.KeyBackend, def.Key.Kind)
+	p, err := a.Authenticate(ctx, def.Plaintext)
+	require.NoError(t, err)
+	assert.False(t, p.Terraform())
+
+	tf, err := s.CreateAPIKey(ctx, f.dev, f.app.ID, tenant.KeyInput{EnvironmentID: f.devEnv.ID, Name: "tf", Kind: store.KeyTerraform})
+	require.NoError(t, err)
+	assert.Equal(t, store.KeyTerraform, tf.Key.Kind)
+	p, err = a.Authenticate(ctx, tf.Plaintext)
+	require.NoError(t, err)
+	assert.True(t, p.Terraform())
+
+	r, err := s.RotateAPIKey(ctx, f.dev, f.app.ID, tf.Key.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, store.KeyTerraform, r.New.Key.Kind, "rotation keeps the kind")
+	p, err = a.Authenticate(ctx, r.New.Plaintext)
+	require.NoError(t, err)
+	assert.True(t, p.Terraform(), "the replacement is still a terraform key")
+
+	evs, err := f.e.st.Audit().List(ctx, f.ten.ID, store.Page{Limit: 50})
+	require.NoError(t, err)
+	kinds := map[string]bool{}
+	for _, ev := range evs {
+		if k, ok := ev.After["kind"].(string); ok && ev.Action == "api_key.create" {
+			kinds[k] = true
+		}
+	}
+	assert.Equal(t, map[string]bool{"backend": true, "terraform": true}, kinds, "each create audits its kind")
 }
