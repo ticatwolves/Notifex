@@ -33,10 +33,15 @@ import (
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 // fakeTrigger records alert triggers; err, when set, fails them.
+// fakeTrigger records the triggers of the tenants the test created.
+// Evaluate checks every enabled rule in the database, which other tests
+// (and earlier -count runs) share, so their rules' triggers are not
+// counted.
 type fakeTrigger struct {
-	mu    sync.Mutex
-	calls []call
-	err   error
+	mu      sync.Mutex
+	calls   []call
+	err     error
+	tenants map[store.TenantID]bool
 }
 
 type call struct {
@@ -47,6 +52,9 @@ type call struct {
 func (f *fakeTrigger) Accept(_ context.Context, p auth.Principal, req trigger.Request) (trigger.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if !f.tenants[p.TenantID] {
+		return trigger.Result{}, nil
+	}
 	f.calls = append(f.calls, call{p, req})
 	return trigger.Result{}, f.err
 }
@@ -80,7 +88,12 @@ func newEnv(t *testing.T) *env {
 	require.NoError(t, err)
 	db := storetest.DB(t)
 	st := entstore.New(storetest.Pools(t))
-	e := &env{st: st, db: db, kp: kp, trig: &fakeTrigger{}, now: time.Now().UTC()}
+	// The clock starts one minute into the current hour: traffic is stored
+	// in hourly rollups, and the tests move the clock forward by up to 45
+	// minutes before they mean to cross an hour, so a start late in the
+	// hour would split one step's traffic across two buckets (flaky).
+	start := time.Now().UTC().Truncate(time.Hour).Add(time.Minute)
+	e := &env{st: st, db: db, kp: kp, trig: &fakeTrigger{}, now: start}
 	e.svc = alert.New(st, e.trig, quiet, nil)
 	e.svc.SetClock(func() time.Time { return e.now })
 	return e
@@ -100,6 +113,12 @@ func (e *env) world(t *testing.T) world {
 		Name: "Acme", Slug: "a-" + strings.ReplaceAll(uuid.NewString()[:10], "-", ""), Plan: "free"})
 	require.NoError(t, err)
 	w := world{tid: ten.ID}
+	e.trig.mu.Lock()
+	if e.trig.tenants == nil {
+		e.trig.tenants = map[store.TenantID]bool{}
+	}
+	e.trig.tenants[ten.ID] = true
+	e.trig.mu.Unlock()
 	w.app, err = e.st.Applications().Create(ctx, ten.ID, store.NewApplication{Name: "Shop", Key: "shop"})
 	require.NoError(t, err)
 	_, err = e.st.Environments().Create(ctx, ten.ID, w.app.ID, store.EnvDev)
