@@ -120,6 +120,10 @@ type Config struct {
 
 	// TrustedProxies are CIDRs whose X-Forwarded-For is believed (the ALB).
 	TrustedProxies []string `env:"TRUSTED_PROXIES" envSeparator:","`
+	// TrustClientIPHeader takes the client address from X-Notifex-Client-IP,
+	// which CloudFront sets on every request (ADR-019 slice 6). Only safe
+	// where nothing but CloudFront (and the web tier) reaches the api.
+	TrustClientIPHeader bool `env:"TRUST_CLIENT_IP_HEADER"`
 
 	AWSRegion string `env:"AWS_REGION" envDefault:"ap-south-1"`
 	// SQSEndpoint overrides the SQS endpoint (ElasticMQ locally). Empty in AWS.
@@ -135,6 +139,14 @@ type Config struct {
 	// default, refused outside local) or "live" (real vendors; default
 	// when deployed).
 	DispatchVendors string `env:"DISPATCH_VENDORS"`
+	// EgressProxyAddr is the egress proxy (host:port) the dispatcher tunnels
+	// every third-party connection through (ADR-019 slice 6). Required for
+	// a deployed dispatcher with live vendors.
+	EgressProxyAddr string `env:"EGRESS_PROXY_ADDR"`
+	// Egress proxy service settings (cmd/egress).
+	EgressListenAddr  string        `env:"EGRESS_LISTEN_ADDR" envDefault:":3128"`
+	EgressMaxConns    int           `env:"EGRESS_MAX_CONNS" envDefault:"1024"`
+	EgressIdleTimeout time.Duration `env:"EGRESS_IDLE_TIMEOUT" envDefault:"60s"`
 	// PlatformEmailFrom is the platform email sender (a verified SES
 	// identity). Required for a deployed dispatcher with dispatch enabled.
 	PlatformEmailFrom string `env:"PLATFORM_EMAIL_FROM"`
@@ -294,6 +306,20 @@ func (c Config) Validate() error {
 		if a, err := mail.ParseAddress(c.PlatformEmailFrom); err != nil || a.Address != c.PlatformEmailFrom {
 			errs = append(errs, errors.New("PLATFORM_EMAIL_FROM must be a plain email address"))
 		}
+	}
+	if c.EgressProxyAddr != "" {
+		if _, port, err := net.SplitHostPort(c.EgressProxyAddr); err != nil || port == "" {
+			errs = append(errs, errors.New("EGRESS_PROXY_ADDR must be host:port"))
+		}
+	}
+	if c.Deployed() && c.Service == "dispatcher" && c.DispatchVendors == "live" && c.EgressProxyAddr == "" {
+		errs = append(errs, errors.New("EGRESS_PROXY_ADDR is required for a deployed dispatcher (threat model R3)"))
+	}
+	if c.EgressMaxConns < 1 || c.EgressMaxConns > 65536 {
+		errs = append(errs, fmt.Errorf("EGRESS_MAX_CONNS %d: must be within [1, 65536]", c.EgressMaxConns))
+	}
+	if c.EgressIdleTimeout < time.Second || c.EgressIdleTimeout > 10*time.Minute {
+		errs = append(errs, fmt.Errorf("EGRESS_IDLE_TIMEOUT %s: must be within [1s, 10m]", c.EgressIdleTimeout))
 	}
 	if c.Deployed() && c.Service == "dispatcher" && c.DispatchEnabled && c.PlatformEmailFrom == "" {
 		errs = append(errs, errors.New("PLATFORM_EMAIL_FROM is required for a deployed dispatcher"))

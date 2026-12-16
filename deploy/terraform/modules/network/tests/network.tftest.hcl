@@ -93,3 +93,40 @@ run "bad_nat_mode_is_refused" {
   variables { nat_mode = "nat-instance" }
   expect_failures = [var.nat_mode]
 }
+
+run "egress_subnets_are_fenced" {
+  command = apply
+  variables { nat_mode = "gateway-per-az" }
+  assert {
+    condition     = length(aws_subnet.egress) == 2 && length(distinct([for s in aws_subnet.egress : s.availability_zone])) == 2
+    error_message = "Egress proxy subnets in both AZs."
+  }
+  assert {
+    condition     = alltrue([for i, a in aws_route_table_association.egress : a.route_table_id == aws_route_table.private[i].id])
+    error_message = "Egress subnets go out through their AZ's NAT."
+  }
+  assert {
+    condition = alltrue([for c in concat(aws_subnet.database[*].cidr_block, aws_subnet.public[*].cidr_block) :
+      anytrue([for r in aws_network_acl_rule.egress_out : r.cidr_block == c && r.rule_action == "deny" && r.protocol == "-1" && r.rule_number < 120])
+    ])
+    error_message = "The proxy can never reach the database or public subnets."
+  }
+  assert {
+    condition = alltrue([for r in aws_network_acl_rule.egress_out : r.rule_action == "deny" || r.rule_number > 190 || (
+      contains(aws_subnet.private[*].cidr_block, r.cidr_block) && r.protocol == "6" && (r.from_port == 443 || r.from_port >= 1024)
+    )])
+    error_message = "Inside the VPC the proxy may reach only HTTPS endpoints and replies in the app subnets; everything else is denied by rule 190."
+  }
+  assert {
+    condition     = one([for r in aws_network_acl_rule.egress_out : r if r.rule_number == 190]).rule_action == "deny" && one([for r in aws_network_acl_rule.egress_out : r if r.rule_number == 190]).cidr_block == var.cidr
+    error_message = "Rule 190 denies the rest of the VPC before the internet rules."
+  }
+  assert {
+    condition     = alltrue([for r in aws_network_acl_rule.egress_out : r.rule_number < 200 || (r.cidr_block == "0.0.0.0/0" && r.rule_action == "allow" && (contains([443, 25, 465, 587], r.from_port) && r.to_port == r.from_port || r.from_port == 1024 && r.to_port == 65535))])
+    error_message = "To the internet only the proxy's allowed ports."
+  }
+  assert {
+    condition     = alltrue([for r in aws_network_acl_rule.egress_in : (r.from_port == 3128 && contains(aws_subnet.private[*].cidr_block, r.cidr_block)) || (r.from_port == 1024 && r.to_port == 65535)])
+    error_message = "In: the dispatcher's subnets on 3128 and replies only."
+  }
+}

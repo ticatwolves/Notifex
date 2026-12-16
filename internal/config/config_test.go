@@ -35,6 +35,7 @@ func TestLoadFromEnv(t *testing.T) {
 	t.Setenv("NOTIFEX_ENV", "staging")
 	t.Setenv("LOG_LEVEL", "debug")
 	t.Setenv("SHUTDOWN_TIMEOUT", "5s")
+	t.Setenv("EGRESS_PROXY_ADDR", "egress.notifex.internal:3128")
 	cfg, err := Load("dispatcher", "v1")
 	require.NoError(t, err)
 	assert.Equal(t, EnvStaging, cfg.Env)
@@ -45,7 +46,7 @@ func TestLoadFromEnv(t *testing.T) {
 
 func TestValidate(t *testing.T) {
 	valid := Config{Env: EnvLocal, LogFormat: "json", ShutdownTimeout: time.Second, TraceSampleRatio: 1, PasswordHashConcurrency: 4, DispatchConcurrency: 10, DispatchDrainTimeout: 30 * time.Second,
-		TriggerRatePerMinute: 6000, PlatformSMSDailyCap: 10000}
+		TriggerRatePerMinute: 6000, PlatformSMSDailyCap: 10000, EgressMaxConns: 1024, EgressIdleTimeout: time.Minute}
 	tests := []struct {
 		name    string
 		mutate  func(*Config)
@@ -88,6 +89,16 @@ func TestValidate(t *testing.T) {
 		{name: "oauth configured ok", mutate: func(c *Config) {
 			c.MicrosoftClientID, c.MicrosoftClientSecret, c.OAuthRedirectURIs = "id", "s", []string{"https://console.example/cb"}
 		}},
+		{name: "deployed live dispatcher needs the egress proxy", mutate: func(c *Config) {
+			c.Env, c.Service, c.DispatchVendors = EnvProd, "dispatcher", "live"
+		}, wantErr: "EGRESS_PROXY_ADDR is required"},
+		{name: "deployed dispatcher with the egress proxy ok", mutate: func(c *Config) {
+			c.Env, c.Service, c.DispatchVendors, c.EgressProxyAddr = EnvProd, "dispatcher", "live", "egress.notifex.internal:3128"
+		}},
+		{name: "local dispatcher without proxy ok", mutate: func(c *Config) { c.Service, c.DispatchVendors = "dispatcher", "live" }},
+		{name: "egress proxy without port", mutate: func(c *Config) { c.EgressProxyAddr = "egress.internal" }, wantErr: "EGRESS_PROXY_ADDR must be host:port"},
+		{name: "egress max conns 0", mutate: func(c *Config) { c.EgressMaxConns = 0 }, wantErr: "EGRESS_MAX_CONNS"},
+		{name: "egress idle too short", mutate: func(c *Config) { c.EgressIdleTimeout = time.Millisecond }, wantErr: "EGRESS_IDLE_TIMEOUT"},
 		{name: "sqs endpoint local ok", mutate: func(c *Config) { c.SQSEndpoint = "http://elasticmq:9324" }},
 	}
 	for _, tt := range tests {

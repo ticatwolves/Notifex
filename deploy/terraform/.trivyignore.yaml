@@ -9,3 +9,22 @@ misconfigurations:
       slices 4-5); IAM tokens expire every 15 minutes, are rate-limited per
       second, and don't fit PgBouncer (docs/10 §5). Passwords live in
       Secrets Manager, written write-only, and TLS is forced.
+  - id: AWS-0104
+    paths:
+      - "modules/ecs-services/main.tf"
+    statement: >-
+      Two rule sets only (ADR-019 slice 6). (1) "https": Go tasks and the
+      console reach AWS APIs and pull images over 443 through NAT; AWS API
+      addresses can't be listed (prefix lists exist only for S3 and
+      DynamoDB), and the api also calls OAuth providers. (2) "proxy_out":
+      the egress proxy exists to reach tenant-chosen internet hosts; it
+      accepts only checked public IPs on egress.AllowedPort's ports, and its
+      subnets' network ACL denies the rest of the VPC. Every other task rule
+      names a security group. terraform test asserts both sets exactly.
+  - id: AWS-0132
+    paths:
+      - "modules/edge/main.tf"
+    statement: >-
+      The ALB access-log bucket uses SSE-S3 because ALB log delivery
+      supports only SSE-S3, not a customer-managed key. The bucket blocks
+      public access, enforces TLS, and expires logs after 90 days.

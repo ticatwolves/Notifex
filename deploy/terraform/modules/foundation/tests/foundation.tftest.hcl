@@ -38,12 +38,78 @@ mock_provider "aws" {
       master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:ap-south-1:123456789012:secret:rds-master", kms_key_id = "k", secret_status = "active" }]
     }
   }
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:ap-south-1:123456789012:certificate/mock"
+      domain_validation_options = [
+        { domain_name = "app.staging.example.test", resource_record_name = "_a.app.", resource_record_type = "CNAME", resource_record_value = "_x.acm-validations.aws." },
+        { domain_name = "api.staging.example.test", resource_record_name = "_a.api.", resource_record_type = "CNAME", resource_record_value = "_y.acm-validations.aws." },
+        { domain_name = "grpc.staging.example.test", resource_record_name = "_a.grpc.", resource_record_type = "CNAME", resource_record_value = "_z.acm-validations.aws." },
+      ]
+    }
+  }
+  mock_resource "aws_acm_certificate_validation" {
+    defaults = { certificate_arn = "arn:aws:acm:ap-south-1:123456789012:certificate/mock" }
+  }
+  mock_data "aws_elb_service_account" {
+    defaults = { arn = "arn:aws:iam::718504428378:root" }
+  }
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-cloudfront-vpc-origin" }
+  }
+  mock_resource "aws_lb" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:ap-south-1:123456789012:loadbalancer/app/notifex-staging/abc", arn_suffix = "app/notifex-staging/abc", dns_name = "internal-notifex.elb.amazonaws.com" }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:ap-south-1:123456789012:listener/app/notifex-staging/abc/def" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:ap-south-1:123456789012:targetgroup/mock/1", arn_suffix = "targetgroup/mock/1" }
+  }
+  mock_resource "aws_cloudfront_function" {
+    defaults = { arn = "arn:aws:cloudfront::123456789012:function/mock" }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::mock" }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:ap-south-1:123456789012:task-definition/mock:1" }
+  }
+  mock_resource "aws_service_discovery_service" {
+    defaults = { arn = "arn:aws:servicediscovery:ap-south-1:123456789012:service/srv-mock" }
+  }
+}
+
+mock_provider "aws" {
+  alias = "us_east_1"
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/mock" }
+  }
+  mock_resource "aws_acm_certificate_validation" {
+    defaults = { certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/mock" }
+  }
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = { arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/mock/1" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-mock" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-1:123456789012:key/mock" }
+  }
 }
 mock_provider "random" {}
 
 variables {
-  env          = "staging"
-  email_domain = "mail.example.test"
+  env            = "staging"
+  email_domain   = "mail.example.test"
+  domain         = "staging.example.test"
+  domain_zone_id = "Z123"
+  core_image     = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/core@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  web_image      = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/web@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 }
 
 run "alpha" {
@@ -117,6 +183,27 @@ run "service_config" {
   assert {
     condition     = alltrue([for s, m in output.service_secrets : !contains(keys(m), "DATABASE_PASSWORD") || s == "migrate" || !strcontains(m.DATABASE_PASSWORD, "rds-master")])
     error_message = "No service but migrate gets the master password."
+  }
+}
+
+run "compute_and_edge" {
+  command = apply
+  variables { stage = "prod" }
+  assert {
+    condition     = toset(keys(module.db.client_security_group_ids)) == toset(["api", "dispatcher", "scheduler", "migrate", "operator"])
+    error_message = "Postgres admits exactly the five database clients; not web, not the egress proxy."
+  }
+  assert {
+    condition     = output.ecs.egress_proxy_addr == "egress.staging.notifex.internal:3128"
+    error_message = "The dispatcher's proxy address is the egress service's private name."
+  }
+  assert {
+    condition     = output.hosts.app == "app.staging.example.test" && output.hosts.grpc == "grpc.staging.example.test"
+    error_message = "Hosts derive from the domain."
+  }
+  assert {
+    condition     = module.ecs.containers.scheduler[0].environment[0].name != "" && length([for e in module.ecs.containers.scheduler[0].environment : e if e.name == "DATABASE_SYSTEM_URL"]) == 0
+    error_message = "The scheduler still has no system URL once composed."
   }
 }
 

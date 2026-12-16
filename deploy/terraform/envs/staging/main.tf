@@ -27,12 +27,32 @@ provider "aws" {
   }
 }
 
+# CloudFront's certificate and WAF exist only in us-east-1 (ADR-008
+# amendment): configuration, plus logs of blocked and counted requests.
+provider "aws" {
+  alias               = "us_east_1"
+  region              = "us-east-1"
+  allowed_account_ids = [var.account_id]
+  default_tags {
+    tags = {
+      Project     = "notifex"
+      Environment = "staging"
+      ManagedBy   = "terraform"
+    }
+  }
+}
+
 module "foundation" {
   source                      = "../../modules/foundation"
+  providers                   = { aws = aws, aws.us_east_1 = aws.us_east_1 }
   env                         = "staging"
   stage                       = var.stage
   email_domain                = var.email_domain
   route53_zone_id             = var.route53_zone_id
   sms_monthly_spend_limit_usd = var.sms_monthly_spend_limit_usd
   secret_versions             = var.secret_versions
+  domain                      = var.domain
+  domain_zone_id              = var.domain_zone_id
+  core_image                  = var.core_image
+  web_image                   = var.web_image
 }

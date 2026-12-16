@@ -27,7 +27,7 @@ LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL
 BIN     := $(CURDIR)/bin
 VERSION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo dev)
 IMAGE   ?= notifex-core
-SERVICES := api dispatcher scheduler migrate healthcheck seed operator
+SERVICES := api dispatcher scheduler migrate healthcheck seed operator egress
 
 GOLANGCI_LINT := $(BIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := $(BIN)/govulncheck-$(GOVULNCHECK_VERSION)
@@ -322,8 +322,11 @@ tf-check: tf-fmt tf-validate tf-lint tf-scan tf-test ## Infrastructure gate, all
 tf-fmt: $(TERRAFORM) ## terraform fmt check
 	$(TERRAFORM) fmt -check -recursive $(TF_DIR)
 
+# Modules that take the us-east-1 provider alias (edge, foundation) can't be
+# validated alone; the env roots validate them, and terraform test covers them.
 tf-validate: $(TERRAFORM) ## terraform validate every root and module (no backend)
 	@set -e; for d in $(TF_ROOTS:%=$(TF_DIR)/%) $(TF_MODULES); do \
+	  if grep -q configuration_aliases $$d/main.tf; then echo "== $$d (via the env roots)"; continue; fi; \
 	  echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) validate -no-color); done
 
 tf-lint: $(TFLINT) $(TFLINT_AWS) ## tflint with the AWS ruleset (settings in deploy/terraform/.tflint.hcl)
@@ -334,7 +337,8 @@ tf-scan: ## Trivy misconfiguration scan of the Terraform (HIGH and CRITICAL fail
 	docker run --rm -v $(CURDIR)/$(TF_DIR):/src:ro $(TRIVY_IMAGE) config --quiet --exit-code 1 \
 	  --severity HIGH,CRITICAL --ignorefile /src/.trivyignore.yaml /src
 
-tf-test: $(TERRAFORM) ## terraform test on mocked providers (nothing reaches AWS)
+tf-test: $(TERRAFORM) ## terraform test on mocked providers (nothing reaches AWS), plus the CloudFront Function under Node
+	node --test $(TF_DIR)/modules/edge/tests/*.test.mjs
 	@set -e; for d in $(TF_MODULES); do \
 	  if ls $$d/tests/*.tftest.hcl >/dev/null 2>&1; then echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) test -no-color); fi; done
 

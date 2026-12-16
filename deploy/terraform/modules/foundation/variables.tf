@@ -56,3 +56,23 @@ variable "secret_versions" {
   type        = map(number)
   default     = {}
 }
+
+variable "domain" {
+  description = "Base domain for the console (app.), REST (api.) and gRPC (grpc.) hosts."
+  type        = string
+}
+
+variable "domain_zone_id" {
+  description = "Hosted zone for domain: the edge's certificates are DNS-validated there and its aliases live there."
+  type        = string
+}
+
+variable "core_image" {
+  description = "Go core image pinned by digest (from CI, slice 7)."
+  type        = string
+}
+
+variable "web_image" {
+  description = "Console image pinned by digest (from CI, slice 7)."
+  type        = string
+}

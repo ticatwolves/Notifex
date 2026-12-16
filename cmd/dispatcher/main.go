@@ -71,7 +71,11 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 			AWS: awsCfg, PlatformFrom: rt.Config.PlatformEmailFrom,
 			ConfigurationSet: rt.Config.SESConfigurationSet, EHLOName: rt.Config.SMTPEHLOName,
 			CallbackBase: map[bool]string{true: rt.Config.PublicAPIURL}[rt.Config.CallbacksEnabled],
+			EgressProxy:  rt.Config.EgressProxyAddr,
 		})
+		if rt.Config.EgressProxyAddr == "" {
+			rt.Logger.Warn("EGRESS_PROXY_ADDR not set: third-party sends dial directly (netguard only)")
+		}
 		if rt.Config.PlatformEmailFrom == "" {
 			rt.Logger.Warn("PLATFORM_EMAIL_FROM not set: platform email sends will retry until it is configured")
 		}

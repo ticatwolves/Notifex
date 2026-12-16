@@ -90,6 +90,7 @@ Work in phases. Each phase ends with a demo-able, tested slice. Start every phas
 - Metering → billing provider; AWS Marketplace readiness checklist.
 - **Plan approved 2026-12-15** (ADR-019): split into **8a** (built and verified offline, branch `feat/phase8`) and **8b** (run against real AWS accounts).
   - **8a slices:** 1 ADR-019 · 2 dispatcher hardening (release unstarted messages on SIGTERM, per-tenant concurrency cap per channel with deferral) · 3 KMS key provider · 4 RLS (`notifex_app` / `notifex_system`, rollout by connection string) · 5 Terraform foundation · 6 Terraform compute and edge (WAF rate rule, webhook egress proxy, SQS-age autoscaling) · 7 CI and deploy pipeline (Terraform checks, SHA-pinned actions, OIDC deploy disabled until 8b, `CONCURRENTLY` migrations) · 8 load and drill assets · 9 security sweep, SLOs, runbooks.
+  - **Built so far:** slices 1–5 committed; slice 6 adds the CloudFront edge (approved 2026-12-16, ADR-008 amendment for its us-east-1 resources).
   - **8b (owner's accounts):** apply staging then prod, capacity tests and soak, forced-failover drill, SNS/SES production access and quotas, RDS restore.
   - **Deferred:** billing export (Stripe or Razorpay is the owner's call), SNS delivery-log ingestion, AWS Marketplace checklist.
 

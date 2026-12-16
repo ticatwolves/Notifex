@@ -65,7 +65,7 @@ Notes:
 - Before production: NAT Gateway per AZ (or AWS regional NAT if available and suitable). NAT Gateway is $0.045/hr plus $0.045/GB processed, plus $0.005/hr per public IPv4 (us-east-1 list).
 - Fixed egress IPs (EIPs on NAT) are a selling point for tenant webhook allowlists; document them.
 - Every public IPv4 costs $0.005/hr; count them (ALB one per AZ, NAT one each).
-- Webhook channel egress goes through a dedicated proxy with deny rules for private ranges and the metadata service.
+- **Egress proxy (built, ADR-019 slice 6):** every third-party connection from the dispatcher (webhooks, SMTP, Slack, Twilio, Graph, FCM, APNs, WhatsApp) tunnels through `cmd/egress`, a CONNECT-only proxy in its own /20 subnets (index 12–13). It accepts only an IP literal that `netguard` already checked, re-checks address and port (443, 25, 465, 587, 1024–65535), and has no task role. The subnets' network ACL denies the database and public subnets and the rest of the VPC except HTTPS to endpoints and replies to the dispatcher; Route 53 Resolver traffic is not subject to ACLs. AWS SDK calls (SES, SNS, SQS, KMS) don't use it. Egress IPs are still the NAT EIPs.
 
 ## 5. Data tier
 - **RDS PostgreSQL 16/17**, gp3, KMS encryption, automated backups with PITR (7–14 days), deletion protection, tuned parameters (`max_connections`, `work_mem`, aggressive autovacuum on `dispatch_outbox` and current `notifications` partitions).
@@ -93,13 +93,15 @@ Notes:
 - One **Go image** (distroless/static, ARM64) with entrypoints: `api`, `dispatcher`, `scheduler`, `mcp`, `migrate`. One **Python image** (`insights`). One **Next.js image** (`output: 'standalone'`).
 - ECS services: `api` (on-demand), `web` (on-demand), `mcp` (on-demand), `dispatcher` (one service per channel group or one service with per-channel pools; base on-demand, burst Spot), `scheduler` (1 task Stage A, 2 tasks with lease-based leader before prod), `pgbouncer`.
 - All services spread across both AZs (`placement` via subnets); ≥ 2 tasks per service before production.
+- **As built (ADR-019 slice 6, `modules/ecs-services`):** services api, web, dispatcher, scheduler and egress; task definitions for migrate and operator (one-off tasks). Images pinned by digest; Go tasks read-only root filesystem; no task role for web or egress; the dispatcher on an on-demand base of `min_tasks` plus Spot (weight 3), `stopTimeout` 45 s; circuit breaker with rollback everywhere. Autoscaling: api on CPU and requests per target, web and egress on CPU, the dispatcher on the maximum `ApproximateAgeOfOldestMessage` across its queues (target 30 s). Task ingress names security groups only. PgBouncer and the MCP service are not built yet.
 - Graceful shutdown (handle `SIGTERM`; Spot gives a 2-minute warning): stop receiving, finish or release in-flight messages (visibility → 0) and leases.
 - Autoscaling: `api` on CPU + ALB request count; `dispatcher` on **SQS queue age and visible messages per channel**; `web`/`mcp` on CPU/requests.
 - Deployments: rolling with circuit breaker + auto-rollback; migrations as a one-off ECS task before rollout, expand/contract only; envelope `v` bumps follow a two-step rollout. Blue/green from Stage C.
 - CI/CD (GitHub Actions): lint/test/scan → ARM images → ECR → Terraform plan on PR → apply on merge (manual approval for prod) → ECS deploy → smoke + synthetic checks → auto-rollback.
 
 ## 9. Frontend hosting (Next.js)
-Default: Fargate container (0.25–0.5 vCPU) behind CloudFront; static assets cached at the edge. Cheaper-at-idle alternatives later: OpenNext on Lambda or Amplify Hosting.
+Default: Fargate container (0.25–0.5 vCPU) behind CloudFront; static assets cached at the edge.
+**Edge as built (ADR-019 slice 6):** one CloudFront distribution serves `app.`, `api.` and `grpc.`; the ALB is **internal** and reached only through a CloudFront **VPC origin** (its security group admits only CloudFront's VPC-origin group), so WAF can't be bypassed and no origin secret exists. Caching only for `/_next/static/*`; gRPC enabled on the default behaviour; HSTS. A CloudFront Function sets `X-Notifex-Client-IP` from the viewer address on every request, which the api trusts with `TRUST_CLIENT_IP_HEADER` and the console forwards. WAF (CLOUDFRONT scope): AWS IP reputation, known bad inputs, common rules (body size counted only), per-IP rate rules on console auth posts and the api/grpc hosts. CloudFront's certificate, WAF and WAF logs are in us-east-1 (ADR-008 amendment); the ALB certificate is in ap-south-1. Web → api calls go privately to `api.<env>.notifex.internal:8080` (Cloud Map), not through the edge. Cheaper-at-idle alternatives later: OpenNext on Lambda or Amplify Hosting.
 Rules: no secrets in client bundles; server components call the API server-side; same-site cookies; CSP and security headers; image optimization limited or off.
 
 ## 10. Security on AWS (baseline from day one)

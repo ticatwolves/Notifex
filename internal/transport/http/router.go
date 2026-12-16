@@ -10,6 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
+	"github.com/ticatwolves/notifex/internal/clientip"
 	"github.com/ticatwolves/notifex/internal/health"
 )
 
@@ -56,6 +57,24 @@ type Deps struct {
 	Limits Limits
 	// TrustedProxies are CIDRs whose X-Forwarded-For is believed (the ALB).
 	TrustedProxies []string
+	// TrustClientIPHeader takes the client address from clientip.Header,
+	// set by CloudFront (ADR-019 slice 6). A value that isn't a single IP
+	// is dropped, and X-Forwarded-For applies as without it.
+	TrustClientIPHeader bool
+}
+
+// cleanClientIPHeader keeps clientip.Header only when it is one IP, so
+// gin's ClientIP (which returns the raw header) never sees a port, a list
+// or junk; it then falls back to X-Forwarded-For.
+func cleanClientIPHeader(c *gin.Context) {
+	if v := c.Request.Header.Values(clientip.Header); len(v) > 0 {
+		a, ok := clientip.Parse(v[0])
+		c.Request.Header.Del(clientip.Header)
+		if ok && len(v) == 1 {
+			c.Request.Header.Set(clientip.Header, a.String())
+		}
+	}
+	c.Next()
 }
 
 // NewRouter builds the public REST handler.
@@ -67,6 +86,10 @@ func NewRouter(d Deps) http.Handler {
 	// Client IP for rate limits: X-Forwarded-For only from configured proxies.
 	if err := r.SetTrustedProxies(d.TrustedProxies); err != nil {
 		_ = r.SetTrustedProxies(nil) // config validation rejects bad CIDRs; fail safe
+	}
+	if d.TrustClientIPHeader {
+		r.TrustedPlatform = clientip.Header
+		r.Use(cleanClientIPHeader)
 	}
 	if d.Limits.Login == nil {
 		d.Limits = DefaultLimits()

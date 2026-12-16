@@ -100,25 +100,26 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	limits.Trigger = ratelimit.New(rt.Config.TriggerRatePerMinute, max(rt.Config.TriggerRatePerMinute/6, 1), 100_000)
 
 	rest := lifecycle.NewHTTPServer("http", rt.Config.HTTPAddr, httptransport.NewRouter(httptransport.Deps{
-		Service:        rt.Config.Service,
-		Logger:         rt.Logger,
-		Metrics:        rt.Metrics,
-		Health:         rt.Health,
-		APIKeys:        apiKeys,
-		Accounts:       accounts,
-		Sessions:       auth.NewSessionAuthenticator(st, rt.Logger, auth.DefaultSessionPolicy),
-		OAuth:          oauth,
-		Tenants:        tenants,
-		Workflows:      workflow.NewService(st, tenants, rt.Logger),
-		Credentials:    credSvc,
-		Runs:           runs.New(st, rt.Logger, nil).WithOperations(triggers),
-		Rollups:        rollup.New(st, rt.Logger, nil),
-		Alerts:         alert.New(st, nil, rt.Logger, nil),
-		Triggers:       triggers,
-		Limits:         limits,
-		Operators:      operator.NewService(st, keys, pw, rt.Logger, operator.DefaultPolicy),
-		Callbacks:      callbacks,
-		TrustedProxies: rt.Config.TrustedProxies,
+		Service:             rt.Config.Service,
+		Logger:              rt.Logger,
+		Metrics:             rt.Metrics,
+		Health:              rt.Health,
+		APIKeys:             apiKeys,
+		Accounts:            accounts,
+		Sessions:            auth.NewSessionAuthenticator(st, rt.Logger, auth.DefaultSessionPolicy),
+		OAuth:               oauth,
+		Tenants:             tenants,
+		Workflows:           workflow.NewService(st, tenants, rt.Logger),
+		Credentials:         credSvc,
+		Runs:                runs.New(st, rt.Logger, nil).WithOperations(triggers),
+		Rollups:             rollup.New(st, rt.Logger, nil),
+		Alerts:              alert.New(st, nil, rt.Logger, nil),
+		Triggers:            triggers,
+		Limits:              limits,
+		Operators:           operator.NewService(st, keys, pw, rt.Logger, operator.DefaultPolicy),
+		Callbacks:           callbacks,
+		TrustedProxies:      rt.Config.TrustedProxies,
+		TrustClientIPHeader: rt.Config.TrustClientIPHeader,
 	}), rt.Logger)
 	if err := rest.Listen(ctx); err != nil {
 		return nil, err
@@ -127,6 +128,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	grpc := grpctransport.NewComponent(grpctransport.NewDataServer(rt.Logger, grpctransport.Deps{
 		APIKeys: apiKeys, Triggers: triggers,
 		Trigger: limits.Trigger, AuthFail: limits.APIKeyFail,
+		TrustClientIPHeader: rt.Config.TrustClientIPHeader,
 	}, !rt.Config.Deployed()), rt.Config.GRPCAddr)
 	if err := grpc.Listen(ctx); err != nil {
 		return nil, err

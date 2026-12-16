@@ -16,11 +16,12 @@ data "aws_region" "current" {}
 
 locals {
   azs = slice(data.aws_availability_zones.available.names, 0, 2)
-  # /16 split into /20s: index 0-2 public, 4-6 private, 8-10 database; the
-  # third of each is reserved for a third AZ.
+  # /16 split into /20s: index 0-2 public, 4-6 private, 8-10 database,
+  # 12-14 egress proxy; the third of each is reserved for a third AZ.
   public_cidrs   = [for i in range(2) : cidrsubnet(var.cidr, 4, i)]
   private_cidrs  = [for i in range(2) : cidrsubnet(var.cidr, 4, 4 + i)]
   database_cidrs = [for i in range(2) : cidrsubnet(var.cidr, 4, 8 + i)]
+  egress_cidrs   = [for i in range(2) : cidrsubnet(var.cidr, 4, 12 + i)]
   nat_gateways   = var.nat_mode == "gateway-per-az" ? 2 : (var.nat_mode == "gateway-single" ? 1 : 0)
 }
 
@@ -64,6 +65,76 @@ resource "aws_subnet" "database" {
   cidr_block        = local.database_cidrs[count.index]
   availability_zone = local.azs[count.index]
   tags              = { Name = "${var.name}-database-${local.azs[count.index]}", Tier = "database" }
+}
+
+# The egress proxy's own subnets (ADR-019 slice 6, threat model R3). They
+# share the private route tables (out through NAT), and a network ACL keeps
+# the proxy off everything inside the VPC but the endpoints and its replies.
+resource "aws_subnet" "egress" {
+  count             = 2
+  vpc_id            = aws_vpc.this.id
+  cidr_block        = local.egress_cidrs[count.index]
+  availability_zone = local.azs[count.index]
+  tags              = { Name = "${var.name}-egress-${local.azs[count.index]}", Tier = "egress" }
+}
+
+resource "aws_route_table_association" "egress" {
+  count          = 2
+  subnet_id      = aws_subnet.egress[count.index].id
+  route_table_id = aws_route_table.private[count.index].id
+}
+
+locals {
+  # Ports the proxy may reach on the internet: egress.AllowedPort.
+  egress_internet_ports = [[443, 443], [25, 25], [465, 465], [587, 587], [1024, 65535]]
+  # Network ACLs are stateless and evaluated in rule order; first match wins.
+  egress_nacl_out = concat(
+    # Nothing to the database or public subnets (NAT is a route, not a
+    # destination: internet traffic still matches the rules below).
+    [for i, c in concat(local.database_cidrs, local.public_cidrs) : { rule = 100 + i, action = "deny", cidr = c, from = 0, to = 0, proto = "-1" }],
+    # Into the app subnets only HTTPS (interface endpoints) and replies to
+    # the dispatcher's ephemeral ports; security groups there admit only
+    # the groups they name, which the proxy's isn't.
+    [for i, c in local.private_cidrs : { rule = 120 + i, action = "allow", cidr = c, from = 443, to = 443, proto = "6" }],
+    [for i, c in local.private_cidrs : { rule = 130 + i, action = "allow", cidr = c, from = 1024, to = 65535, proto = "6" }],
+    [{ rule = 190, action = "deny", cidr = var.cidr, from = 0, to = 0, proto = "-1" }],
+    [for i, p in local.egress_internet_ports : { rule = 200 + i, action = "allow", cidr = "0.0.0.0/0", from = p[0], to = p[1], proto = "6" }],
+  )
+  egress_nacl_in = concat(
+    [for i, c in local.private_cidrs : { rule = 100 + i, action = "allow", cidr = c, from = 3128, to = 3128, proto = "6" }],
+    # Replies from the internet and the endpoints.
+    [{ rule = 200, action = "allow", cidr = "0.0.0.0/0", from = 1024, to = 65535, proto = "6" }],
+  )
+}
+
+resource "aws_network_acl" "egress" {
+  vpc_id     = aws_vpc.this.id
+  subnet_ids = aws_subnet.egress[*].id
+  tags       = { Name = "${var.name}-egress" }
+}
+
+resource "aws_network_acl_rule" "egress_out" {
+  for_each       = { for r in local.egress_nacl_out : tostring(r.rule) => r }
+  network_acl_id = aws_network_acl.egress.id
+  egress         = true
+  rule_number    = each.value.rule
+  rule_action    = each.value.action
+  protocol       = each.value.proto
+  cidr_block     = each.value.cidr
+  from_port      = each.value.from
+  to_port        = each.value.to
+}
+
+resource "aws_network_acl_rule" "egress_in" {
+  for_each       = { for r in local.egress_nacl_in : tostring(r.rule) => r }
+  network_acl_id = aws_network_acl.egress.id
+  egress         = false
+  rule_number    = each.value.rule
+  rule_action    = each.value.action
+  protocol       = each.value.proto
+  cidr_block     = each.value.cidr
+  from_port      = each.value.from
+  to_port        = each.value.to
 }
 
 resource "aws_route_table" "public" {
@@ -152,10 +223,10 @@ resource "aws_security_group" "fck_nat" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "fck_nat" {
-  count             = var.nat_mode == "fck-nat" ? 2 : 0
+  count             = var.nat_mode == "fck-nat" ? 4 : 0
   security_group_id = aws_security_group.fck_nat[0].id
-  description       = "private subnet ${count.index}"
-  cidr_ipv4         = local.private_cidrs[count.index]
+  description       = "private and egress subnet ${count.index}"
+  cidr_ipv4         = concat(local.private_cidrs, local.egress_cidrs)[count.index]
   ip_protocol       = "-1"
 }
 

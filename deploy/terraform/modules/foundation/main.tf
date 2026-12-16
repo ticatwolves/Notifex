@@ -1,11 +1,16 @@
-# One environment's foundation (ADR-019 §6, slice 5): network, keys and
-# secrets, Postgres, queues, platform messaging, images and IAM. Compute and
-# edge are slice 6. envs/<env> composes this with its backend and stage.
+# One environment (ADR-019 §6): network, keys and secrets, Postgres, queues,
+# platform messaging, images and IAM (slice 5); ECS services and the
+# CloudFront edge (slice 6). envs/<env> composes this with its backend,
+# stage and the us-east-1 provider CloudFront needs.
 
 terraform {
   required_version = ">= 1.11"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+    aws = {
+      source                = "hashicorp/aws"
+      version               = "~> 6.0"
+      configuration_aliases = [aws.us_east_1]
+    }
   }
 }
 
@@ -17,10 +22,10 @@ locals {
 
   # The stage switch (ADR-019 §6, docs/10 §13, ADR-008).
   stages = {
-    alpha = { multi_az = false, nat_mode = "fck-nat", min_tasks = 1, db_class = "db.t4g.small", endpoints = [] }
-    beta  = { multi_az = false, nat_mode = "gateway-single", min_tasks = 1, db_class = "db.t4g.medium", endpoints = ["sqs"] }
-    prod  = { multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.t4g.medium", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
-    ga    = { multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.m7g.large", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
+    alpha = { scheduler_tasks = 1, multi_az = false, nat_mode = "fck-nat", min_tasks = 1, db_class = "db.t4g.small", endpoints = [] }
+    beta  = { scheduler_tasks = 1, multi_az = false, nat_mode = "gateway-single", min_tasks = 1, db_class = "db.t4g.medium", endpoints = ["sqs"] }
+    prod  = { scheduler_tasks = 2, multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.t4g.medium", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
+    ga    = { scheduler_tasks = 2, multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.m7g.large", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
   }
   stage = local.stages[var.stage]
 }
@@ -49,6 +54,9 @@ module "db" {
   multi_az            = local.stage.multi_az
   deletion_protection = var.deletion_protection
   rds_kms_key_arn     = module.keys.key_arns["rds"]
+  client_security_group_ids = {
+    for s in ["api", "dispatcher", "scheduler", "migrate", "operator"] : s => module.ecs.security_group_ids[s]
+  }
   secrets_kms_key_arn = module.keys.key_arns["secrets"]
 }
 
@@ -148,4 +156,40 @@ locals {
       DB_SCHEDULER_LOGIN_PASSWORD = module.keys.secret_arns["db/scheduler-login"]
     }
   }
+}
+
+module "edge" {
+  source             = "../edge"
+  providers          = { aws = aws, aws.us_east_1 = aws.us_east_1 }
+  name               = local.name
+  domain             = var.domain
+  route53_zone_id    = var.domain_zone_id
+  vpc_id             = module.network.vpc_id
+  private_subnet_ids = module.network.private_subnet_ids
+}
+
+module "ecs" {
+  source                = "../ecs-services"
+  name                  = local.name
+  region                = data.aws_region.current.region
+  vpc_id                = module.network.vpc_id
+  private_subnet_ids    = module.network.private_subnet_ids
+  private_subnet_cidrs  = module.network.private_subnet_cidrs
+  egress_subnet_ids     = module.network.egress_subnet_ids
+  core_image            = var.core_image
+  web_image             = var.web_image
+  task_role_arns        = module.iam.task_role_arns
+  execution_role_arns   = module.iam.execution_role_arns
+  service_env           = local.service_env
+  service_secrets       = local.service_secrets
+  min_tasks             = local.stage.min_tasks
+  scheduler_tasks       = local.stage.scheduler_tasks
+  alb_security_group_id = module.edge.alb_security_group_id
+  alb_arn_suffix        = module.edge.alb_arn_suffix
+  target_groups         = module.edge.target_groups
+  db_security_group_id  = module.db.security_group_id
+  dispatch_queue_names  = [for c in sort(keys(module.queues.dispatch_queue_arns)) : "notifex-${var.env}-dispatch-${c}"]
+  logs_kms_key_arn      = module.keys.key_arns["logs"]
+  console_origin        = "https://${module.edge.hosts.app}"
+  api_origin            = "https://${module.edge.hosts.api}"
 }

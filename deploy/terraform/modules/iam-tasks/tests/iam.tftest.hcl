@@ -119,3 +119,15 @@ run "secrets_per_service" {
     error_message = "Task roles trust ECS in this account only."
   }
 }
+
+run "web_and_egress_have_no_credentials" {
+  command = apply
+  assert {
+    condition     = !contains(keys(aws_iam_role.task), "web") && !contains(keys(aws_iam_role.task), "egress")
+    error_message = "The console and the egress proxy get no task role: no AWS credentials in those tasks."
+  }
+  assert {
+    condition     = contains(keys(aws_iam_role.execution), "web") && contains(keys(aws_iam_role.execution), "egress") && !contains(keys(local.execution_policies), "egress") && !contains(keys(local.execution_policies), "web")
+    error_message = "They pull images and ship logs, and read no secrets."
+  }
+}

@@ -271,3 +271,34 @@ Doing both in one phase would leave the first kind blocked on the second.
     - 7 Go mutants on the roles code, each failing a test.
 - **Not verified:** any real `plan` or `apply` (8b). In particular: AMI and endpoint service names in `ap-south-1`, the SES and SNS account settings, and the RDS parameter values the engine accepts.
 
+### Slice 6 — Compute, edge and the egress proxy (built 2026-12-16)
+- **Corrections to §6 as written:**
+  - A security group can't deny, so "the proxy's security group denies the VPC CIDR" is built as a **network ACL** on the proxy's own subnets, plus the proxy's own checks, plus in-VPC security groups that admit only groups they name.
+  - **Edge: CloudFront now** (owner's decision), not ALB-only. This needs us-east-1 for CloudFront's certificate and WAF: an ADR-008 amendment.
+  - The dispatcher's security group keeps 443 to the internet for AWS APIs, so routing through the proxy is enforced by configuration, not the network (threat model R3 residual).
+- **Egress proxy** (`internal/egress`, `cmd/egress`, in the core image):
+  - CONNECT only; the target must be an IP literal (no DNS in the proxy, so no rebinding); public unicast only (`netguard.PublicAddr`); ports 443, 25, 465, 587 and 1024–65535; the dialer re-checks the address it connects to.
+  - Bytes sent ahead of the 200 are refused; 4 KB header cap and a 10 s header deadline; 60 s idle timeout across both directions; 1024 concurrent tunnels (503 beyond); shutdown drains tunnels until the deadline, then cuts them.
+  - Metrics `notifex_egress_requests_total{result}`, `notifex_egress_connections`, `notifex_egress_bytes_total{direction}`.
+  - **`netguard` proxy mode** (`Guard.WithProxy`): resolves the host, drops every disallowed address, then asks the proxy for each checked IP in turn; TLS still verifies the requested hostname. A proxy 403 is `ErrBlocked`; other failures are `ErrProxy` and the next address is tried.
+  - **Wiring:** `RegisterLive` puts every third-party sender behind it; a deployed dispatcher with live vendors refuses to start without `EGRESS_PROXY_ADDR`. AWS SDK calls stay direct. The api's SNS certificate fetch stays direct (it only reaches validated `sns.<region>.amazonaws.com` hosts).
+- **Client address behind CloudFront:**
+  - A CloudFront Function (`modules/edge/client-ip.js`) sets `X-Notifex-Client-IP` from the viewer address on every request, replacing any client value.
+  - `TRUST_CLIENT_IP_HEADER` makes REST (gin's trusted platform, with values that aren't exactly one IP dropped) and gRPC (metadata) key per-IP limits on it; the console forwards it. Off locally.
+  - This also fixes gRPC's failed-auth limiter, which saw the load balancer's address.
+  - `TRUSTED_PROXIES` in AWS is the private subnets (internal ALB and web tasks).
+- **Terraform:**
+  - `modules/network`: egress subnets and their ACL.
+  - `modules/ecs-services`: cluster, services, task definitions, security groups, Cloud Map names (`api.` and `egress.<env>.notifex.internal`), log groups (logs CMK), autoscaling.
+  - `modules/edge`: internal ALB (HTTPS, TLS 1.3 policy, invalid headers dropped, strictest desync mitigation, access logs to S3 with SSE-S3 as ALB requires), host routing with a gRPC target group, CloudFront with a VPC origin, the client-IP function, security headers, WAF and its logging, certificates in both regions, Route 53 aliases.
+  - `iam-tasks`: execution-only roles for web and egress. `foundation` composes it all; envs take `domain`, `domain_zone_id`, `core_image` and `web_image` (pinned by digest) and an aliased us-east-1 provider.
+  - The core image now ships the RDS CA bundle (checksum-pinned) and the `egress` and `operator` binaries.
+- **Checks** (`make tf-check`, all offline):
+  - `terraform test`: 30 runs across 8 modules; the CloudFront Function's behaviour under Node (5 tests).
+  - Trivy: two more documented exceptions (`.trivyignore.yaml`): the 443 egress rule and the proxy's port list (AWS-0104), and SSE-S3 on the ALB log bucket (AWS-0132). Tests pin exactly which rules may use 0.0.0.0/0.
+- **Tests and mutation checks:**
+  - Go: proxy tests (refusals never reach the destination, dialer re-check, capacity, slow headers, idle and shutdown cuts), a fuzz target on the request parser, `netguard` proxy-mode tests, TLS hostname verification through the real proxy, each layer blocking alone, client-IP tests for REST and gRPC, and a test that `RegisterLive`'s webhook sender goes through the proxy.
+  - 24 Go mutants and 28 Terraform mutants, each failing a test; the four that first survived led to stronger tests (a shutdown upper bound, the `RegisterLive` wiring test, the function tested by behaviour, exact ingress sources).
+- **Not verified until 8b:** a real plan and apply; gRPC through CloudFront with a VPC origin and whether the viewer-request function runs for gRPC (threat model R1, R21); long trigger streams against CloudFront's 60 s origin read timeout; the VPC-origin security group lookup on first apply; ECR KMS pulls; the console with a writable root filesystem (Next.js cache).
+- **Not built:** PgBouncer (no measured need; RLS is per transaction, so transaction pooling will work), the MCP service (no `cmd/mcp` yet), the OTel collector sidecar (slice 9), a compose egress service (local dispatch uses mock vendors, so it would carry no traffic).
+

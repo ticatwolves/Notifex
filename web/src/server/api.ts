@@ -15,13 +15,18 @@ export const noStore: typeof fetch = (input, init) => fetch(input, { ...init, ca
 
 // Forwarded identifies the browser to the API. The API trusts the web tier
 // as a proxy (TRUSTED_PROXIES), so its per-IP limits and session records see
-// the user, not this server (ADR-017 §2, slice 4 amendment).
-export type Forwarded = { forwardedFor?: string; userAgent?: string };
+// the user, not this server (ADR-017 §2, slice 4 amendment). Behind
+// CloudFront the address is X-Notifex-Client-IP, which CloudFront sets on
+// every request (ADR-019 slice 6); it is passed on as received, and the API
+// decides whether to trust it (TRUST_CLIENT_IP_HEADER).
+export const CLIENT_IP_HEADER = "X-Notifex-Client-IP";
+export type Forwarded = { forwardedFor?: string; clientIP?: string; userAgent?: string };
 
 export function clientFor(token: string | undefined, fetchImpl: typeof fetch = noStore, fwd: Forwarded = {}) {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (fwd.forwardedFor) headers["X-Forwarded-For"] = fwd.forwardedFor;
+  if (fwd.clientIP) headers[CLIENT_IP_HEADER] = fwd.clientIP.slice(0, 64);
   if (fwd.userAgent) headers["User-Agent"] = fwd.userAgent.slice(0, 256);
   return createClient<paths>({ baseUrl: apiURL(), fetch: fetchImpl, headers });
 }
@@ -29,7 +34,11 @@ export function clientFor(token: string | undefined, fetchImpl: typeof fetch = n
 // forwarded reads the browser's address chain and user agent from this request.
 export async function forwarded(): Promise<Forwarded> {
   const h = await headers();
-  return { forwardedFor: h.get("x-forwarded-for") ?? undefined, userAgent: h.get("user-agent") ?? undefined };
+  return {
+    forwardedFor: h.get("x-forwarded-for") ?? undefined,
+    clientIP: h.get(CLIENT_IP_HEADER) ?? undefined,
+    userAgent: h.get("user-agent") ?? undefined,
+  };
 }
 
 // api returns a client for the current request's session (none on public pages).

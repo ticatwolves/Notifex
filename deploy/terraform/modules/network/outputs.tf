@@ -32,3 +32,18 @@ output "egress_ips" {
   description = "Fixed egress IPs, published for tenant webhook allowlists."
   value       = concat(aws_eip.nat[*].public_ip, aws_eip.fck_nat[*].public_ip)
 }
+
+output "egress_subnet_ids" {
+  description = "The egress proxy's subnets (ADR-019 slice 6)."
+  value       = aws_subnet.egress[*].id
+}
+
+output "egress_subnet_cidrs" {
+  description = "Egress proxy subnet CIDRs."
+  value       = aws_subnet.egress[*].cidr_block
+}
+
+output "egress_nacl_rules" {
+  description = "The egress subnets' network ACL rules (for review and tests)."
+  value       = { out = local.egress_nacl_out, in = local.egress_nacl_in }
+}

@@ -11,6 +11,10 @@ terraform {
 
 locals {
   services = ["api", "dispatcher", "scheduler", "operator", "migrate"]
+  # Services with no task role at all, so no AWS credentials in the task:
+  # the console and the egress proxy (ADR-019 slice 6). They get an
+  # execution role only, to pull the image and ship logs.
+  execution_only = ["web", "egress"]
 
   dispatch_queues = values(var.dispatch_queue_arns)
   # Every service that touches a queue resolves its URL and reads attributes.
@@ -182,14 +186,14 @@ resource "aws_iam_role_policy" "task" {
 }
 
 resource "aws_iam_role" "execution" {
-  for_each           = toset(local.services)
+  for_each           = toset(concat(local.services, local.execution_only))
   name               = "${var.name}-${each.key}-execution"
   assume_role_policy = local.trust
 }
 
 # Image pull and log delivery.
 resource "aws_iam_role_policy_attachment" "execution" {
-  for_each   = toset(local.services)
+  for_each   = toset(concat(local.services, local.execution_only))
   role       = aws_iam_role.execution[each.key].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }

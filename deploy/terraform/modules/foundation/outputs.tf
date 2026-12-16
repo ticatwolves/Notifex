@@ -49,3 +49,18 @@ output "logs_kms_key_arn" {
   description = "CMK for service log groups."
   value       = module.keys.key_arns["logs"]
 }
+
+output "hosts" {
+  description = "Public hostnames (CloudFront)."
+  value       = module.edge.hosts
+}
+
+output "ecs" {
+  description = "Cluster, task security groups and task definitions (migrate and operator run as one-off tasks)."
+  value = {
+    cluster              = module.ecs.cluster_name
+    security_group_ids   = module.ecs.security_group_ids
+    task_definition_arns = module.ecs.task_definition_arns
+    egress_proxy_addr    = module.ecs.egress_proxy_addr
+  }
+}

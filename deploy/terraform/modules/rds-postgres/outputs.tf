@@ -17,3 +17,8 @@ output "master_secret_arn" {
   description = "RDS-managed master secret (JSON username/password). The migrate task only."
   value       = aws_db_instance.this.master_user_secret[0].secret_arn
 }
+
+output "client_security_group_ids" {
+  description = "Security groups admitted to Postgres, by name (for review and tests)."
+  value       = var.client_security_group_ids
+}
