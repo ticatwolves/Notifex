@@ -56,6 +56,21 @@ type Config struct {
 	// row-level security for the api, dispatcher and operator CLI (ADR-019
 	// §5); required for them outside local.
 	DatabaseSystemURL string `env:"DATABASE_SYSTEM_URL"`
+	// DatabasePassword and DatabaseSystemPassword, when set, go into
+	// DATABASE_URL and DATABASE_SYSTEM_URL, so a secret holds only the
+	// password and the URL stays plain task config (ADR-019 slice 5).
+	DatabasePassword       string `env:"DATABASE_PASSWORD"`
+	DatabaseSystemPassword string `env:"DATABASE_SYSTEM_PASSWORD"`
+	// MigrateManageRoles makes `migrate up` manage database roles (ADR-019
+	// slice 5): ensure the group roles, apply migrations as notifex_owner,
+	// then ensure the service logins with the passwords below (Secrets
+	// Manager, injected into the migrate task). Required outside local.
+	MigrateManageRoles bool `env:"MIGRATE_MANAGE_ROLES"`
+	// DBAppLoginPassword, DBSystemLoginPassword and DBSchedulerLoginPassword
+	// are the service logins' passwords, read only by migrate.
+	DBAppLoginPassword       string `env:"DB_APP_LOGIN_PASSWORD"`
+	DBSystemLoginPassword    string `env:"DB_SYSTEM_LOGIN_PASSWORD"`
+	DBSchedulerLoginPassword string `env:"DB_SCHEDULER_LOGIN_PASSWORD"`
 
 	// APIKeyPepper is the base64 HMAC key for stored API key hashes (>= 32
 	// bytes). Secrets Manager in AWS. Rotating it invalidates every key.
@@ -194,6 +209,13 @@ func Load(service, version string) (Config, error) {
 	if cfg.QueuePrefix == "" {
 		cfg.QueuePrefix = "notifex-" + cfg.Env + "-dispatch-"
 	}
+	if cfg.DatabaseURL, err = withPassword(cfg.DatabaseURL, cfg.DatabasePassword, "DATABASE_URL"); err != nil {
+		return Config{}, err
+	}
+	if cfg.DatabaseSystemURL, err = withPassword(cfg.DatabaseSystemURL, cfg.DatabaseSystemPassword, "DATABASE_SYSTEM_URL"); err != nil {
+		return Config{}, err
+	}
+	cfg.DatabasePassword, cfg.DatabaseSystemPassword = "", ""
 	if !cfg.Deployed() {
 		if cfg.APIKeyPepper == "" {
 			cfg.APIKeyPepper = LocalDevAPIKeyPepper
@@ -304,3 +326,26 @@ func (c Config) Validate() error {
 
 // Deployed reports whether this process runs in a shared AWS environment.
 func (c Config) Deployed() bool { return c.Env != EnvLocal }
+
+// withPassword sets password on a postgres URL. A URL that already carries
+// one is refused, so the two can't silently disagree.
+func withPassword(dsn, password, name string) (string, error) {
+	if password == "" {
+		return dsn, nil
+	}
+	if dsn == "" {
+		return "", fmt.Errorf("%s is required when its password is set", name)
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return "", fmt.Errorf("%s: not a URL", name) // the parse error can quote the URL
+	}
+	if u.User == nil || u.User.Username() == "" {
+		return "", fmt.Errorf("%s: a user is required when its password is set separately", name)
+	}
+	if _, has := u.User.Password(); has {
+		return "", fmt.Errorf("%s already has a password; set it in one place", name)
+	}
+	u.User = url.UserPassword(u.User.Username(), password)
+	return u.String(), nil
+}

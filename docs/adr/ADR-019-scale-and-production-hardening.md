@@ -210,3 +210,64 @@ Doing both in one phase would leave the first kind blocked on the second.
 - **Cost, and an exception to the 10% budget:** accept latency on the same stack, RLS off vs on (steady runs): median 4.6 → 5.6 ms, p99 7.6 → 9.8 ms. That is about +1 ms median and +2 ms p99, inside the SLO (p99 < 100 ms) but over the charter's 10% regression budget, so it is recorded here as a deliberate exception and the new numbers are the baseline. The cost is two extra round trips per scoped statement run outside a transaction. Moving the accept path's pre-transaction reads into its transaction would remove most of it; not done here.
 - **Not verified:** RDS (8b). Terraform (slice 5) must create the two login roles with generated passwords in Secrets Manager, and give migrate and the scheduler the owner, the API, dispatcher and operator task the app and system logins.
 
+### Slice 5 — Terraform foundation and database logins (built 2026-12-15)
+- **Layout** (`deploy/terraform`, docs/10 §14):
+  - `bootstrap/` per account: the state bucket (versioned, KMS-encrypted, TLS-only, public access blocked; S3 native locking), GitHub OIDC roles, budgets and a cost-anomaly alert.
+    - **Plan** (pull requests and `main`): `ReadOnlyAccess` plus state.
+    - **Apply:** only from the protected GitHub environment of the same name; `AdministratorAccess`, because it manages IAM and KMS. The trust condition is the guard; slice 7 adds the workflows and environment protection.
+  - `modules/`: `network`, `secrets-kms`, `rds-postgres`, `sqs-dispatch`, `messaging`, `ecr`, `iam-tasks`, and `foundation`, which composes them.
+  - `envs/staging` and `envs/prod`, one account each; the provider refuses any other account id.
+- **The stage switch** (`foundation`):
+
+  | stage | RDS | NAT | interface endpoints | min tasks | RDS class |
+  |---|---|---|---|---|---|
+  | alpha | single-AZ | fck-nat | none | 1 | t4g.small |
+  | beta | single-AZ | one NAT gateway | sqs | 1 | t4g.medium |
+  | prod | Multi-AZ | NAT per AZ | sqs, sns, kms, secretsmanager, logs, ecr | 2 | t4g.medium |
+  | ga | Multi-AZ | NAT per AZ | as prod | 2 | m7g.large |
+
+- **Database logins:**
+  - **Ownership:** a NOLOGIN `notifex_owner` owns the schema. `migrate up` with `MIGRATE_MANAGE_ROLES` (required outside local) connects as the RDS master and:
+    1. ensures the groups `notifex_owner`, `notifex_app` and `notifex_system`; the master gets `SET` on the owner but not `INHERIT`, so it can't read tenant data without switching role;
+    2. applies migrations as `notifex_owner` (`role` as a startup parameter), so every object is the owner's;
+    3. ensures the logins:
+       - `notifex_app_login` and `notifex_system_login` for the api, dispatcher and operator task;
+       - `notifex_scheduler_login`, a member of `notifex_owner`, for partition DDL. Its session defaults to the owner role, so partitions it creates are owned like everything else.
+  - **Each login is in exactly its group.** Memberships the master granted are revoked; one granted by anyone else fails the run, because a `REVOKE` can't remove another grantor's grant.
+  - **Passwords never reach the server in plaintext.** They are sent as SCRAM-SHA-256 verifiers computed in Go, since DDL can't take bind parameters and would otherwise put them in logs or `pg_stat_statements`. All are checked (at least 32 characters) before any login changes.
+  - **Where the passwords live:** Terraform generates them as ephemeral values and writes them to Secrets Manager write-only (`secret_string_wo`), so they are never in a plan or state. The API-key pepper and the recipient hash key are generated the same way; OAuth secrets are empty shells filled by hand. Rotation: docs/runbooks/rotate-secrets.md.
+  - **No service connects as the master;** only the one-off migrate task does, with the RDS-managed master secret (`manage_master_user_password`).
+  - On PG16+, a `CREATEROLE` master can't change `SUPERUSER`, `REPLICATION` or `BYPASSRLS` on another role, even to off. Created logins start without them, and the services refuse `BYPASSRLS` logins at startup.
+- **App side:**
+  - `DATABASE_PASSWORD` and `DATABASE_SYSTEM_PASSWORD` are merged into the URLs at load, so a secret holds only a password and the URL is plain task config. A URL that already has a password is refused.
+  - `foundation` outputs each service's plain environment and secret references for slice 6's task definitions.
+  - Every database URL uses `sslmode=verify-full` with the RDS CA bundle at `/etc/ssl/certs/rds-global-bundle.pem`; **slice 6 must add it to the core image.**
+- **IAM** (docs/10 §3), built with `jsonencode` so tests can read it:
+  - only the dispatcher consumes queues, sends SES email, publishes SMS (topics denied) and assumes tenant SES roles (only with an external id);
+  - only the api creates tenant DEKs; operator TOTP is created by the operator task and decrypted by the api;
+  - every tenant-data key grant except `DescribeKey` is conditioned on the purpose;
+  - no wildcard actions;
+  - the migrate task role has no AWS permissions;
+  - each execution role reads only its service's secrets, decrypting only through Secrets Manager.
+- **Other defaults:**
+  - RDS: TLS forced, SCRAM only, `log_statement = none`, PITR for 14 days, deletion protection, a final snapshot.
+  - Every queue and DLQ uses SSE-KMS, with `maxReceiveCount` 5 and alarms on DLQ depth and queue age.
+  - Every key rotates.
+  - Flow logs record rejected traffic.
+  - fck-nat requires IMDSv2.
+- **Checks, all offline** (`make tf-check`):
+  - `terraform fmt` and `validate` on every root and module;
+  - tflint with the AWS ruleset, built from the Go module proxy;
+  - Trivy config scan: no HIGH or CRITICAL. One MEDIUM is accepted in `.trivyignore.yaml`: RDS IAM authentication is off, for the reasons recorded there;
+  - `terraform test` on mocked providers: 18 runs across the network, rds-postgres, sqs-dispatch, iam-tasks, secrets-kms and foundation modules.
+- **Tests:**
+  - **`TestMigrateWithRolesLikeRDS`** runs the deployed migrate path on its own Postgres as a non-superuser `CREATEROLE` master, as on RDS, with every statement logged. It covers:
+    - ownership; exact memberships; the services' startup checks; partition DDL by the scheduler login;
+    - that the master can't read tenant data;
+    - an idempotent rerun with rotated passwords; revoke and refuse of extra memberships; short passwords;
+    - that no plaintext password appears in the server log.
+  - **Mutation checks:**
+    - 20 Terraform mutants, each failing a test: RDS public or unencrypted, TLS not forced, a queue without SSE, `maxReceiveCount` 10, NAT per AZ sharing a gateway, IMDSv1, a DEK grant without its purpose, the api sending email, the topic deny dropped, assume-role without an external id, the scheduler reading the app login, the dispatcher reading the master secret, a wildcard action, a secret stored in state, key rotation off, prod single-AZ, a password in a service URL, the scheduler given a system URL, TLS not verified;
+    - 7 Go mutants on the roles code, each failing a test.
+- **Not verified:** any real `plan` or `apply` (8b). In particular: AMI and endpoint service names in `ap-south-1`, the SES and SNS account settings, and the RDS parameter values the engine accepts.
+

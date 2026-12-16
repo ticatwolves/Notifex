@@ -104,3 +104,35 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestDatabasePasswordsMerge: a secret carries only the password; the URL is
+// plain task config (ADR-019 slice 5).
+func TestDatabasePasswordsMerge(t *testing.T) {
+	const pass = "p@ss/w:rd" // characters that need escaping in a URL
+	for _, tc := range []struct {
+		name, url, pass, want, wantErr string
+	}{
+		{"no password leaves the URL alone", "postgres://u@h/db", "", "postgres://u@h/db", ""},
+		{"password goes into the URL, escaped", "postgres://u@h/db?sslmode=require", pass, "postgres://u:p%40ss%2Fw%3Ard@h/db?sslmode=require", ""},
+		{"a URL that already has one is refused", "postgres://u:x@h/db", pass, "", "already has a password"},
+		{"a URL without a user is refused", "postgres://h/db", pass, "", "a user is required"},
+		{"a password without a URL is refused", "", pass, "", "is required when its password is set"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", tc.url)
+			t.Setenv("DATABASE_PASSWORD", tc.pass)
+			t.Setenv("DATABASE_SYSTEM_URL", tc.url)
+			t.Setenv("DATABASE_SYSTEM_PASSWORD", tc.pass)
+			cfg, err := Load("api", "test")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				assert.NotContains(t, err.Error(), "ss/w", "the error never quotes the password")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.DatabaseURL)
+			assert.Equal(t, tc.want, cfg.DatabaseSystemURL)
+			assert.Empty(t, cfg.DatabasePassword, "the separate copy is dropped")
+		})
+	}
+}

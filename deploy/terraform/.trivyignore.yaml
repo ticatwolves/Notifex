@@ -1,0 +1,11 @@
+# Trivy misconfiguration exceptions (make tf-scan). Each one has a reason.
+misconfigurations:
+  - id: AWS-0176
+    paths:
+      - "modules/rds-postgres/main.tf"
+    statement: >-
+      RDS IAM database authentication is off on purpose. Services connect
+      with SCRAM password logins scoped by row-level security (ADR-019
+      slices 4-5); IAM tokens expire every 15 minutes, are rate-limited per
+      second, and don't fit PgBouncer (docs/10 §5). Passwords live in
+      Secrets Manager, written write-only, and TLS is forced.

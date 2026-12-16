@@ -5,6 +5,10 @@
 //
 //	migrate up        apply pending migrations (default)
 //	migrate version   print the applied version
+//
+// With MIGRATE_MANAGE_ROLES (required outside local), `up` connects as the
+// RDS master user, ensures the group roles, applies migrations as
+// notifex_owner and ensures the service logins (ADR-019 slice 5).
 package main
 
 import (
@@ -43,12 +47,14 @@ func run() int {
 
 	switch cmd {
 	case "up":
-		v, err := db.MigrateUp(ctx, cfg.DatabaseURL, log)
-		if err != nil {
+		if cfg.Deployed() && !cfg.MigrateManageRoles {
+			log.Error("MIGRATE_MANAGE_ROLES is required outside local: services connect as their own logins, never the master user")
+			return 2
+		}
+		if err := up(ctx, cfg, log); err != nil {
 			log.Error("migration failed", slog.Any("error", err))
 			return 1
 		}
-		log.Info("schema is current", slog.Uint64("schema_version", uint64(v)))
 	case "version":
 		v, dirty, err := db.SchemaVersion(cfg.DatabaseURL, log)
 		if err != nil {
@@ -61,4 +67,23 @@ func run() int {
 		return 2
 	}
 	return 0
+}
+
+// up applies migrations, managing roles when configured.
+func up(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	if !cfg.MigrateManageRoles {
+		v, err := db.MigrateUp(ctx, cfg.DatabaseURL, log)
+		if err != nil {
+			return err
+		}
+		log.Info("schema is current", slog.Uint64("schema_version", uint64(v)))
+		return nil
+	}
+	v, err := db.MigrateWithRoles(ctx, cfg.DatabaseURL,
+		db.Logins(cfg.DBAppLoginPassword, cfg.DBSystemLoginPassword, cfg.DBSchedulerLoginPassword), log)
+	if err != nil {
+		return err
+	}
+	log.Info("schema and logins are current", slog.Uint64("schema_version", uint64(v)))
+	return nil
 }

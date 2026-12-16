@@ -17,6 +17,9 @@ HC_INSTALL_VERSION    := v0.9.4
 # Terraform for the provider's tests; 1.14.0 is the oldest with actions (ADR-018).
 TERRAFORM_VERSION     := 1.17.2
 TERRAFORM_MIN_VERSION := 1.14.0
+TFLINT_VERSION        := v0.66.0
+TFLINT_AWS_VERSION    := 0.50.0
+TRIVY_IMAGE           := aquasec/trivy:0.70.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -34,6 +37,12 @@ VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
 OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
 HC_INSTALL    := $(BIN)/hc-install-$(HC_INSTALL_VERSION)
 TERRAFORM     := $(BIN)/terraform-$(TERRAFORM_VERSION)/terraform
+TFLINT        := $(BIN)/tflint-$(TFLINT_VERSION)
+TFLINT_PLUGIN_DIR := $(BIN)/tflint-plugins
+TFLINT_AWS    := $(TFLINT_PLUGIN_DIR)/github.com/terraform-linters/tflint-ruleset-aws/$(TFLINT_AWS_VERSION)/tflint-ruleset-aws
+TF_DIR        := deploy/terraform
+TF_ROOTS      := bootstrap envs/staging envs/prod
+TF_MODULES    := $(wildcard $(TF_DIR)/modules/*)
 
 .PHONY: help
 help: ## Show targets
@@ -286,6 +295,17 @@ $(TERRAFORM): $(HC_INSTALL)
 	@mkdir -p $(dir $@)
 	$(HC_INSTALL) install -version $(TERRAFORM_VERSION) -path $(dir $@) terraform
 
+$(TFLINT):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/terraform-linters/tflint@$(TFLINT_VERSION)
+	mv $(BIN)/tflint $@
+
+# Built from the module proxy (checksummed), placed where tflint looks for a
+# plugin pinned by source and version in .tflint.hcl.
+$(TFLINT_AWS):
+	@mkdir -p $(dir $@)
+	GOBIN=$(dir $@) go install github.com/terraform-linters/tflint-ruleset-aws@v$(TFLINT_AWS_VERSION)
+
 $(BUF):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
@@ -295,6 +315,28 @@ $(PROTO_PLUGINS):
 	@mkdir -p $@
 	GOBIN=$@ go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
 	GOBIN=$@ go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+
+.PHONY: tf-check tf-fmt tf-validate tf-lint tf-scan tf-test
+tf-check: tf-fmt tf-validate tf-lint tf-scan tf-test ## Infrastructure gate, all offline (ADR-019 §6): fmt, validate, tflint, Trivy, terraform test
+
+tf-fmt: $(TERRAFORM) ## terraform fmt check
+	$(TERRAFORM) fmt -check -recursive $(TF_DIR)
+
+tf-validate: $(TERRAFORM) ## terraform validate every root and module (no backend)
+	@set -e; for d in $(TF_ROOTS:%=$(TF_DIR)/%) $(TF_MODULES); do \
+	  echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) validate -no-color); done
+
+tf-lint: $(TFLINT) $(TFLINT_AWS) ## tflint with the AWS ruleset (settings in deploy/terraform/.tflint.hcl)
+	@set -e; for d in $(TF_ROOTS:%=$(TF_DIR)/%) $(TF_MODULES); do \
+	  echo "== $$d"; TFLINT_PLUGIN_DIR=$(TFLINT_PLUGIN_DIR) $(TFLINT) --chdir=$$d --config=$(CURDIR)/$(TF_DIR)/.tflint.hcl --no-color; done
+
+tf-scan: ## Trivy misconfiguration scan of the Terraform (HIGH and CRITICAL fail; exceptions in deploy/terraform/.trivyignore.yaml)
+	docker run --rm -v $(CURDIR)/$(TF_DIR):/src:ro $(TRIVY_IMAGE) config --quiet --exit-code 1 \
+	  --severity HIGH,CRITICAL --ignorefile /src/.trivyignore.yaml /src
+
+tf-test: $(TERRAFORM) ## terraform test on mocked providers (nothing reaches AWS)
+	@set -e; for d in $(TF_MODULES); do \
+	  if ls $$d/tests/*.tftest.hcl >/dev/null 2>&1; then echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) test -no-color); fi; done
 
 .PHONY: clean
 clean: ## Remove build output

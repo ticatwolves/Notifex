@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (gitignored) or set TF_VAR_* in CI.
+account_id   = "<prod-account-id>"
+stage        = "prod"
+email_domain = "<prod-sending-domain>"

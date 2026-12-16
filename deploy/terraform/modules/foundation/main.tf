@@ -1,0 +1,151 @@
+# One environment's foundation (ADR-019 §6, slice 5): network, keys and
+# secrets, Postgres, queues, platform messaging, images and IAM. Compute and
+# edge are slice 6. envs/<env> composes this with its backend and stage.
+
+terraform {
+  required_version = ">= 1.11"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+  }
+}
+
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+
+locals {
+  name = "notifex-${var.env}"
+
+  # The stage switch (ADR-019 §6, docs/10 §13, ADR-008).
+  stages = {
+    alpha = { multi_az = false, nat_mode = "fck-nat", min_tasks = 1, db_class = "db.t4g.small", endpoints = [] }
+    beta  = { multi_az = false, nat_mode = "gateway-single", min_tasks = 1, db_class = "db.t4g.medium", endpoints = ["sqs"] }
+    prod  = { multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.t4g.medium", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
+    ga    = { multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.m7g.large", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
+  }
+  stage = local.stages[var.stage]
+}
+
+module "keys" {
+  source          = "../secrets-kms"
+  name            = local.name
+  secret_versions = var.secret_versions
+}
+
+module "network" {
+  source              = "../network"
+  name                = local.name
+  cidr                = var.vpc_cidr
+  nat_mode            = local.stage.nat_mode
+  interface_endpoints = local.stage.endpoints
+  logs_kms_key_arn    = module.keys.key_arns["logs"]
+}
+
+module "db" {
+  source              = "../rds-postgres"
+  name                = local.name
+  vpc_id              = module.network.vpc_id
+  subnet_ids          = module.network.database_subnet_ids
+  instance_class      = coalesce(var.db_instance_class, local.stage.db_class)
+  multi_az            = local.stage.multi_az
+  deletion_protection = var.deletion_protection
+  rds_kms_key_arn     = module.keys.key_arns["rds"]
+  secrets_kms_key_arn = module.keys.key_arns["secrets"]
+}
+
+module "queues" {
+  source      = "../sqs-dispatch"
+  env         = var.env
+  kms_key_arn = module.keys.key_arns["sqs"]
+}
+
+module "messaging" {
+  source                      = "../messaging"
+  name                        = local.name
+  account_id                  = data.aws_caller_identity.current.account_id
+  region                      = data.aws_region.current.region
+  email_domain                = var.email_domain
+  route53_zone_id             = var.route53_zone_id
+  receipts_queue_arn          = module.queues.receipts_queue_arn
+  receipts_queue_url          = module.queues.receipts_queue_url
+  sqs_kms_key_arn             = module.keys.key_arns["sqs"]
+  logs_kms_key_arn            = module.keys.key_arns["logs"]
+  sms_monthly_spend_limit_usd = var.sms_monthly_spend_limit_usd
+}
+
+module "ecr" {
+  source      = "../ecr"
+  name        = local.name
+  kms_key_arn = module.keys.key_arns["ecr"]
+}
+
+module "iam" {
+  source                    = "../iam-tasks"
+  name                      = local.name
+  account_id                = data.aws_caller_identity.current.account_id
+  region                    = data.aws_region.current.region
+  dispatch_queue_arns       = module.queues.dispatch_queue_arns
+  receipts_queue_arn        = module.queues.receipts_queue_arn
+  sqs_kms_key_arn           = module.keys.key_arns["sqs"]
+  tenant_data_key_arn       = module.keys.key_arns["tenant-data"]
+  secrets_kms_key_arn       = module.keys.key_arns["secrets"]
+  secret_arns               = module.keys.secret_arns
+  db_master_secret_arn      = module.db.master_secret_arn
+  ses_identity_arn_pattern  = "arn:aws:ses:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:identity/*"
+  ses_configuration_set_arn = module.messaging.configuration_set_arn
+}
+
+locals {
+  # Connection URLs without passwords; the password comes from the login's
+  # secret as DATABASE_PASSWORD / DATABASE_SYSTEM_PASSWORD (ADR-019 slice
+  # 5). TLS is verified against the RDS CA bundle, which the image ships
+  # (slice 6).
+  db_host = "${module.db.address}:${module.db.port}"
+  tls     = "sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem"
+  db_url  = { for login in ["notifex_app_login", "notifex_system_login", "notifex_scheduler_login", "notifex_admin"] : login => "postgres://${login}@${local.db_host}/notifex?${local.tls}" }
+
+  # Plain environment and secret references per service, for slice 6's task
+  # definitions. Secrets are "arn" or "arn:json-key::" as ECS expects.
+  service_env = {
+    common = {
+      NOTIFEX_ENV           = var.env
+      AWS_REGION            = data.aws_region.current.region
+      NOTIFEX_KMS_KEY_ID    = module.keys.tenant_data_alias
+      QUEUE_PREFIX          = "notifex-${var.env}-dispatch-"
+      SES_CONFIGURATION_SET = module.messaging.configuration_set
+    }
+    api        = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login }
+    dispatcher = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login, RECEIPTS_QUEUE = module.queues.receipts_queue_name, DISPATCH_ENABLED = "true" }
+    operator   = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login }
+    scheduler  = { DATABASE_URL = local.db_url.notifex_scheduler_login }
+    migrate    = { DATABASE_URL = local.db_url.notifex_admin, MIGRATE_MANAGE_ROLES = "true" }
+  }
+  service_secrets = {
+    api = {
+      DATABASE_PASSWORD             = module.keys.secret_arns["db/app-login"]
+      DATABASE_SYSTEM_PASSWORD      = module.keys.secret_arns["db/system-login"]
+      API_KEY_PEPPER                = module.keys.secret_arns["app/api-key-pepper"]
+      RECIPIENT_HASH_KEY            = module.keys.secret_arns["app/recipient-hash-key"]
+      OAUTH_GOOGLE_CLIENT_SECRET    = module.keys.secret_arns["oauth/google-client-secret"]
+      OAUTH_GITHUB_CLIENT_SECRET    = module.keys.secret_arns["oauth/github-client-secret"]
+      OAUTH_MICROSOFT_CLIENT_SECRET = module.keys.secret_arns["oauth/microsoft-client-secret"]
+    }
+    dispatcher = {
+      DATABASE_PASSWORD        = module.keys.secret_arns["db/app-login"]
+      DATABASE_SYSTEM_PASSWORD = module.keys.secret_arns["db/system-login"]
+    }
+    operator = {
+      DATABASE_PASSWORD        = module.keys.secret_arns["db/app-login"]
+      DATABASE_SYSTEM_PASSWORD = module.keys.secret_arns["db/system-login"]
+    }
+    scheduler = {
+      DATABASE_PASSWORD  = module.keys.secret_arns["db/scheduler-login"]
+      RECIPIENT_HASH_KEY = module.keys.secret_arns["app/recipient-hash-key"]
+    }
+    migrate = {
+      DATABASE_PASSWORD           = "${module.db.master_secret_arn}:password::"
+      DB_APP_LOGIN_PASSWORD       = module.keys.secret_arns["db/app-login"]
+      DB_SYSTEM_LOGIN_PASSWORD    = module.keys.secret_arns["db/system-login"]
+      DB_SCHEDULER_LOGIN_PASSWORD = module.keys.secret_arns["db/scheduler-login"]
+    }
+  }
+}
