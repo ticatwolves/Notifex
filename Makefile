@@ -266,6 +266,22 @@ load-test: ## k6 scenario against a target: make load-test BASE_URL=... API_KEYS
 		-e BASE_URL=$(BASE_URL) -e API_KEYS=$(API_KEYS) -e SCENARIO=$(or $(SCENARIO),load) -e PEAK_RPS=$(or $(PEAK_RPS),500) \
 		$(K6_IMAGE) run /k6/trigger-load.js
 
+.PHONY: load-pipeline
+load-pipeline: ## Local steady load end to end: outbox lag, dispatch lag and throughput (RATE=50 DURATION=2m; docs/perf)
+	RATE=$(or $(RATE),50) DURATION=$(or $(DURATION),2m) k6/pipeline.sh steady
+
+.PHONY: load-drain
+load-drain: ## Local dispatch capacity: queue a backlog with the dispatcher stopped, then time the drain (RATE=80 DURATION=1m)
+	RATE=$(or $(RATE),80) DURATION=$(or $(DURATION),1m) k6/pipeline.sh drain
+
+.PHONY: drill-failover
+drill-failover: ## Local failover drill under load: Postgres restart, dispatcher and api SIGKILL (docs/runbooks/drills.md)
+	deploy/drills/failover-local.sh
+
+.PHONY: drill-restore
+drill-restore: ## Local backup and restore drill: dump, restore into a scratch database, check it (docs/runbooks/drills.md)
+	deploy/drills/restore-local.sh
+
 ## ---- tools ----
 $(GOLANGCI_LINT):
 	@mkdir -p $(BIN)

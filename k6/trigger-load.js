@@ -17,7 +17,8 @@ const WORKFLOW = __ENV.WORKFLOW || 'order_shipped';
 const SMOKE_RPS = parseInt(__ENV.SMOKE_RPS || '50');
 
 const scenarios = {
-  smoke:  { executor: 'constant-arrival-rate', rate: SMOKE_RPS, timeUnit: '1s', duration: __ENV.DURATION || '1m', preAllocatedVUs: 20, maxVUs: 100 },
+  // VUs sized to the rate: a 1 s stall at the start must not drop iterations.
+  smoke:  { executor: 'constant-arrival-rate', rate: SMOKE_RPS, timeUnit: '1s', duration: __ENV.DURATION || '1m', preAllocatedVUs: Math.max(20, SMOKE_RPS), maxVUs: Math.max(100, SMOKE_RPS * 4) },
   load:   { executor: 'ramping-arrival-rate', startRate: 10, timeUnit: '1s', preAllocatedVUs: 200, maxVUs: 2000,
             stages: [{ target: PEAK, duration: '5m' }, { target: PEAK, duration: '30m' }, { target: 0, duration: '2m' }] },
   stress: { executor: 'ramping-arrival-rate', startRate: PEAK / 2, timeUnit: '1s', preAllocatedVUs: 500, maxVUs: 5000,

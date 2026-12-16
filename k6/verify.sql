@@ -3,6 +3,12 @@
 -- pending, failed, or a billable send lacks its usage record.
 \set ON_ERROR_STOP on
 \pset footer off
+-- -v require_receipts=false skips the platform-email receipt check (the
+-- drills don't replay receipts; email then stays `sent`, not yet billable).
+\if :{?require_receipts}
+\else
+  \set require_receipts true
+\endif
 
 \echo '== notifications by channel and status'
 SELECT n.channel, n.status, count(*)
@@ -44,6 +50,7 @@ GROUP BY 1 ORDER BY 1;
 
 SET verify.slug TO :'slug';
 SET verify.since TO :'since';
+SET verify.require_receipts TO :'require_receipts';
 
 DO $$
 DECLARE
@@ -62,7 +69,8 @@ BEGIN
   SELECT count(*) - count(DISTINCT notification_id) INTO dup_usage FROM usage_records;
   SELECT count(*) INTO unreceived FROM notifications n JOIN tenants t ON t.id = n.tenant_id
   WHERE t.slug = current_setting('verify.slug') AND n.created_at >= current_setting('verify.since')::timestamptz
-    AND n.channel = 'email' AND n.credential_mode = 'platform' AND n.status <> 'delivered';
+    AND n.channel = 'email' AND n.credential_mode = 'platform' AND n.status <> 'delivered'
+    AND current_setting('verify.require_receipts')::boolean;
   RAISE NOTICE 'not sent: %, billable without usage record: %, duplicate usage records: %, platform email without its receipt applied: %',
     bad_status, unbilled, dup_usage, unreceived;
   IF bad_status > 0 OR unbilled > 0 OR dup_usage > 0 OR unreceived > 0 THEN

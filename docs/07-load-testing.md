@@ -33,6 +33,8 @@ Define from beta forecasts, then multiply:
 | Scenario | Shape | Purpose | Pass criteria |
 |---|---|---|---|
 | **Smoke** | 50 triggers/s (arrival rate) for 1 min, local stack with the mock vendor, then SES delivery receipts replayed onto the receipts queue (`cmd/devreceipts`): `make load-smoke` | Script sanity, end-to-end correctness including receipts, CI gate | 0 errors, accept p99 within SLO, every notification `sent`/`delivered`, every platform email `delivered` by its receipt, every billable notification has exactly one usage record (`k6/verify.sql`) |
+| **Pipeline** | steady rate end to end on the local stack: `make load-pipeline` (50/s, 2 min) | Outbox publish lag, dispatch lag and throughput, counter deltas (`k6/pipeline.sql`, `k6/metrics.sh`) | As smoke; outbox p99 < 1 s; dispatch lag p99 within SLO; baseline in docs/perf |
+| **Dispatch drain** | backlog built with the dispatcher stopped, then started: `make load-drain` (80/s, 1 min) | Dispatch capacity independent of the accept rate; deferral churn under the per-tenant cap | Every notification sent once; drain rate recorded against the baseline |
 | **Load** | ramp to expected peak, hold 30 min | Validate SLOs at normal peak | All SLOs met |
 | **Stress** | step up 25% every 10 min until failure | Find limits and failure mode | Degrades gracefully: 429s/backpressure, no data loss, no crash loops |
 | **Spike** | 0 → 10× in 30 s, hold 5 min, drop | Burst absorption and autoscale response | Accept errors < 0.1%; queue age returns to SLO within target time |
@@ -45,7 +47,8 @@ Define from beta forecasts, then multiply:
 | **Duplicate delivery** | inject duplicate SQS messages and visibility-timeout expiry | Claim correctness | Exactly one vendor send per notification (except crash-after-accept); one usage record |
 | **Outbox recovery** | kill API tasks right after commit under load | Relay correctness | Every accepted notification published; outbox lag recovers within 30 s |
 | **Daily SMS limit race** | many concurrent triggers for one tenant near its platform SMS limit | Atomic reservation | Accepted platform SMS count never exceeds the limit |
-| **Failover (pre-launch gate)** | forced RDS Multi-AZ failover; kill dispatcher/API tasks; Spot interruptions | Resilience (ADR-008) | Accept recovers < 2 min; zero lost notifications; zero duplicate billing; SDK retries with same idempotency key succeed |
+| **Failover (pre-launch gate)** | forced RDS Multi-AZ failover; kill dispatcher/API tasks; Spot interruptions. Local version: `make drill-failover` (Postgres restart, SIGKILLed dispatcher and api under load, `k6/failover.js` retrying with the same key); AWS steps: docs/runbooks/drills.md | Resilience (ADR-008) | Accept recovers < 2 min; zero lost notifications; zero duplicate billing; SDK retries with same idempotency key succeed (one run per accepted trigger) |
+| **Restore (stage gate)** | back up and restore into a new database, then check it. Local: `make drill-restore`; RDS point-in-time restore: docs/runbooks/drills.md | Backups are usable, not just present | Same rows per table, schema version not dirty, RLS intact, migrate accepts the copy; restore time recorded |
 | **Idempotency storm** | same key from many clients | Correctness under concurrency | Exactly one run per key |
 | **Retention under load** | purge job + partition drop during peak | Background jobs don't hurt hot path | Accept p99 unchanged; purge keeps up |
 
