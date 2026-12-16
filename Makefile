@@ -19,7 +19,8 @@ TERRAFORM_VERSION     := 1.17.2
 TERRAFORM_MIN_VERSION := 1.14.0
 TFLINT_VERSION        := v0.66.0
 TFLINT_AWS_VERSION    := 0.50.0
-TRIVY_IMAGE           := aquasec/trivy:0.70.0
+ACTIONLINT_VERSION    := v1.7.12
+TRIVY_IMAGE           := aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -38,6 +39,7 @@ OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
 HC_INSTALL    := $(BIN)/hc-install-$(HC_INSTALL_VERSION)
 TERRAFORM     := $(BIN)/terraform-$(TERRAFORM_VERSION)/terraform
 TFLINT        := $(BIN)/tflint-$(TFLINT_VERSION)
+ACTIONLINT    := $(BIN)/actionlint-$(ACTIONLINT_VERSION)
 TFLINT_PLUGIN_DIR := $(BIN)/tflint-plugins
 TFLINT_AWS    := $(TFLINT_PLUGIN_DIR)/github.com/terraform-linters/tflint-ruleset-aws/$(TFLINT_AWS_VERSION)/tflint-ruleset-aws
 TF_DIR        := deploy/terraform
@@ -295,6 +297,22 @@ $(TERRAFORM): $(HC_INSTALL)
 	@mkdir -p $(dir $@)
 	$(HC_INSTALL) install -version $(TERRAFORM_VERSION) -path $(dir $@) terraform
 
+$(ACTIONLINT):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	mv $(BIN)/actionlint $@
+
+.PHONY: actions-lint
+actions-lint: $(ACTIONLINT) ## actionlint on .github/workflows, and every third-party action pinned by commit SHA (R5)
+	$(ACTIONLINT) -no-color
+	@bad=$$(grep -nE '^\s*-?\s*uses:' .github/workflows/*.yml | grep -vE 'uses: (\./|[^@ ]+@[0-9a-f]{40} # v[0-9])' || true); \
+	if [ -n "$$bad" ]; then echo "actions must be pinned by full commit SHA with a version comment:"; echo "$$bad"; exit 1; fi
+	@# deploy-env.yml's MIGRATE_TARGET names module.foundation.module.ecs; the
+	@# resource address itself is pinned by modules/ecs-services/tests.
+	@grep -q 'MIGRATE_TARGET: module.foundation.module.ecs.aws_ecs_task_definition.go\["migrate"\]' .github/workflows/deploy-env.yml
+	@for e in staging prod; do grep -q '^module "foundation"' $(TF_DIR)/envs/$$e/main.tf || { echo "envs/$$e has no module \"foundation\" (deploy-env.yml MIGRATE_TARGET)"; exit 1; }; done
+	@grep -q '^module "ecs"' $(TF_DIR)/modules/foundation/main.tf || { echo 'modules/foundation has no module "ecs" (deploy-env.yml MIGRATE_TARGET)'; exit 1; }
+
 $(TFLINT):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/terraform-linters/tflint@$(TFLINT_VERSION)
@@ -339,8 +357,12 @@ tf-scan: ## Trivy misconfiguration scan of the Terraform (HIGH and CRITICAL fail
 
 tf-test: $(TERRAFORM) ## terraform test on mocked providers (nothing reaches AWS), plus the CloudFront Function under Node
 	node --test $(TF_DIR)/modules/edge/tests/*.test.mjs
-	@set -e; for d in $(TF_MODULES); do \
+	@set -e; for d in $(TF_DIR)/bootstrap $(TF_MODULES); do \
 	  if ls $$d/tests/*.tftest.hcl >/dev/null 2>&1; then echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) test -no-color); fi; done
+
+.PHONY: tf-path
+tf-path: $(TERRAFORM) ## Install the pinned Terraform and print its path (deploy workflows)
+	@echo $(TERRAFORM)
 
 .PHONY: clean
 clean: ## Remove build output

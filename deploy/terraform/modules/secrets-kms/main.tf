@@ -93,6 +93,9 @@ locals {
     "oauth/google-client-secret",
     "oauth/github-client-secret",
     "oauth/microsoft-client-secret",
+    # Read by the deploy workflow's smoke test (an API key of a smoke tenant,
+    # created by hand); no service reads it.
+    "deploy/smoke-api-key",
   ]
 }
 

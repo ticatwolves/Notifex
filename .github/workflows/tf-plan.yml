@@ -1,0 +1,81 @@
+name: tf-plan
+
+# terraform plan for staging and prod on changes to deploy/terraform, with
+# the read-only plan role (ADR-019 slice 7). Switched off until the 8b
+# accounts exist (DEPLOY_ENABLED). The plan goes to the job summary; nothing
+# is applied. Configuration: DEPLOY_CONFIG, see deploy-env.yml.
+#
+# Pull requests from forks get no AWS token and are skipped. Branches of
+# this repository run their own Terraform code with read-only access to the
+# account: only collaborators can push them (threat model R19).
+
+on:
+  pull_request:
+    paths: ["deploy/terraform/**", ".github/workflows/tf-plan.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/terraform/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tf-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  plan:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, prod]
+    env:
+      DEPLOY_ENV: ${{ matrix.env }}
+      TF_DIR: deploy/terraform/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Read configuration
+        env:
+          DEPLOY_CONFIG: ${{ vars.DEPLOY_CONFIG }}
+        run: |
+          cfg=$(jq -ce --arg e "$DEPLOY_ENV" '.[$e]' <<<"$DEPLOY_CONFIG") || { echo "DEPLOY_CONFIG has no $DEPLOY_ENV entry"; exit 1; }
+          echo "PLAN_ROLE_ARN=$(jq -re .plan_role_arn <<<"$cfg")" >>"$GITHUB_ENV"
+          jq -e '.tfvars' <<<"$cfg" >"$TF_DIR/deploy.auto.tfvars.json"
+          printf 'bucket = "%s"\nregion = "%s"\n' "$(jq -re .state_bucket <<<"$cfg")" "$AWS_REGION" >"$TF_DIR/backend.hcl"
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ env.PLAN_ROLE_ARN }}
+          role-session-name: tf-plan-${{ matrix.env }}-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Plan with the images deployed now
+        run: |
+          tf=$(make -s tf-path)
+          "$tf" -chdir="$TF_DIR" init -input=false -no-color -backend-config=backend.hcl
+          # The images in state: a plan of infrastructure changes only.
+          deployed=$("$tf" -chdir="$TF_DIR" output -json deploy)
+          "$tf" -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=2m -out=tf.tfplan \
+            -var "core_image=$(jq -re .images.core <<<"$deployed")" \
+            -var "web_image=$(jq -re .images.web <<<"$deployed")"
+          {
+            echo "### terraform plan: $DEPLOY_ENV"
+            echo '```'
+            "$tf" -chdir="$TF_DIR" show -no-color tf.tfplan | tail -c 60000
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"

@@ -30,7 +30,7 @@ run "generated_secrets_never_reach_state" {
     error_message = "Version 1 until rotated."
   }
   assert {
-    condition     = length(aws_secretsmanager_secret_version.generated) == 5 && length(aws_secretsmanager_secret.manual) == 3
+    condition     = length(aws_secretsmanager_secret_version.generated) == 5 && length(aws_secretsmanager_secret.manual) == 4
     error_message = "Three logins and two app keys generated; three OAuth secrets by hand."
   }
   assert {

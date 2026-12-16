@@ -98,6 +98,7 @@ Notes:
 - Autoscaling: `api` on CPU + ALB request count; `dispatcher` on **SQS queue age and visible messages per channel**; `web`/`mcp` on CPU/requests.
 - Deployments: rolling with circuit breaker + auto-rollback; migrations as a one-off ECS task before rollout, expand/contract only; envelope `v` bumps follow a two-step rollout. Blue/green from Stage C.
 - CI/CD (GitHub Actions): lint/test/scan → ARM images → ECR → Terraform plan on PR → apply on merge (manual approval for prod) → ECS deploy → smoke + synthetic checks → auto-rollback.
+- **As built (ADR-019 slice 7, switched off until 8b):** `deploy.yml` builds and scans the ARM64 images once, then per environment (staging, then prod behind its GitHub environment) pushes them by digest, applies the migrate task definition alone, runs `migrate up` as a one-off task, applies everything, waits for the services (circuit breaker rollback), and smoke-tests through CloudFront. `tf-plan.yml` plans on Terraform pull requests with the read-only role. Runbook: docs/runbooks/deploy.md.
 
 ## 9. Frontend hosting (Next.js)
 Default: Fargate container (0.25–0.5 vCPU) behind CloudFront; static assets cached at the edge.

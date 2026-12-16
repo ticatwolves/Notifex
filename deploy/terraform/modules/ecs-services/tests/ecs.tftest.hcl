@@ -65,6 +65,14 @@ variables {
 run "services_and_tasks" {
   command = apply
   assert {
+    # .github/workflows/deploy-env.yml applies this address first (-target:
+    # module.foundation.module.ecs.aws_ecs_task_definition.go["migrate"]),
+    # then runs it; renaming it breaks deploys (make actions-lint checks the
+    # module names).
+    condition     = jsondecode(aws_ecs_task_definition.go["migrate"].container_definitions)[0].command == ["/app/migrate", "up"]
+    error_message = "aws_ecs_task_definition.go[\"migrate\"] is the migrate one-off task."
+  }
+  assert {
     condition     = toset(keys(aws_ecs_service.go)) == toset(["api", "dispatcher", "scheduler", "egress"]) && aws_ecs_service.web.name == "web"
     error_message = "Five long-running services; migrate and operator are task definitions only."
   }

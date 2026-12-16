@@ -10,3 +10,17 @@ output "foundation" {
     service_secrets     = module.foundation.service_secrets
   }
 }
+
+output "deploy" {
+  description = "What .github/workflows/deploy.yml reads: where to run migrate and what to smoke-test."
+  value = {
+    cluster                 = module.foundation.ecs.cluster
+    migrate_task_definition = module.foundation.ecs.task_definition_arns["migrate"]
+    migrate_security_group  = module.foundation.ecs.security_group_ids["migrate"]
+    private_subnet_ids      = module.foundation.network.private_subnet_ids
+    services                = ["api", "dispatcher", "scheduler", "egress", "web"]
+    hosts                   = module.foundation.hosts
+    ecr                     = module.foundation.ecr_repository_urls
+    images                  = { core = var.core_image, web = var.web_image } # what the plan workflow re-plans with
+  }
+}

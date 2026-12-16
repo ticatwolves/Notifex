@@ -198,6 +198,10 @@ run "compute_and_edge" {
     error_message = "The dispatcher's proxy address is the egress service's private name."
   }
   assert {
+    condition     = module.ecs.containers.migrate[0].command == ["/app/migrate", "up"]
+    error_message = "The migrate one-off task runs migrate up."
+  }
+  assert {
     condition     = output.hosts.app == "app.staging.example.test" && output.hosts.grpc == "grpc.staging.example.test"
     error_message = "Hosts derive from the domain."
   }

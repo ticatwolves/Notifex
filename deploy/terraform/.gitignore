@@ -8,3 +8,5 @@ crash.log
 terraform.tfvars
 backend.hcl
 # Provider lock files are committed: they pin provider checksums.
+# Written by the deploy and plan workflows from DEPLOY_CONFIG.
+*.auto.tfvars.json
