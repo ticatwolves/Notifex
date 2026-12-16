@@ -50,8 +50,14 @@ variable "sms_monthly_spend_limit_usd" {
   default     = 1
 }
 
-variable "alarm_topic_arns" {
-  description = "SNS topics notified by alarms."
+variable "page_topic_arns" {
+  description = "Topics for alarms that need someone now (SMS spend at 90%)."
+  type        = list(string)
+  default     = []
+}
+
+variable "ticket_topic_arns" {
+  description = "Topics for next-working-day alarms (SMS spend at 70%)."
   type        = list(string)
   default     = []
 }

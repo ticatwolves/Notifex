@@ -1,7 +1,8 @@
 # ECS on Fargate ARM64 (docs/10 §8, ADR-019 slice 6): one cluster, the
 # long-running services (api, web, dispatcher, scheduler, egress), task
 # definitions for the one-off tasks (migrate, operator), their security
-# groups, private DNS for service-to-service calls, and autoscaling.
+# groups, private DNS for service-to-service calls, and autoscaling. The
+# api, dispatcher and scheduler carry an ADOT collector sidecar (slice 9).
 
 terraform {
   required_version = ">= 1.11"
@@ -17,12 +18,34 @@ locals {
 
   ops_health = ["CMD", "/app/healthcheck", "http://127.0.0.1:9100/healthz"]
 
+  # ---- Telemetry sidecar (ADR-019 slice 9). The egress proxy has no task
+  # role (no AWS credentials), so no sidecar: its health is alarmed from
+  # Container Insights instead.
+  telemetry_services = ["api", "dispatcher", "scheduler"]
+  metrics_log_group  = "/notifex/${var.name}/metrics"
+  # Series kept from each task's Prometheus endpoint. Every dimension set is
+  # declared: no tenant or per-request label can become a CloudWatch metric.
+  metrics_allowlist = "notifex_(build_info|crypto_dek_unwrap_errors_total|outbox_lag_seconds|scheduler_leader|scheduler_job_failures_total|queue_poison_total|trigger_requests_total|dispatch_outcomes_total|partition_coverage_days)"
+  metric_declarations = [
+    { dimensions = ["service"], metrics = ["^notifex_build_info$", "^notifex_crypto_dek_unwrap_errors_total$", "^notifex_outbox_lag_seconds$", "^notifex_scheduler_leader$", "^notifex_scheduler_job_failures_total$", "^notifex_queue_poison_total$", "^notifex_trigger_requests_total$"] },
+    { dimensions = ["service", "outcome"], metrics = ["^notifex_dispatch_outcomes_total$"] },
+    { dimensions = ["service", "table"], metrics = ["^notifex_partition_coverage_days$"] },
+  ]
+  otel_env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4317" }
+  # Span attributes dropped before X-Ray: personal data (client address,
+  # user agent) and URLs whose query strings may carry tokens. Current and
+  # older semantic-convention names.
+  strip_span_attributes = [
+    "client.address", "client.port", "network.peer.address", "network.peer.port", "net.peer.ip", "net.sock.peer.addr", "http.client_ip",
+    "user_agent.original", "http.user_agent", "url.full", "url.query", "http.url", "http.target",
+  ]
+
   # Per-service shape. "command" overrides the image's CMD; stop is
   # ECS stopTimeout (the dispatcher drains for 30 s, ADR-019 slice 2).
   services = {
     api = {
       command = ["/app/api"], cpu = 512, memory = 1024, ports = [8080, 9090], stop = 30, subnets = "private"
-      env = merge(var.service_env.common, var.service_env.api, {
+      env = merge(var.service_env.common, var.service_env.api, local.otel_env, {
         TRUSTED_PROXIES        = join(",", var.private_subnet_cidrs)
         TRUST_CLIENT_IP_HEADER = "true"
         CONSOLE_BASE_URL       = var.console_origin
@@ -31,11 +54,11 @@ locals {
     }
     dispatcher = {
       command = ["/app/dispatcher"], cpu = 512, memory = 1024, ports = [], stop = 45, subnets = "private"
-      env     = merge(var.service_env.common, var.service_env.dispatcher, { EGRESS_PROXY_ADDR = local.egress, PUBLIC_API_URL = var.api_origin })
+      env     = merge(var.service_env.common, var.service_env.dispatcher, local.otel_env, { EGRESS_PROXY_ADDR = local.egress, PUBLIC_API_URL = var.api_origin })
     }
     scheduler = {
       command = ["/app/scheduler"], cpu = 256, memory = 512, ports = [], stop = 30, subnets = "private"
-      env     = merge(var.service_env.common, var.service_env.scheduler)
+      env     = merge(var.service_env.common, var.service_env.scheduler, local.otel_env)
     }
     egress = {
       command = ["/app/egress"], cpu = 256, memory = 512, ports = [3128], stop = 30, subnets = "egress"
@@ -62,7 +85,25 @@ locals {
     }
   } }
 
-  go_containers = { for s, c in merge(local.services, local.one_off) : s => [{
+  otel_containers = { for s in local.telemetry_services : s => {
+    name                   = "otel"
+    image                  = var.otel_image
+    essential              = false # a collector crash loses metrics, never the service
+    readonlyRootFilesystem = true
+    memory                 = 128
+    memoryReservation      = 64
+    environment = [{
+      name = "AOT_CONFIG_CONTENT"
+      value = templatefile("${path.module}/otel-config.yaml.tftpl", {
+        service               = s, ops_port = 9100, allowlist = local.metrics_allowlist, declarations = local.metric_declarations,
+        strip_span_attributes = local.strip_span_attributes,
+        region                = var.region, namespace = var.metrics_namespace, log_group = local.metrics_log_group,
+      })
+    }]
+    logConfiguration = merge(local.log_config[s], { options = merge(local.log_config[s].options, { "awslogs-stream-prefix" = "otel" }) })
+  } }
+
+  go_containers = { for s, c in merge(local.services, local.one_off) : s => concat([{
     name                   = s
     image                  = var.core_image
     command                = c.command
@@ -74,7 +115,7 @@ locals {
     healthCheck            = contains(keys(local.services), s) ? { command = local.ops_health, interval = 15, timeout = 5, retries = 3, startPeriod = 20 } : null
     stopTimeout            = lookup(c, "stop", 30)
     logConfiguration       = local.log_config[s]
-  }] }
+  }], contains(local.telemetry_services, s) ? [local.otel_containers[s]] : []) }
 
   web_container = [{
     name         = "web"
@@ -112,6 +153,14 @@ resource "aws_cloudwatch_log_group" "this" {
   for_each          = local.log_config
   name              = each.value.options["awslogs-group"]
   retention_in_days = var.log_retention_days
+  kms_key_id        = var.logs_kms_key_arn
+}
+
+# Embedded-metric documents from the sidecars: CloudWatch extracts the
+# metrics; the documents themselves need only short retention.
+resource "aws_cloudwatch_log_group" "metrics" {
+  name              = local.metrics_log_group
+  retention_in_days = 3
   kms_key_id        = var.logs_kms_key_arn
 }
 

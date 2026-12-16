@@ -65,12 +65,31 @@ locals {
     Condition = { StringEquals = { "kms:EncryptionContext:purpose" = v[1] } }
   } }
 
+  # The ADOT sidecar (ADR-019 slice 9) uses the task role: embedded metrics
+  # to the one metrics log group, traces to X-Ray. X-Ray has no
+  # resource-level permissions, so its two write actions take Resource *.
+  metrics_group_arn = "arn:aws:logs:${var.region}:${var.account_id}:log-group:/notifex/${var.name}/metrics"
+  telemetry = [
+    {
+      Sid      = "WriteMetrics"
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"]
+      Resource = [local.metrics_group_arn, "${local.metrics_group_arn}:log-stream:*"]
+    },
+    {
+      Sid      = "SendTraces"
+      Effect   = "Allow"
+      Action   = ["xray:PutTelemetryRecords", "xray:PutTraceSegments"]
+      Resource = ["*"]
+    },
+  ]
+
   task_statements = {
-    api = [
+    api = concat([
       local.queue_lookup, local.produce, local.queue_key_produce,
       local.describe_key, local.key_use.generate_dek, local.key_use.decrypt_dek, local.key_use.decrypt_totp,
-    ]
-    dispatcher = [
+    ], local.telemetry)
+    dispatcher = concat([
       local.queue_lookup,
       {
         Sid    = "ConsumeDispatchAndReceipts"
@@ -110,11 +129,11 @@ locals {
         Resource  = ["arn:aws:iam::*:role/*"]
         Condition = { Null = { "sts:ExternalId" = "false" } }
       },
-    ]
-    scheduler = [
+    ], local.telemetry)
+    scheduler = concat([
       local.queue_lookup, local.produce, local.queue_key_produce,
       local.describe_key, local.key_use.decrypt_dek,
-    ]
+    ], local.telemetry)
     operator = [
       local.describe_key, local.key_use.generate_totp,
     ]

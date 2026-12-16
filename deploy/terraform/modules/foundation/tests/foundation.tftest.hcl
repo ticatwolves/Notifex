@@ -103,6 +103,15 @@ mock_provider "aws" {
 }
 mock_provider "random" {}
 
+override_resource {
+  target = module.alarms.aws_sns_topic.this["page"]
+  values = { arn = "arn:aws:sns:ap-south-1:123456789012:notifex-staging-alerts-page" }
+}
+override_resource {
+  target = module.alarms.aws_sns_topic.this["ticket"]
+  values = { arn = "arn:aws:sns:ap-south-1:123456789012:notifex-staging-alerts-ticket" }
+}
+
 variables {
   env            = "staging"
   email_domain   = "mail.example.test"
@@ -110,6 +119,7 @@ variables {
   domain_zone_id = "Z123"
   core_image     = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/core@sha256:1111111111111111111111111111111111111111111111111111111111111111"
   web_image      = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/web@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  otel_image     = "public.ecr.aws/aws-observability/aws-otel-collector@sha256:3333333333333333333333333333333333333333333333333333333333333333"
 }
 
 run "alpha" {
@@ -208,6 +218,41 @@ run "compute_and_edge" {
   assert {
     condition     = module.ecs.containers.scheduler[0].environment[0].name != "" && length([for e in module.ecs.containers.scheduler[0].environment : e if e.name == "DATABASE_SYSTEM_URL"]) == 0
     error_message = "The scheduler still has no system URL once composed."
+  }
+}
+
+# Alerting composed (ADR-019 slice 9): the alarms that existed before slice
+# 9 had no topic to notify; every alarm now has one.
+run "alerting" {
+  command = apply
+  variables { stage = "prod" }
+  assert {
+    condition     = alltrue([for a in values(module.queues.dlq_alarms) : length(a.alarm_actions) == 1]) && alltrue([for a in values(module.queues.age_alarms) : length(a.alarm_actions) == 1])
+    error_message = "Every queue alarm notifies a topic."
+  }
+  assert {
+    condition     = length(module.queues.age_alarms) == 2 * length(module.queues.dlq_alarms)
+    error_message = "Each queue has a ticket and a page age alarm."
+  }
+  assert {
+    condition     = module.messaging.sms_spend_alarms["90"].alarm_actions == toset([output.alert_topics.page]) && module.messaging.sms_spend_alarms["70"].alarm_actions == toset([output.alert_topics.ticket])
+    error_message = "SMS spend: a ticket at 70% of the limit, a page at 90% (SNS stops at the limit)."
+  }
+  assert {
+    condition     = alltrue([for a in values(module.queues.dlq_alarms) : a.alarm_actions == toset([output.alert_topics.page])])
+    error_message = "DLQ alarms page, once composed."
+  }
+  assert {
+    condition     = output.alert_topics.page != "" && output.alert_topics.ticket != ""
+    error_message = "The environment exposes both alert topics for subscription."
+  }
+  assert {
+    condition     = length(module.ecs.containers.api) == 2 && module.ecs.containers.api[1].image == var.otel_image
+    error_message = "The collector image reaches the sidecars."
+  }
+  assert {
+    condition     = strcontains(module.ecs.containers.scheduler[1].environment[0].value, "namespace: Notifex/staging")
+    error_message = "Sidecars write to the environment's namespace, which the alarms read."
   }
 }
 

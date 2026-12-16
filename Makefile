@@ -21,6 +21,8 @@ TFLINT_VERSION        := v0.66.0
 TFLINT_AWS_VERSION    := 0.50.0
 ACTIONLINT_VERSION    := v1.7.12
 TRIVY_IMAGE           := aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
+GITLEAKS_IMAGE        := zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+PIP_AUDIT_VERSION     := 2.9.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -151,9 +153,14 @@ sdk-node-integration: ## Node SDK against the local stack (make dev): seeds a de
 	  cd sdk/node && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key npm run test:integration
 
 .PHONY: sdk-python-check
-sdk-python-check: ## Python SDK gate: lock current, lint, format, mypy strict, tests, build
+sdk-python-check: sdk-python-audit ## Python SDK gate: lock current, lint, format, mypy strict, tests, build, pip-audit
 	cd sdk/python && uv lock --check && uv run ruff check src tests && uv run ruff format --check src tests && \
 	  uv run mypy src tests && uv run pytest -q && uv build --quiet
+
+.PHONY: sdk-python-audit
+sdk-python-audit: ## pip-audit on the Python SDK's locked runtime dependencies (any known vulnerability fails)
+	cd sdk/python && uv export --frozen --no-dev --no-emit-project --format requirements-txt --no-hashes | \
+	  uv tool run --from 'pip-audit==$(PIP_AUDIT_VERSION)' pip-audit --strict --progress-spinner off -r /dev/stdin
 
 .PHONY: sdk-python-integration
 sdk-python-integration: ## Python SDK against the local stack (make dev): seeds a dev key, runs the integration tests
@@ -281,6 +288,20 @@ drill-failover: ## Local failover drill under load: Postgres restart, dispatcher
 .PHONY: drill-restore
 drill-restore: ## Local backup and restore drill: dump, restore into a scratch database, check it (docs/runbooks/drills.md)
 	deploy/drills/restore-local.sh
+
+.PHONY: secrets-scan
+secrets-scan: ## gitleaks over the whole git history (as CI's secrets job)
+	docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS_IMAGE) git /repo --redact --exit-code 1 --no-banner
+
+.PHONY: security
+security: vuln sdk-python-audit secrets-scan tf-scan security-tests ## Security sweep (ADR-019 slice 9): govulncheck, pip-audit, gitleaks, Trivy IaC, leak and isolation tests (npm audit runs in web-check and sdk-node-check)
+	cd web && npm audit --audit-level=high
+	cd sdk/node && npm audit --audit-level=high
+
+.PHONY: security-tests
+security-tests: ## The security sweep tests: no sensitive values in logs or queue messages, credential and tenant isolation
+	go test -race -count=1 -run 'TestNoSensitiveValuesInLogs|TestQueueMessagesCarryIDsOnly|TestCredentialIsolation|TestForgedEnvelopeTenant' ./internal/dispatch/worker/
+	go test -race -count=1 -run 'Isolation|RLS' ./internal/store/...
 
 ## ---- tools ----
 $(GOLANGCI_LINT):

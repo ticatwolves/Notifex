@@ -197,7 +197,7 @@ resource "aws_sns_sms_preferences" "this" {
 resource "aws_cloudwatch_metric_alarm" "sms_spend" {
   for_each            = toset(["70", "90"])
   alarm_name          = "${var.name}-sms-spend-${each.key}pct"
-  alarm_description   = "SNS SMS month-to-date spend at ${each.key}% of the limit."
+  alarm_description   = "SNS SMS month-to-date spend at ${each.key}% of the limit. Runbook: docs/runbooks/sms-spend.md"
   namespace           = "AWS/SNS"
   metric_name         = "SMSMonthToDateSpentUSD"
   statistic           = "Maximum"
@@ -206,5 +206,8 @@ resource "aws_cloudwatch_metric_alarm" "sms_spend" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = var.sms_monthly_spend_limit_usd * tonumber(each.key) / 100
   treat_missing_data  = "notBreaching"
-  alarm_actions       = var.alarm_topic_arns
+  # 70%: a ticket to plan (raise the limit or tighten tenant caps); 90%: a
+  # page, because SNS stops sending at the limit.
+  alarm_actions = each.key == "90" ? var.page_topic_arns : var.ticket_topic_arns
+  ok_actions    = each.key == "90" ? var.page_topic_arns : var.ticket_topic_arns
 }

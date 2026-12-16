@@ -64,3 +64,8 @@ output "ecs" {
     egress_proxy_addr    = module.ecs.egress_proxy_addr
   }
 }
+
+output "alert_topics" {
+  description = "Alert topics to subscribe on-call to (docs/runbooks/alerts.md): page and ticket."
+  value       = { page = module.alarms.page_topic_arn, ticket = module.alarms.ticket_topic_arn }
+}

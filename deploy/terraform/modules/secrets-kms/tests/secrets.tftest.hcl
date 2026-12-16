@@ -51,3 +51,18 @@ run "rotation_bumps_one_version" {
     error_message = "Only the bumped secret rotates."
   }
 }
+
+# The alert topics' key (ADR-019 slice 9): CloudWatch alarms may use it, from
+# this account only; no other key grants CloudWatch anything.
+run "alerts_key" {
+  assert {
+    condition = alltrue([for k, key in aws_kms_key.this : (
+      strcontains(key.policy, "cloudwatch.amazonaws.com") == (k == "alerts")
+    )])
+    error_message = "Only the alerts key is usable by CloudWatch."
+  }
+  assert {
+    condition     = one([for st in jsondecode(aws_kms_key.this["alerts"].policy).Statement : st.Condition.StringEquals["aws:SourceAccount"] if st.Sid == "CloudWatchAlarmsPublish"]) == "123456789012"
+    error_message = "CloudWatch uses the alerts key only for this account's alarms."
+  }
+}

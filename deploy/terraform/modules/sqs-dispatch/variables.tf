@@ -15,13 +15,25 @@ variable "kms_key_arn" {
 }
 
 variable "age_alarm_seconds" {
-  description = "Alarm when the oldest message is older than this for 5 minutes."
+  description = "Ticket when the oldest message is older than this for 5 minutes (the dispatch-lag SLO)."
   type        = number
   default     = 30
 }
 
-variable "alarm_topic_arns" {
-  description = "SNS topics notified by alarms (slice 6 adds the alert topic)."
+variable "age_page_seconds" {
+  description = "Page when the oldest message is older than this for 5 minutes."
+  type        = number
+  default     = 300
+}
+
+variable "page_topic_arns" {
+  description = "Topics for alarms that need someone now (DLQ, severe queue age)."
+  type        = list(string)
+  default     = []
+}
+
+variable "ticket_topic_arns" {
+  description = "Topics for next-working-day alarms (queue age above the SLO)."
   type        = list(string)
   default     = []
 }

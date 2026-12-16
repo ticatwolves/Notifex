@@ -69,7 +69,7 @@ resource "aws_sqs_queue_policy" "dispatch" {
 resource "aws_cloudwatch_metric_alarm" "dlq" {
   for_each            = local.queues
   alarm_name          = "notifex-${var.env}-${each.key}-dlq-not-empty"
-  alarm_description   = "Messages reached the DLQ: see docs/runbooks (DLQ)."
+  alarm_description   = "Messages reached the DLQ. Runbook: docs/runbooks/dlq.md"
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateNumberOfMessagesVisible"
   dimensions          = { QueueName = aws_sqs_queue.dlq[each.key].name }
@@ -79,23 +79,25 @@ resource "aws_cloudwatch_metric_alarm" "dlq" {
   comparison_operator = "GreaterThanThreshold"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_actions       = var.alarm_topic_arns
-  ok_actions          = var.alarm_topic_arns
+  alarm_actions       = var.page_topic_arns
+  ok_actions          = var.page_topic_arns
 }
 
+# Queue age is the dispatch-lag SLO (docs/07: p99 < 30 s at steady state):
+# a ticket above the SLO, a page when work is minutes behind.
 resource "aws_cloudwatch_metric_alarm" "age" {
-  for_each            = local.queues
-  alarm_name          = "notifex-${var.env}-${each.key}-oldest-message-age"
-  alarm_description   = "Queue age above the dispatch-lag SLO (docs/07)."
+  for_each            = { for p in setproduct(keys(local.queues), ["ticket", "page"]) : "${p[0]}/${p[1]}" => { queue = p[0], severity = p[1] } }
+  alarm_name          = "notifex-${var.env}-${each.value.queue}-oldest-message-age${each.value.severity == "page" ? "-severe" : ""}"
+  alarm_description   = "Oldest message older than ${each.value.severity == "page" ? var.age_page_seconds : var.age_alarm_seconds} s for 5 minutes (dispatch-lag SLO, docs/07). Runbook: docs/runbooks/alerts.md#queue-age"
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateAgeOfOldestMessage"
-  dimensions          = { QueueName = aws_sqs_queue.this[each.key].name }
+  dimensions          = { QueueName = aws_sqs_queue.this[each.value.queue].name }
   statistic           = "Maximum"
   period              = 60
   evaluation_periods  = 5
   comparison_operator = "GreaterThanThreshold"
-  threshold           = var.age_alarm_seconds
+  threshold           = each.value.severity == "page" ? var.age_page_seconds : var.age_alarm_seconds
   treat_missing_data  = "notBreaching"
-  alarm_actions       = var.alarm_topic_arns
-  ok_actions          = var.alarm_topic_arns
+  alarm_actions       = each.value.severity == "page" ? var.page_topic_arns : var.ticket_topic_arns
+  ok_actions          = each.value.severity == "page" ? var.page_topic_arns : var.ticket_topic_arns
 }

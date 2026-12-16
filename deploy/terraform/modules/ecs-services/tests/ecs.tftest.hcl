@@ -60,6 +60,8 @@ variables {
   logs_kms_key_arn     = "arn:aws:kms:ap-south-1:123456789012:key/logs"
   console_origin       = "https://app.example.test"
   api_origin           = "https://api.example.test"
+  otel_image           = "public.ecr.aws/aws-observability/aws-otel-collector@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  metrics_namespace    = "Notifex/staging"
 }
 
 run "services_and_tasks" {
@@ -142,6 +144,63 @@ run "containers" {
   }
 }
 
+# The ADOT sidecar (ADR-019 slice 9).
+run "telemetry" {
+  command = apply
+  assert {
+    condition     = toset([for s, c in local.go_containers : s if length(c) == 2]) == toset(["api", "dispatcher", "scheduler"])
+    error_message = "Exactly the api, dispatcher and scheduler carry a sidecar (the egress proxy has no task role to send with)."
+  }
+  assert {
+    condition = alltrue([for s in ["api", "dispatcher", "scheduler"] : (
+      local.go_containers[s][1].name == "otel" && local.go_containers[s][1].image == var.otel_image &&
+      !local.go_containers[s][1].essential && local.go_containers[s][1].readonlyRootFilesystem &&
+      local.go_containers[s][0].essential
+    )])
+    error_message = "The sidecar is the pinned collector, non-essential (its crash never stops the service) and read-only."
+  }
+  assert {
+    condition = alltrue([for s in ["api", "dispatcher", "scheduler"] : (
+      local.go_containers[s][1].memory <= merge(local.services, local.one_off)[s].memory / 4
+    )])
+    error_message = "The sidecar is capped at a quarter of the task's memory."
+  }
+  assert {
+    condition = alltrue([for s in ["api", "dispatcher", "scheduler"] : (
+      one([for e in local.go_containers[s][0].environment : e.value if e.name == "OTEL_EXPORTER_OTLP_ENDPOINT"]) == "http://127.0.0.1:4317"
+    )]) && length([for e in local.go_containers.egress[0].environment : e if e.name == "OTEL_EXPORTER_OTLP_ENDPOINT"]) == 0
+    error_message = "Services with a sidecar send traces to it on localhost; the proxy has none to send to."
+  }
+  assert {
+    condition = alltrue([for s in ["api", "dispatcher", "scheduler"] : (
+      strcontains(local.go_containers[s][1].environment[0].value, "service: ${s}") &&
+      strcontains(local.go_containers[s][1].environment[0].value, "namespace: Notifex/staging") &&
+      strcontains(local.go_containers[s][1].environment[0].value, "log_group_name: /notifex/notifex-staging/metrics")
+    )])
+    error_message = "Each sidecar labels its own service and writes to the environment's namespace and metrics log group."
+  }
+  assert {
+    # No declared dimension can carry a tenant or a request: only the
+    # service and the bounded labels outcome and table.
+    condition     = toset(flatten([for d in local.metric_declarations : d.dimensions])) == toset(["service", "outcome", "table"])
+    error_message = "Metric dimensions are service, outcome and table only."
+  }
+  assert {
+    condition     = !strcontains(local.metrics_allowlist, "tenant") && !strcontains(join(",", flatten([for d in local.metric_declarations : d.metrics])), "tenant")
+    error_message = "No tenant-labelled series is exported."
+  }
+  assert {
+    condition = alltrue([for k in ["client.address", "user_agent.original", "url.full", "url.query"] : (
+      strcontains(local.go_containers.api[1].environment[0].value, "- key: ${k}\n        action: delete")
+    )]) && strcontains(local.go_containers.api[1].environment[0].value, "processors: [memory_limiter, attributes/strip, batch]")
+    error_message = "Spans lose the client's address, user agent and full URLs before they leave the task."
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.metrics.name == "/notifex/notifex-staging/metrics" && aws_cloudwatch_log_group.metrics.kms_key_id == var.logs_kms_key_arn && aws_cloudwatch_log_group.metrics.retention_in_days <= 7
+    error_message = "The metrics log group is encrypted and short-lived (CloudWatch keeps the extracted metrics)."
+  }
+}
+
 run "network_paths" {
   command = apply
   assert {
@@ -200,4 +259,10 @@ run "images_must_be_pinned" {
   command = plan
   variables { core_image = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/core:latest" }
   expect_failures = [var.core_image]
+}
+
+run "collector_must_be_pinned" {
+  command = plan
+  variables { otel_image = "public.ecr.aws/aws-observability/aws-otel-collector:latest" }
+  expect_failures = [var.otel_image]
 }

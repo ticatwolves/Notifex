@@ -55,4 +55,6 @@ module "foundation" {
   domain_zone_id              = var.domain_zone_id
   core_image                  = var.core_image
   web_image                   = var.web_image
+  otel_image                  = var.otel_image
+  slo                         = var.slo
 }

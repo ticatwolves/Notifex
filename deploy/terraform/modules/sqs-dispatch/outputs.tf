@@ -22,3 +22,13 @@ output "receipts_queue_name" {
   description = "SES receipts queue name (RECEIPTS_QUEUE)."
   value       = aws_sqs_queue.this["receipts-ses"].name
 }
+
+output "dlq_alarms" {
+  description = "DLQ alarms by channel (alarm name and actions; for tests and the runbook index)."
+  value       = { for k, a in aws_cloudwatch_metric_alarm.dlq : k => { name = a.alarm_name, alarm_actions = a.alarm_actions } }
+}
+
+output "age_alarms" {
+  description = "Queue-age alarms by channel/severity."
+  value       = { for k, a in aws_cloudwatch_metric_alarm.age : k => { name = a.alarm_name, alarm_actions = a.alarm_actions } }
+}

@@ -51,6 +51,17 @@ locals {
     }]
     secrets = []
     ecr     = []
+    # The alert topics (ADR-019 slice 9): CloudWatch alarms publish to them,
+    # which needs a customer-managed key (the AWS-managed SNS key can't be
+    # granted to CloudWatch).
+    alerts = [{
+      Sid       = "CloudWatchAlarmsPublish"
+      Effect    = "Allow"
+      Principal = { Service = "cloudwatch.amazonaws.com" }
+      Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
+      Resource  = "*"
+      Condition = { StringEquals = { "aws:SourceAccount" = local.account } }
+    }]
     # Per-tenant DEKs (ADR-006); grants are on the task roles, conditioned
     # on kms:EncryptionContext:purpose (docs/10 §3).
     tenant-data = []

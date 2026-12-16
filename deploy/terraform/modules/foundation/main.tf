@@ -1,6 +1,6 @@
 # One environment (ADR-019 §6): network, keys and secrets, Postgres, queues,
 # platform messaging, images and IAM (slice 5); ECS services and the
-# CloudFront edge (slice 6). envs/<env> composes this with its backend,
+# CloudFront edge (slice 6); alarms, alert topics and the dashboard (slice 9). envs/<env> composes this with its backend,
 # stage and the us-east-1 provider CloudFront needs.
 
 terraform {
@@ -28,6 +28,8 @@ locals {
     ga    = { scheduler_tasks = 2, multi_az = true, nat_mode = "gateway-per-az", min_tasks = 2, db_class = "db.m7g.large", endpoints = ["sqs", "sns", "kms", "secretsmanager", "logs", "ecr.api", "ecr.dkr"] }
   }
   stage = local.stages[var.stage]
+
+  metrics_namespace = "Notifex/${var.env}"
 }
 
 module "keys" {
@@ -61,9 +63,11 @@ module "db" {
 }
 
 module "queues" {
-  source      = "../sqs-dispatch"
-  env         = var.env
-  kms_key_arn = module.keys.key_arns["sqs"]
+  source            = "../sqs-dispatch"
+  env               = var.env
+  kms_key_arn       = module.keys.key_arns["sqs"]
+  page_topic_arns   = [module.alarms.page_topic_arn]
+  ticket_topic_arns = [module.alarms.ticket_topic_arn]
 }
 
 module "messaging" {
@@ -78,6 +82,8 @@ module "messaging" {
   sqs_kms_key_arn             = module.keys.key_arns["sqs"]
   logs_kms_key_arn            = module.keys.key_arns["logs"]
   sms_monthly_spend_limit_usd = var.sms_monthly_spend_limit_usd
+  page_topic_arns             = [module.alarms.page_topic_arn]
+  ticket_topic_arns           = [module.alarms.ticket_topic_arn]
 }
 
 module "ecr" {
@@ -192,4 +198,18 @@ module "ecs" {
   logs_kms_key_arn      = module.keys.key_arns["logs"]
   console_origin        = "https://${module.edge.hosts.app}"
   api_origin            = "https://${module.edge.hosts.api}"
+  otel_image            = var.otel_image
+  metrics_namespace     = local.metrics_namespace
+}
+
+module "alarms" {
+  source            = "../alarms"
+  name              = local.name
+  kms_key_arn       = module.keys.key_arns["alerts"]
+  metrics_namespace = local.metrics_namespace
+  alb_arn_suffix    = module.edge.alb_arn_suffix
+  api_target_groups = { rest = module.edge.target_groups.api_rest.arn_suffix, grpc = module.edge.target_groups.api_grpc.arn_suffix }
+  db_instance_id    = module.db.identifier
+  cluster_name      = module.ecs.cluster_name
+  slo               = var.slo
 }

@@ -133,3 +133,17 @@ variable "api_origin" {
   description = "Public API origin, e.g. https://api.example.com."
   type        = string
 }
+
+variable "otel_image" {
+  description = "ADOT collector image for the telemetry sidecar, pinned by digest (public.ecr.aws/aws-observability/aws-otel-collector@sha256:...)."
+  type        = string
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.otel_image))
+    error_message = "otel_image must be pinned by digest (@sha256:...)."
+  }
+}
+
+variable "metrics_namespace" {
+  description = "CloudWatch namespace for the services' metrics, e.g. Notifex/staging."
+  type        = string
+}

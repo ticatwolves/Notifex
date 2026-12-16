@@ -50,3 +50,15 @@ variable "web_image" {
   description = "Console image pinned by digest; CI sets it (slice 7)."
   type        = string
 }
+
+variable "otel_image" {
+  description = "ADOT collector for the telemetry sidecars (v0.51.0), pinned by digest; bump deliberately."
+  type        = string
+  default     = "public.ecr.aws/aws-observability/aws-otel-collector@sha256:955e240b27d7fd3c7995fd937db4b963975948eb553f656d8c37a564e5b5e07d"
+}
+
+variable "slo" {
+  description = "SLO alarm thresholds (modules/alarms); omit for docs/07's starting points, tune after the 8b load tests."
+  type        = any
+  default     = {}
+}

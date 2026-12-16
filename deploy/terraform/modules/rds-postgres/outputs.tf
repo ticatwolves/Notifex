@@ -22,3 +22,8 @@ output "client_security_group_ids" {
   description = "Security groups admitted to Postgres, by name (for review and tests)."
   value       = var.client_security_group_ids
 }
+
+output "identifier" {
+  description = "DB instance identifier (CloudWatch dimension)."
+  value       = aws_db_instance.this.identifier
+}

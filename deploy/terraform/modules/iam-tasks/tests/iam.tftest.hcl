@@ -40,9 +40,24 @@ run "least_privilege" {
   }
   assert {
     condition = alltrue(flatten([for s, p in local.task_policies : [
-      for st in jsondecode(p).Statement : st.Resource != ["*"] || (st.Action == ["sns:Publish"] && s == "dispatcher")
+      for st in jsondecode(p).Statement : st.Resource != ["*"] || (st.Action == ["sns:Publish"] && s == "dispatcher") || st.Action == ["xray:PutTelemetryRecords", "xray:PutTraceSegments"]
     ]]))
-    error_message = "Resource * only for the dispatcher's sns:Publish (topics denied)."
+    error_message = "Resource * only for the dispatcher's sns:Publish (topics denied) and X-Ray's two write actions (no resource-level permissions)."
+  }
+  assert {
+    condition = alltrue([for s, p in local.task_policies : (
+      strcontains(p, "\"xray:PutTraceSegments\"") && strcontains(p, "\"logs:PutLogEvents\"")
+    ) == contains(["api", "dispatcher", "scheduler"], s)])
+    error_message = "Only the services with a telemetry sidecar may write metrics and traces."
+  }
+  assert {
+    condition = alltrue(flatten([for s, p in local.task_policies : [
+      for st in jsondecode(p).Statement : st.Resource == [
+        "arn:aws:logs:ap-south-1:123456789012:log-group:/notifex/notifex-test/metrics",
+        "arn:aws:logs:ap-south-1:123456789012:log-group:/notifex/notifex-test/metrics:log-stream:*",
+      ] if anytrue([for a in st.Action : startswith(a, "logs:")])
+    ]]))
+    error_message = "Tasks write logs only to the metrics log group (container logs go through the execution role's awslogs driver)."
   }
   assert {
     condition = alltrue(flatten([for s, p in local.task_policies : [

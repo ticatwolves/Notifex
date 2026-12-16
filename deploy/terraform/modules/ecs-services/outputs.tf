@@ -22,3 +22,8 @@ output "egress_proxy_addr" {
   description = "The egress proxy's address for the dispatcher."
   value       = local.egress
 }
+
+output "metrics_log_group" {
+  description = "Log group the telemetry sidecars write embedded metrics to (IAM scopes PutLogEvents to it)."
+  value       = aws_cloudwatch_log_group.metrics.name
+}

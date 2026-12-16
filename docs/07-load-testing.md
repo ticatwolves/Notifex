@@ -17,6 +17,32 @@ Goal: prove the platform meets its SLOs under expected, peak, and abusive load, 
 | Data loss | zero accepted notifications lost |
 | Billing correctness | zero duplicate usage records; zero billable notifications without a usage record |
 
+### Where each SLO is measured, and the alarms (ADR-019 slice 9)
+
+| Signal | Measured by | Alarm (docs/runbooks/alerts.md) |
+|---|---|---|
+| Accept latency | the load balancer's `TargetResponseTime` p99, per api target group (REST, gRPC) | page: p99 > 100 ms for 5 min |
+| Accept availability | load balancer: target 5xx ÷ requests, both api target groups | page: > 1% for 5 min; page: 14.4× burn over 1 h; ticket: 6× burn over 6 h |
+| Outbox lag | `notifex_outbox_lag_seconds` (scheduler, via the telemetry sidecar) | page: > 5 s for 5 min |
+| Dispatch lag | SQS `ApproximateAgeOfOldestMessage` per channel queue | ticket: > 30 s for 5 min; page: > 300 s |
+| Data loss, billing correctness | not a live metric: `k6/verify.sql` after every load test and drill | — |
+| Delivery success, timeline freshness, console p95 | not yet alarmed (8b: measured in the staging load tests first) | — |
+
+### Error budget policy
+Accept availability is 99.9% a month: about 43 minutes of 5xx-equivalent
+time. Spending it is decided by the budget, not by opinion:
+
+- **More than 50% spent** in the month: reliability work goes first in the
+  next planning cycle (the burn's cause, its tests, its alarm).
+- **More than 100% spent:** feature releases pause until the month ends or
+  the cause is fixed and verified; only fixes, security patches and
+  reliability work ship. The pause is lifted by the owner, in writing, with
+  the reason.
+- **Every page-worthy burn** (the fast-burn alarm) gets a postmortem
+  (charter §5, Stage 4), whether or not the month's budget ran out.
+- The budget is reviewed weekly, from the slow-burn alarm's history and the
+  dashboard.
+
 ## Environment
 - Production-like stack in ap-south-1 staging: same instance classes (scaled by a known ratio or full-size in a short-lived env), Postgres with realistic data volume (seed ≥ 50M historical notifications across ~90 days of partitions for read-path tests), real network path through the ALB.
 - **Real SQS queues** in the staging account (SQS is cheap and its behavior, including fair queues, must be measured for real). ElasticMQ is for local/CI only.

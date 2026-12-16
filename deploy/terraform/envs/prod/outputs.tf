@@ -24,3 +24,8 @@ output "deploy" {
     images                  = { core = var.core_image, web = var.web_image } # what the plan workflow re-plans with
   }
 }
+
+output "alert_topics" {
+  description = "Alert topics to subscribe on-call to: page and ticket (docs/runbooks/alerts.md)."
+  value       = module.foundation.alert_topics
+}

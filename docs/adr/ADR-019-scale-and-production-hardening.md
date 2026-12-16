@@ -331,3 +331,38 @@ Doing both in one phase would leave the first kind blocked on the second.
 - **Finding, not fixed here (a dispatch change needs approval):** with one tenant owning a backlog, the per-tenant cap deferred each notification 1.8 times on average (receives 2.8× the sends), because the receive loop fetches up to the pool's free slots, not the tenant's. Correctness holds and the cost is about $2 per million notifications for such a tenant; the proposed fix is to wait briefly for a tenant slot before deferring.
 - **Also seen:** a SIGKILLed dispatcher's in-flight messages return only after the 60 s visibility timeout (dispatch lag max 60 s in the drill); SIGTERM releases them (§2).
 - **No RTO or RPO target exists yet;** the RDS restore drill in 8b supplies the numbers to set them (an open item before Stage 3).
+
+### Slice 9 — Security sweep, SLOs and runbooks (built 2026-12-16)
+- **Security sweep** (`make security`: govulncheck, pip-audit, gitleaks over the history, Trivy on the Terraform, npm audit, and the tests below):
+  - `TestNoSensitiveValuesInLogs`: per-run canaries for every kind of sensitive input (recipient email and phone, payload values, a webhook signing secret) through accept → a failed send whose vendor error echoes them → retry → success, at debug level; no canary may appear in any log line. The path never logs recipients at all, masked or not.
+  - `TestQueueMessagesCarryIDsOnly`: the raw SQS messages (ElasticMQ) have exactly the envelope's id fields and no canary in the body or any attribute.
+  - `TestCredentialIsolation`, end to end through the worker: each tenant sends with its own credential; a notification pointed at another tenant's credential fails closed; another tenant's sealed secret copied onto a credential doesn't open.
+  - 3 Go mutants (log the vendor error text, debug-log recipients, an extra envelope field) are each caught.
+  - Dependency audits: `pip-audit` (pinned 2.9.0) now runs in the Python SDK gate; clean. npm audit: the console has one **low** advisory (minimatch, in lint tooling; below the high threshold), the Node SDK none.
+- **Metrics pipeline:** an ADOT collector sidecar (v0.51.0, pinned by digest) in the api, dispatcher and scheduler tasks; not in the egress proxy, which has no task role by design (slice 6).
+  - It scrapes the task's Prometheus endpoint, keeps an allowlist (9 metric names, about 25 series), and writes embedded-metric documents to one log group (`/notifex/<name>/metrics`, 3-day retention, logs CMK); CloudWatch extracts them into `Notifex/<env>`. Dimensions are declared (`service`, plus `outcome` or `table`), so no tenant or per-request label can become a metric.
+  - Traces go to X-Ray after the sidecar strips the client address, user agent and full URLs (the HTTP and gRPC middleware record them by convention).
+  - Non-essential, read-only, 128 MiB cap. The task roles of those three services gain `logs:CreateLogStream/DescribeLogStreams/PutLogEvents` on the metrics log group only, and X-Ray's two write actions on `*` (X-Ray has no resource-level permissions; the IAM test allows exactly those).
+  - Verified against the real collector image: the config loads; scraping the local stack produced exactly the declared series (captured at a stand-in CloudWatch endpoint, nothing sent to AWS); a span with a client address, user agent and tokenised URL reached the stand-in X-Ray endpoint without them, and with them when the strip processor was removed (control).
+  - Found while verifying: `notifex_scheduler_job_failures_total`'s `job` label collides with Prometheus' own and is renamed `exported_job`, so that metric is exported per service only.
+- **Changed from the plan:** the accept SLOs (latency p99, availability) alarm on the load balancer's own metrics, per api target group (REST and gRPC), not on the sidecar's histograms: CloudWatch computes true percentiles there, and it doesn't depend on how the exporter converts Prometheus histograms.
+- **Alarms** (`modules/alarms`): two topics per environment, **page** and **ticket**, encrypted with a new `alerts` CMK that only CloudWatch (this account) may use; the topic policy lets only this environment's alarms publish, over TLS.
+  - Page: accept p99 > 100 ms (5 min), no healthy api targets, 5xx > 1% (5 min), error-budget fast burn (14.4× over 1 h), outbox lag > 5 s, no scheduler leader, data-key unwrap errors, egress proxy down, RDS CPU/storage/connections, queue age > 300 s, DLQ > 0, SMS spend 90%.
+  - Ticket: slow burn (6× over 6 h), queue age > 30 s, scheduler job failures, poison messages, partition coverage < 3 days, metrics missing (the sidecar alarms treat missing data as OK, so the pipeline's silence alarms on its own), SES bounce/complaint rates, SMS spend 70%.
+  - The alarms that existed before (DLQ, queue age, SMS spend) had no topic to notify; they are now routed.
+  - Thresholds are `var.slo`, defaulting to docs/07; a CloudWatch dashboard shows the same signals.
+  - Not alarmed: estimated charges (the bootstrap's Budgets and Cost Anomaly Detection email the owner; a billing alarm needs a us-east-1 topic), Spot interruption rate (no native metric; queue age catches the effect), NAT bytes (anomaly detection). Multi-AZ RDS instances have no replica-lag metric.
+  - **Found by the composed test:** the per-target-group alarm keys were first derived from target-group ARNs, unknown until apply, so the first real plan would have failed; they are now static (`rest`, `grpc`).
+- **Runbooks:** `alerts.md` (every alarm has an anchored section; a Terraform test fails otherwise), `dlq.md`, `kms.md`, `sms-spend.md`, `database.md`; with `deploy.md`, `rotate-secrets.md` and `drills.md` from earlier slices. docs/07 gains where each SLO is measured and the **error budget policy** (Stage 3 gate).
+- **Tests:** `modules/alarms` (routing, the paging set, SLO thresholds and burn rates, tunability, runbook coverage), ECS (sidecar placement, pinning, essential flag, memory cap, namespaces, dimensions, span stripping), IAM, queues and KMS (severity routing, the alerts key), foundation (everything composed and routed). 16 Terraform mutants, each caught.
+- **Open, not changed here:** docs/10 targets log retention of 14 days (prod) and 7 (staging); the ECS module defaults to 30 and the env roots don't set it. Needs a decision.
+
+## Phase 8a exit (2026-12-16)
+All nine slices are built and committed on `feat/phase8`, verified offline: nothing has been planned or applied against AWS. **8b needs, in order:**
+1. **Owner:** create the accounts; set the GitHub environment protection and `DEPLOY_CONFIG` (docs/runbooks/deploy.md); fill each env's tfvars.
+2. **First deploy by hand** (docs/runbooks/deploy.md), then **subscribe on-call to the page and ticket topics** and fire a test alarm (docs/runbooks/alerts.md).
+3. **Owner:** SES production access and SNS SMS spend quota, per account.
+4. Staging: the forced-failover and restore drills (docs/runbooks/drills.md); capacity tests at 2× and then 5–10× expected peak, and a 4-hour soak (docs/07); tune `var.slo` from them.
+5. Verify what only AWS can show: gRPC and long trigger streams through CloudFront (R21), RDS rejecting a tampered wrapped key's header, the collector's metrics landing in `Notifex/<env>`.
+
+**Pending decisions:** the per-tenant cap's deferral churn (slice 8 finding; a dispatch change); log retention (above); billing export provider (deferred, §1).

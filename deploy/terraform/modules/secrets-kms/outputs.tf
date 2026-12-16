@@ -1,5 +1,5 @@
 output "key_arns" {
-  description = "CMK ARNs by purpose: rds, sqs, logs, secrets, ecr, tenant-data."
+  description = "CMK ARNs by purpose: rds, sqs, logs, secrets, ecr, tenant-data, alerts."
   value       = { for k, v in aws_kms_key.this : k => v.arn }
 }
 

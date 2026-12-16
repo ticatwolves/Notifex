@@ -76,3 +76,14 @@ variable "web_image" {
   description = "Console image pinned by digest (from CI, slice 7)."
   type        = string
 }
+
+variable "otel_image" {
+  description = "ADOT collector image for the telemetry sidecars, pinned by digest."
+  type        = string
+}
+
+variable "slo" {
+  description = "SLO alarm thresholds (modules/alarms); defaults are docs/07's starting points."
+  type        = any
+  default     = {}
+}
