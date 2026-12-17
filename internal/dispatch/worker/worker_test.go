@@ -279,7 +279,7 @@ func TestHappyPathAndBilling(t *testing.T) {
 		AND application_id = $2 AND environment_id = $3`, x.prod.TenantID.UUID(), x.prod.ApplicationID, x.prod.EnvironmentID))
 	assert.Equal(t, "order", email.WorkflowKey)
 	assert.Nil(t, email.ReplayOf)
-	rep, err := x.st.Reputation().Window(context.Background(), x.prod.TenantID, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	rep, err := x.st.Reputation().Window(context.Background(), x.prod.TenantID, "email", time.Now().Truncate(time.Hour).Add(-time.Hour), time.Now().Add(time.Hour)) // whole hours: rows are bucketed by hour
 	require.NoError(t, err)
 	assert.Equal(t, store.ReputationCounts{Sends: 1}, rep, "platform email sends count towards sender reputation (ADR-015 §6)")
 

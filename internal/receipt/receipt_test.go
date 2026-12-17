@@ -237,7 +237,7 @@ func TestBounceFailsAndCountsReputation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, store.NotifDelivered, e.get(t, tid, n2.ID).Status, "a complaint is timeline only")
 
-	rep, err := e.st.Reputation().Window(ctx, tid, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	rep, err := e.st.Reputation().Window(ctx, tid, "email", time.Now().Truncate(time.Hour).Add(-time.Hour), time.Now().Add(time.Hour)) // whole hours: rows are bucketed by hour
 	require.NoError(t, err)
 	assert.Equal(t, store.ReputationCounts{Bounces: 1, Complaints: 1}, rep)
 
@@ -245,7 +245,7 @@ func TestBounceFailsAndCountsReputation(t *testing.T) {
 	n3 := e.notif(t, tid, "email", "byo", "delivered", store.NotifSent)
 	_, err = e.svc.Ingest(ctx, tid, ev(n3, store.ReceiptBounced))
 	require.NoError(t, err)
-	rep, err = e.st.Reputation().Window(ctx, tid, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	rep, err = e.st.Reputation().Window(ctx, tid, "email", time.Now().Truncate(time.Hour).Add(-time.Hour), time.Now().Add(time.Hour)) // whole hours: rows are bucketed by hour
 	require.NoError(t, err)
 	assert.Equal(t, 1, rep.Bounces)
 }
@@ -390,7 +390,7 @@ func TestIngestRacesReplay(t *testing.T) {
 	ing.Wait()
 	close(stop)
 	wg.Wait()
-	rep, err := e.st.Reputation().Window(ctx, tid, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	rep, err := e.st.Reputation().Window(ctx, tid, "email", time.Now().Truncate(time.Hour).Add(-time.Hour), time.Now().Add(time.Hour)) // whole hours: rows are bucketed by hour
 	require.NoError(t, err)
 	assert.Equal(t, n, rep.Complaints, "each complaint counted once")
 }
