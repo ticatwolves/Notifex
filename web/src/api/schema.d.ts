@@ -2262,7 +2262,7 @@ export interface components {
             plan?: string;
             sandbox?: boolean;
             platform_sms_daily_limit?: number;
-            /** @description Replaces the tenant's quotas as a whole (send every key to keep); an empty object clears them. `dispatch_concurrency` (0-500, 0 = default) caps the dispatcher handlers one tenant may hold per channel per task (ADR-019 §3). */
+            /** @description Replaces the tenant's quotas as a whole (send every key to keep); an empty object clears them. `dispatch_concurrency` (0-500, 0 = no cap, the default) caps the dispatcher handlers one tenant may hold per channel per task (ADR-019 §3). */
             quotas?: {
                 [key: string]: number;
             };

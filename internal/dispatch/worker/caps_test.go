@@ -47,7 +47,7 @@ func TestTenantCapLimits(t *testing.T) {
 	t.Parallel()
 	a, b, c, d := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	ft := &fakeTenants{quotas: map[uuid.UUID]map[string]int64{
-		a: nil,                                    // default
+		a: nil,                                    // no quota: no cap
 		b: {worker.QuotaDispatchConcurrency: 3},   // override
 		c: {worker.QuotaDispatchConcurrency: 999}, // clamped to the pool
 		d: {worker.QuotaDispatchConcurrency: 0},   // 0 = default
@@ -58,12 +58,12 @@ func TestTenantCapLimits(t *testing.T) {
 		tenant     uuid.UUID
 		name       string
 	}{
-		{10, 5, a, "default is half the pool"},
-		{9, 5, a, "half rounds up"},
+		{10, 10, a, "no quota: the whole pool (off by default)"},
+		{9, 9, a, "no quota, odd pool"},
 		{1, 1, a, "a pool of one"},
-		{10, 3, b, "quota override"},
+		{10, 3, b, "quota sets a cap"},
 		{10, 10, c, "quota clamped to the pool"},
-		{10, 5, d, "zero means default"},
+		{10, 10, d, "zero means no cap"},
 	} {
 		caps := worker.NewTenantCaps(tc.pool, ft, quiet)
 		assert.Equal(t, tc.want, caps.Limit(ctx, tc.tenant), tc.name)
@@ -73,7 +73,7 @@ func TestTenantCapLimits(t *testing.T) {
 func TestTenantCapAcquireRelease(t *testing.T) {
 	t.Parallel()
 	noisy, quiet2 := uuid.New(), uuid.New()
-	caps := worker.NewTenantCaps(4, &fakeTenants{}, quiet) // cap 2
+	caps := worker.NewTenantCaps(4, &fakeTenants{quotas: map[uuid.UUID]map[string]int64{noisy: {worker.QuotaDispatchConcurrency: 2}}}, quiet)
 	ctx := context.Background()
 
 	r1, ok := caps.Acquire(ctx, "sms", noisy)
@@ -99,7 +99,7 @@ func TestTenantCapAcquireRelease(t *testing.T) {
 func TestTenantCapNeverExceededUnderContention(t *testing.T) {
 	t.Parallel()
 	tenant := uuid.New()
-	caps := worker.NewTenantCaps(6, &fakeTenants{}, quiet) // cap 3
+	caps := worker.NewTenantCaps(6, &fakeTenants{quotas: map[uuid.UUID]map[string]int64{tenant: {worker.QuotaDispatchConcurrency: 3}}}, quiet)
 	ctx := context.Background()
 	var cur, peak atomic.Int32
 	var wg sync.WaitGroup
@@ -140,7 +140,7 @@ func TestTenantCapLookupIsCachedAndFailsOpenToDefault(t *testing.T) {
 	broken := &fakeTenants{err: errors.New("db down")}
 	caps = worker.NewTenantCaps(10, broken, quiet)
 	for range 5 {
-		assert.Equal(t, 5, caps.Limit(ctx, tenant), "a failed lookup uses the default")
+		assert.Equal(t, 10, caps.Limit(ctx, tenant), "a failed lookup uses the default: no cap")
 	}
 	assert.Equal(t, 1, broken.lookups(), "a failed lookup is cached briefly too")
 }
@@ -240,5 +240,23 @@ func TestTenantCapOverElasticMQ(t *testing.T) {
 	assert.Equal(t, int32(1), peak.Load(), "never more than the tenant's cap in flight")
 	for _, o := range res.Notifications {
 		assert.Equal(t, 1, x.mock.SendsFor(o.ID), "sent exactly once despite deferrals")
+	}
+}
+
+// TestNoCapByDefault: without the quota a tenant may hold every handler in
+// the pool, so a busy tenant is never deferred (owner decision, 2026-12-17).
+func TestNoCapByDefault(t *testing.T) {
+	t.Parallel()
+	tenant := uuid.New()
+	caps := worker.NewTenantCaps(8, &fakeTenants{}, quiet)
+	ctx := context.Background()
+	releases := make([]func(), 0, 8)
+	for range 8 {
+		r, ok := caps.Acquire(ctx, "webhook", tenant)
+		require.True(t, ok, "every slot of the pool is available to one tenant")
+		releases = append(releases, r)
+	}
+	for _, r := range releases {
+		r()
 	}
 }

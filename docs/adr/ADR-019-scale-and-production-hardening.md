@@ -60,7 +60,7 @@ Doing both in one phase would leave the first kind blocked on the second.
 
 ### 3. Per-tenant concurrency cap per channel, per task
 - **What it caps:** how many handlers one tenant may occupy in one channel pool on one task.
-  - Default: half of `DISPATCH_CONCURRENCY`, rounded up.
+  - Default: half of `DISPATCH_CONCURRENCY`, rounded up. **Superseded 2026-12-17: off by default (the whole pool); see the amendment at the end.**
   - Overridable per tenant with the quota key `dispatch_concurrency`, within 1–`DISPATCH_CONCURRENCY`. It is set through the operator API, which already requires a reason and writes an audit event.
 - **Scope:** per task, with no cross-task coordination. The fleet-wide ceiling for a tenant is the cap times the number of tasks. That's enough to keep one tenant from filling a task while SQS fair queues (`MessageGroupId = tenant_id`) handle dwell time across tasks. A fleet-wide cap would need shared state and is not justified until a load test shows it is.
 - **Where it's checked:** before any database work, using `tenant_id` from the envelope.
@@ -147,7 +147,7 @@ Doing both in one phase would leave the first kind blocked on the second.
   - Compose gives the dispatcher `stop_grace_period: 45s`, matching the planned ECS `stopTimeout`.
 - **`Delivery.Defer`** republishes the envelope unchanged (same attempt and `EnqueuedAt`) and acks; counted in `notifex_queue_deferred_total`. A fresh message starts at receive count 1, so deferral never walks a message towards the DLQ.
 - **`worker.TenantCaps`**: per channel and tenant, per task.
-  - Default half the pool, rounded up; the `dispatch_concurrency` quota overrides, clamped to the pool. The operator API refuses values above 500.
+  - Default half the pool, rounded up (**superseded 2026-12-17: no cap unless the quota is set**); the `dispatch_concurrency` quota overrides, clamped to the pool. The operator API refuses values above 500.
   - **Operator gotcha:** a quota patch replaces the tenant's whole quota map (existing behaviour, now stated in the OpenAPI description), so setting `dispatch_concurrency` must resend the tenant's other quotas.
   - Each tenant's cap is cached for 1 minute. A failed lookup uses the default (dispatch never blocks on it), cached for 5 s so a failing store isn't queried per message. The cache sweeps expired entries past 10,000 tenants.
   - `Dispatcher.Handler(channel)` checks the cap before any database work and defers over-cap deliveries after 1–3 s. The outcome is counted as `deferred_cap` in `notifex_dispatch_outcomes_total`.
@@ -355,7 +355,7 @@ Doing both in one phase would leave the first kind blocked on the second.
   - **Found by the composed test:** the per-target-group alarm keys were first derived from target-group ARNs, unknown until apply, so the first real plan would have failed; they are now static (`rest`, `grpc`).
 - **Runbooks:** `alerts.md` (every alarm has an anchored section; a Terraform test fails otherwise), `dlq.md`, `kms.md`, `sms-spend.md`, `database.md`; with `deploy.md`, `rotate-secrets.md` and `drills.md` from earlier slices. docs/07 gains where each SLO is measured and the **error budget policy** (Stage 3 gate).
 - **Tests:** `modules/alarms` (routing, the paging set, SLO thresholds and burn rates, tunability, runbook coverage), ECS (sidecar placement, pinning, essential flag, memory cap, namespaces, dimensions, span stripping), IAM, queues and KMS (severity routing, the alerts key), foundation (everything composed and routed). 16 Terraform mutants, each caught.
-- **Open, not changed here:** docs/10 targets log retention of 14 days (prod) and 7 (staging); the ECS module defaults to 30 and the env roots don't set it. Needs a decision.
+- **Log retention** was open here (docs/10 said 14/7 days, the ECS module defaulted to 30); decided by the owner on 2026-12-17: at most 7 days (amendment at the end).
 
 ## Phase 8a exit (2026-12-16)
 All nine slices are built and committed on `feat/phase8`, verified offline: nothing has been planned or applied against AWS. **8b needs, in order:**
@@ -365,4 +365,14 @@ All nine slices are built and committed on `feat/phase8`, verified offline: noth
 4. Staging: the forced-failover and restore drills (docs/runbooks/drills.md); capacity tests at 2× and then 5–10× expected peak, and a 4-hour soak (docs/07); tune `var.slo` from them.
 5. Verify what only AWS can show: gRPC and long trigger streams through CloudFront (R21), RDS rejecting a tampered wrapped key's header, the collector's metrics landing in `Notifex/<env>`.
 
-**Pending decisions:** the per-tenant cap's deferral churn (slice 8 finding; a dispatch change); log retention (above); billing export provider (deferred, §1).
+**Decided 2026-12-17 (owner):** every log is kept at most 7 days (see the amendment below). The per-tenant cap is off by default (amendment below). **Pending decisions:** billing export provider (deferred, §1).
+
+### Amendment — log retention at most 7 days (owner decision, 2026-12-17)
+Replaces docs/10's 14 days (prod) / 7 (staging) and the ECS module's 30-day default. Every log store Terraform creates keeps at most 7 days: service logs, VPC flow logs (were 90), SNS SMS delivery logs (were 30; they hold phone numbers), WAF logs in us-east-1 (were 30; they hold client IPs, R20), and ALB access logs in S3 (were 90: now 6 days, plus 1 as a noncurrent version of the versioned bucket). The metrics log group stays at 3. The retention variables accept only 1, 3, 5 or 7, and module tests pin the values.
+- **Consequence:** an investigation that starts more than a week after an event has no logs to read; run, notification and audit records in Postgres (90 days for metadata, ADR-006) are the longer trail.
+- **Not covered:** X-Ray keeps traces a fixed 30 days and can't be shortened; they carry ids only (R24). If traces must also stay within 7 days, the option is to stop sending them to X-Ray.
+
+### Amendment — per-tenant concurrency cap off by default (owner decision, 2026-12-17)
+The slice 8 drain showed the default cap (half the pool) deferring each notification of a tenant that owns the backlog about 1.8 times, for no benefit when no other tenant is waiting. Options considered: remove the cap entirely; keep it but off by default; keep it on and wait briefly before deferring. **Decision: off by default.** A tenant without the `dispatch_concurrency` quota may hold the whole pool, so nothing is deferred and the extra queue traffic is gone. The code, `Delivery.Defer` and the quota stay as an incident lever: an operator caps one tenant (audited, with a reason) without a deploy.
+- **Consequence:** fairness between tenants rests on SQS fair queues, which balance how long each tenant's messages wait to be received but not how long they hold a handler. One tenant with a slow endpoint can fill a task's handlers for up to 15 s per send until an operator caps it (R14). Queue-age alarms and autoscaling on queue age are the signal and the buffer.
+- **If this proves wrong:** setting the default back is a one-line change (`NewTenantCaps`), tested by `TestTenantCapLimits` and `TestNoCapByDefault`.
