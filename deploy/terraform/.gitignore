@@ -6,6 +6,10 @@
 *.tfplan
 crash.log
 terraform.tfvars
+terraform.tfvars.json
+# Per-account bootstrap inputs (deploy/8b/bootstrap.sh).
+bootstrap/staging.tfvars
+bootstrap/prod.tfvars
 backend.hcl
 # Provider lock files are committed: they pin provider checksums.
 # Written by the deploy and plan workflows from DEPLOY_CONFIG.
