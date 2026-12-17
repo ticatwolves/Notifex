@@ -10,7 +10,7 @@ import { Csrf, Notice, Submit } from "./form";
 type Template = Partial<components["schemas"]["Template"]>;
 type Channel = components["schemas"]["Channel"];
 
-const box = "block w-full rounded border border-border bg-panel-2 px-3 py-2 font-mono text-sm";
+const box = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 font-mono text-sm";
 
 function Area({ name, label, rows = 4, value, hint, onInput }: { name: string; label: string; rows?: number; value?: string; hint?: string; onInput?: (v: string) => void }) {
   return (
@@ -133,11 +133,11 @@ export function TemplateEditor(props: {
       </form>
 
       <section aria-labelledby="preview-h" className="space-y-3">
-        <h2 id="preview-h" className="text-sm font-semibold uppercase tracking-wide text-muted">Preview</h2>
+        <h2 id="preview-h" className="text-sm font-semibold font-semibold text-muted">Preview</h2>
         <div aria-live="polite">
           {pv.error ? <Notice state={{ error: pv.error }} /> : null}
           {r?.warnings?.length ? (
-            <ul className="space-y-1 rounded border border-warn/40 bg-panel p-3 text-sm">
+            <ul className="space-y-1 rounded-2xl border border-warn/40 bg-panel p-3 text-sm">
               {r.warnings.map((w, i) => <li key={i}><span className="font-mono text-xs">{w.field}{w.line ? `:${w.line}` : ""}</span> {w.message}</li>)}
             </ul>
           ) : null}
@@ -145,14 +145,14 @@ export function TemplateEditor(props: {
         {r?.subject !== undefined ? <p className="text-sm"><span className="text-muted">Subject: </span>{r.subject}</p> : null}
         {r?.title !== undefined ? <p className="text-sm"><span className="text-muted">Title: </span>{r.title}</p> : null}
         {isEmail ? (
-          <iframe name={`preview-${props.action}`} title="Email preview" sandbox="" className="h-[520px] w-full rounded border border-border bg-white" />
+          <iframe name={`preview-${props.action}`} title="Email preview" sandbox="" className="h-[520px] w-full rounded-2xl border border-border bg-white" />
         ) : null}
-        {!isEmail && r?.text !== undefined ? <pre className="whitespace-pre-wrap rounded border border-border bg-panel p-3 text-sm">{r.text}</pre> : null}
+        {!isEmail && r?.text !== undefined ? <pre className="whitespace-pre-wrap rounded-2xl border border-border bg-panel p-3 text-sm">{r.text}</pre> : null}
         {r?.sms ? (
           <p className="text-sm">Rendered: {r.sms.encoding === "gsm7" ? "GSM-7" : "UCS-2"}, {r.sms.units} units, {r.sms.segments} segment{r.sms.segments === 1 ? "" : "s"}.</p>
         ) : null}
         {r?.blocks || r?.body !== undefined || r?.data || r?.parameters ? (
-          <pre className="max-h-96 overflow-auto rounded border border-border bg-panel p-3 text-xs">{pretty(r.blocks ?? r.body ?? r.data ?? r.parameters)}</pre>
+          <pre className="max-h-96 overflow-auto rounded-2xl border border-border bg-panel p-3 text-xs">{pretty(r.blocks ?? r.body ?? r.data ?? r.parameters)}</pre>
         ) : null}
         {r?.template_name ? <p className="text-sm"><span className="text-muted">Template: </span>{r.template_name}</p> : null}
       </section>

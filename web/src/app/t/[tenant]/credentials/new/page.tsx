@@ -12,7 +12,7 @@ import { createCredential } from "../actions";
 
 export const metadata = { title: "Add credential" };
 
-const select = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const select = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export default async function NewCredential({ params, searchParams }: {
   params: Promise<{ tenant: string }>;
@@ -31,7 +31,7 @@ export default async function NewCredential({ params, searchParams }: {
         <PageHeader title="Add credential" description="Choose how a channel sends." />
         <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
           {[...byChannel].map(([channel, ps]) => (
-            <section key={channel} aria-labelledby={`ch-${channel}`} className="rounded border border-border bg-panel p-4">
+            <section key={channel} aria-labelledby={`ch-${channel}`} className="rounded-2xl border border-border bg-panel p-4">
               <h2 id={`ch-${channel}`} className="font-semibold">{channel}</h2>
               <ul className="mt-2 space-y-1 text-sm">
                 {ps.map((p) => (

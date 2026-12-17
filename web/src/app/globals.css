@@ -1,43 +1,120 @@
 @import "tailwindcss";
 
-/* Dark ops-console palette (ADR-017 §6). Contrast pairs meet WCAG 2.2 AA. */
+/* "Neon arcade" theme (ADR-017 amendment 2026-12-17): dark first, with a
+   light theme. Utilities read the --nfx-* variables, so one class works in
+   both modes. Text/surface pairs meet WCAG 2.2 AA (4.5:1 body, 3:1 large
+   text and UI) in both modes. The accent is lime on dark and violet on
+   light: lime can't carry text on a light surface. */
+@theme inline {
+  --color-bg: var(--nfx-bg);
+  --color-panel: var(--nfx-panel);
+  --color-panel-2: var(--nfx-panel-2);
+  --color-border: var(--nfx-border);
+  --color-fg: var(--nfx-fg);
+  --color-muted: var(--nfx-muted);
+  --color-accent: var(--nfx-accent);
+  --color-on-accent: var(--nfx-on-accent);
+  --color-pop: var(--nfx-pop);
+  --color-pink: var(--nfx-pink);
+  --color-ok: var(--nfx-ok);
+  --color-warn: var(--nfx-warn);
+  --color-bad: var(--nfx-bad);
+  --color-on-bad: var(--nfx-on-bad);
+}
+
 @theme {
-  --color-bg: #0b0f14;
-  --color-panel: #121821;
-  --color-panel-2: #18202b;
-  --color-border: #263241;
-  --color-fg: #e6edf3;
-  --color-muted: #9aa7b4;
-  --color-accent: #58a6ff;
-  --color-ok: #3fb950;
-  --color-warn: #d29922;
-  --color-bad: #f85149;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: ui-rounded, "SF Pro Rounded", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Chunkier corners everywhere `rounded` is used. */
+  --radius: 0.75rem;
 }
 
+/* Light. */
 :root {
+  color-scheme: light;
+  --nfx-bg: #f6f4ff;
+  --nfx-panel: #ffffff;
+  --nfx-panel-2: #efebff;
+  --nfx-border: #d6cef5;
+  --nfx-fg: #1b1530;
+  --nfx-muted: #574f6e;
+  --nfx-accent: #5a3ee0;
+  --nfx-on-accent: #ffffff;
+  --nfx-pop: #4d7c0f;
+  --nfx-pink: #c0266d;
+  --nfx-ok: #116b34;
+  --nfx-warn: #8f5106;
+  --nfx-bad: #c81e3a;
+  --nfx-on-bad: #ffffff;
+
+  /* Chart roles (dataviz reference palette, light steps; validated on
+     #ffffff. Four slots sit under 3:1 against the surface, so every chart
+     keeps its direct end labels and table view). Fixed order, never cycled:
+     a 9th group folds into "Other". */
+  --chart-surface: #ffffff;
+  --chart-grid: #e4def9;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+
+/* Dark: the values are repeated once for the OS preference and once for an
+   explicit choice (CSS can't share one block between the two). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --nfx-bg: #0e0b1a;
+    --nfx-panel: #17122b;
+    --nfx-panel-2: #211a3d;
+    --nfx-border: #382d63;
+    --nfx-fg: #f2efff;
+    --nfx-muted: #b8b0d9;
+    --nfx-accent: #c6ff3d;
+    --nfx-on-accent: #14101f;
+    --nfx-pop: #c6ff3d;
+    --nfx-pink: #ff7ab6;
+    --nfx-ok: #5ee69a;
+    --nfx-warn: #fcc44b;
+    --nfx-bad: #ff7a8e;
+    --nfx-on-bad: #14101f;
+    /* Dark steps, validated on #17122b (CVD ΔE ≥ 8.4, normal ΔE ≥ 19.3,
+       contrast ≥ 3:1). */
+    --chart-surface: #17122b;
+    --chart-grid: #382d63;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+    --series-6: #0ca30c;
+    --series-7: #9085e9;
+    --series-8: #e66767;
+  }
+}
+:root[data-theme="dark"] {
   color-scheme: dark;
-}
-
-body {
-  background: var(--color-bg);
-  color: var(--color-fg);
-  font-family: var(--font-sans);
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-/* Chart roles (dataviz reference palette, dark steps; validated on the
-   console's chart surface #121821: lightness band, chroma, adjacent CVD
-   ΔE ≥ 8.4, normal-vision ΔE ≥ 19.3, contrast ≥ 3:1). Fixed order, never
-   cycled: a 9th group folds into "Other". */
-:root {
-  --chart-surface: #121821;
-  --chart-grid: #263241;
+  --nfx-bg: #0e0b1a;
+  --nfx-panel: #17122b;
+  --nfx-panel-2: #211a3d;
+  --nfx-border: #382d63;
+  --nfx-fg: #f2efff;
+  --nfx-muted: #b8b0d9;
+  --nfx-accent: #c6ff3d;
+  --nfx-on-accent: #14101f;
+  --nfx-pop: #c6ff3d;
+  --nfx-pink: #ff7ab6;
+  --nfx-ok: #5ee69a;
+  --nfx-warn: #fcc44b;
+  --nfx-bad: #ff7a8e;
+  --nfx-on-bad: #14101f;
+  --chart-surface: #17122b;
+  --chart-grid: #382d63;
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -46,4 +123,33 @@ body {
   --series-6: #0ca30c;
   --series-7: #9085e9;
   --series-8: #e66767;
+}
+
+body {
+  background: var(--nfx-bg);
+  color: var(--nfx-fg);
+  font-family: var(--font-sans);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--nfx-accent);
+  outline-offset: 2px;
+}
+
+input, select, textarea {
+  accent-color: var(--nfx-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nfx-rise {
+    transition: transform 120ms ease-out, background-color 120ms ease-out;
+  }
+  .nfx-rise:hover {
+    transform: translateY(-1px);
+  }
 }

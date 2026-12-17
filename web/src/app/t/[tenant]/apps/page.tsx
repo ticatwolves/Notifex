@@ -19,7 +19,7 @@ export default async function Apps({ params }: { params: Promise<{ tenant: strin
     <main>
       <PageHeader title="Applications" description="Each application has its environments, API keys and workflows." />
       {apps.data.length === 0 ? <Empty>No applications yet.</Empty> : (
-        <ul className="max-w-3xl divide-y divide-border rounded border border-border bg-panel">
+        <ul className="max-w-3xl divide-y divide-border rounded-2xl border border-border bg-panel">
           {apps.data.map((a) => (
             <li key={a.id} className="flex items-center justify-between p-4">
               <div>

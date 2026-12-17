@@ -67,7 +67,7 @@ export default async function Metrics({ params, searchParams }: { params: Promis
         <Choice id="m-wf" name="workflow" label="Workflow" value={f.workflow} all="All" options={workflows.map((w) => [w.key, w.name] as const)} />
         <Choice id="m-ch" name="channel" label="Channel" value={f.channel} all="All" options={pairs(CHANNELS)} />
       </FilterBar>
-      {problem ? <p role="alert" className="mb-4 rounded border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
+      {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
       <section aria-label="Totals for the window" className="mb-6 grid max-w-6xl grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Accepted" value={exact(accepted, "count")} />
         <Stat label="Sent or delivered" value={exact(succeeded, "count")} />
@@ -76,7 +76,7 @@ export default async function Metrics({ params, searchParams }: { params: Promis
         <Stat label="Worst dispatch p95" value={exact(worstP95, "ms")} note={`highest ${granularity === "hour" ? "hourly" : "daily"} bucket; estimated`} />
       </section>
       {series.length === 0 ? <Empty>No traffic in this window.</Empty> : (
-        <div className="max-w-6xl rounded border border-border bg-panel p-4">
+        <div className="max-w-6xl rounded-2xl border border-border bg-panel p-4">
           <LineChart title={`${spec.label}${groupBy ? ` by ${groupBy}` : ""}, per ${granularity}`} labels={labels} series={series.map((s) => ({ ...s, name: groupBy === "workflow" ? wfName.get(s.name) ?? s.name : s.name }))} unit={spec.unit} />
           {dropped ? <p className="mt-2 text-xs text-muted">{dropped} smaller {dropped === 1 ? "group is" : "groups are"} not shown: a {spec.unit === "percent" ? "rate" : "latency"} can&apos;t be added into &ldquo;Other&rdquo;. Filter to see {dropped === 1 ? "it" : "them"}.</p> : null}
           {measure === "dispatch_p95" ? <p className="mt-2 text-xs text-muted">Dispatch latency runs from accept to the vendor taking the message, so scheduled and quiet-hours delays count. Percentiles are estimated from fixed latency buckets: each value is a bucket&apos;s upper bound.</p> : null}

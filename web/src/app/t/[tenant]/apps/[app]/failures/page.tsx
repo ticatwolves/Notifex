@@ -53,9 +53,9 @@ export default async function Failures({ params, searchParams }: { params: Promi
         <Choice id="f-ch" name="channel" label="Channel" value={f.channel} all="All" options={pairs(CHANNELS)} />
         {code ? <input type="hidden" name="code" value={code} /> : null}
       </FilterBar>
-      {problem ? <p role="alert" className="mb-4 rounded border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
+      {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
       {codes.length === 0 ? <Empty>No failures in this window.</Empty> : (
-        <section aria-labelledby="codes-h" className="mb-8 max-w-4xl rounded border border-border bg-panel p-4">
+        <section aria-labelledby="codes-h" className="mb-8 max-w-4xl rounded-2xl border border-border bg-panel p-4">
           <h2 id="codes-h" className="mb-1 text-sm font-medium">Failed notifications by error code</h2>
           <p className="mb-3 text-xs text-muted">Counted over whole UTC days from the daily error rollup (top 50).</p>
           <ul className="space-y-1.5">
@@ -77,12 +77,12 @@ export default async function Failures({ params, searchParams }: { params: Promi
       )}
       {code ? (
         <section aria-labelledby="fail-h" className="max-w-6xl">
-          <h2 id="fail-h" className="mb-3 text-lg font-semibold">Failed with <span className="font-mono text-base">{code}</span></h2>
+          <h2 id="fail-h" className="mb-3 text-lg font-bold">Failed with <span className="font-mono text-base">{code}</span></h2>
           {!report?.notifications?.length ? <Empty>No notifications in this window failed with this code.</Empty> : (
-            <div className="overflow-x-auto rounded border border-border">
+            <div className="overflow-x-auto rounded-2xl border border-border">
               <table className="w-full text-left text-sm">
                 <caption className="sr-only">Failed notifications, newest first</caption>
-                <thead className="bg-panel-2 text-xs uppercase tracking-wide text-muted">
+                <thead className="bg-panel-2 text-xs font-semibold text-muted">
                   <tr><th scope="col" className="p-3">Notification</th><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Recipient</th><th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Error</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-panel">

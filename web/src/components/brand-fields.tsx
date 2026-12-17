@@ -2,7 +2,7 @@ import { Field } from "./form";
 import type { components } from "@/api/schema";
 
 type Brand = Partial<components["schemas"]["BrandInput"]>;
-const box = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const box = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 // BrandFields are the brand form's fields: the tenant brand, or an
 // application override (where blank means "inherit" and the effective value

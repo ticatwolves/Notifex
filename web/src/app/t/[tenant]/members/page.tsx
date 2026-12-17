@@ -9,7 +9,7 @@ import { changeRole, invite, removeMember, revokeInvitation } from "../actions";
 export const metadata = { title: "Members" };
 
 const ROLES = ["viewer", "developer", "admin", "owner"] as const;
-const select = "rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const select = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export default async function Members({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: tid } = await params;
@@ -24,7 +24,7 @@ export default async function Members({ params }: { params: Promise<{ tenant: st
   return (
     <main>
       <PageHeader title="Members" description="Roles: viewers read; developers build workflows and non-prod keys; admins manage settings and members; owners also manage billing and the tenant." />
-      <ul className="max-w-3xl divide-y divide-border rounded border border-border bg-panel">
+      <ul className="max-w-3xl divide-y divide-border rounded-2xl border border-border bg-panel">
         {members.data.map((m) => {
           const self = m.user.id === me.user.id;
           return (
@@ -43,7 +43,7 @@ export default async function Members({ params }: { params: Promise<{ tenant: st
                     </select>
                   </ActionForm>
                 ) : (
-                  <span className="text-xs uppercase tracking-wide text-muted">{m.role}</span>
+                  <span className="text-xs font-semibold text-muted">{m.role}</span>
                 )}
                 {(manage && !self) || self ? (
                   <ActionForm action={removeMember} csrf={csrf} submit={self ? "Leave tenant" : "Remove"} tone="danger" inline>
@@ -60,7 +60,7 @@ export default async function Members({ params }: { params: Promise<{ tenant: st
         <>
           <Section title="Invitations" id="invitations" description="Invitations are bound to the email address and expire after 7 days. Inviting the same address again sends a new link.">
             {invitations.length === 0 ? <Empty>No pending invitations.</Empty> : (
-              <ul className="divide-y divide-border rounded border border-border bg-panel">
+              <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
                 {invitations.map((i) => (
                   <li key={i.id} className="flex items-center justify-between gap-3 p-4 text-sm">
                     <div>

@@ -297,3 +297,28 @@ Every console capability already exists in the Go API: auth, tenants, members, a
 - **Docs:** a console runbook (`docs/runbooks/console.md`: configuration, health, deploy and rollback, symptoms); the threat model's B2 rows marked built; the roadmap's Phase 6 status and hand-offs.
 - **Not done, handed on:** receipt onboarding in the console (SNS `SignatureVersion=2`, the Graph application access policy command; threat model R15, R16) wasn't among the approved slices and moves to the integrations phase with the platform Slack/Outlook install flows.
 - **Tested:** Playwright, 38 tests against the compose stack (smoke, journeys, axe and Lighthouse), all passing in one run. Six mutation checks, each failing a test: start not binding the state, the callback keeping the binding, "Add credential" offered to developers, alert forms offered to developers, console pages made cacheable, and a server-only string planted in a client component (caught by the leak scan).
+
+## Amendment (2026-12-17): visual redesign, "neon arcade"
+Replaces the "dark ops-console aesthetic" in CLAUDE.md's locked decisions. Approved by Shobhit, who picked direction A of three mockups (A neon arcade, B sticker quest, C calm pop).
+
+### Context
+The Phase 6 console worked but read as a dense, grey ops tool. The goal is a simpler, friendlier, lightly gamified console that newer developers enjoy, without giving up what an ops tool owes its users: true numbers and failures in plain sight.
+
+### Decision
+- **Look:** dark first, deep violet surfaces with lime as the primary accent and pink as the secondary. Rounded, chunky cards and pill badges, icons beside nav labels, friendlier copy. A light theme ships too.
+- **Themes:** light and dark from one set of CSS variables. The default follows the OS (`prefers-color-scheme`). A toggle stores `nfx_theme` (`light`, `dark` or `system`; not HttpOnly, holds no secret) and the root layout reads it, so there's no flash and no inline script (the CSP is unchanged).
+- **Gamification, honest by rule:**
+  - **Setup quests** on the tenant overview, each derived from real API state: an application, an environment, an API key, an active workflow, a delivered notification, a second member. Nothing is stored, granted or invented by the console.
+  - **Level and XP bar:** the share of quests done. No points that mean nothing.
+  - **Delivery streak:** consecutive UTC days, ending today or yesterday, with at least one sent or delivered notification, from the metrics rollups.
+  - **Unknowns stay unknown:** a quest the caller's role can't check (for example API keys for a viewer) shows as "can't check with your role", never as done or not done.
+  - **Failures stay loud:** failed counts sit next to delivered ones in the danger colour and link to the failures page. Failures, DLQ, errors and alerts are never softened, hidden or turned into a game.
+- **Unchanged:** the API contract and generated types, the BFF boundary (§1), sessions and CSRF (§2), the permissions matrix, chart method (§6, with a light-mode series palette added), WCAG 2.2 AA, and loading, empty and error states on every view. Status is shown by text and icon, never colour alone.
+
+### Consequences
+- Every page restyles through the shared tokens and components; accessible names and copy stay stable, so e2e selectors change only where markup did.
+- The tenant overview makes a few more API reads (applications, and per application its environments, keys, workflows and 30-day metrics), capped at the first 10 applications (four reads each). With more, a fact not found in those 10 shows as "not found in the applications checked", and the page says the numbers cover the first 10.
+
+### Alternatives considered
+- **B, sticker quest:** light-first, thick outlines. Distinctive, but its dark mode would be a second design.
+- **C, calm pop:** minimal, one action per screen. Simplest, but too little of the playful feel asked for.

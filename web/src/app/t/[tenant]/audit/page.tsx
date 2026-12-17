@@ -33,10 +33,10 @@ export default async function Audit({ params, searchParams }: { params: Promise<
     <main>
       <PageHeader title="Audit log" description="Every change to this tenant's configuration, newest first." />
       {page.data.length === 0 ? <Empty>No events.</Empty> : (
-        <div className="max-w-5xl overflow-x-auto rounded border border-border">
+        <div className="max-w-5xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Audit events</caption>
-            <thead className="bg-panel-2 text-xs uppercase tracking-wide text-muted">
+            <thead className="bg-panel-2 text-xs font-semibold text-muted">
               <tr><th scope="col" className="p-3">When</th><th scope="col" className="p-3">Who</th><th scope="col" className="p-3">Action</th><th scope="col" className="p-3">Object</th><th scope="col" className="p-3">Change</th></tr>
             </thead>
             <tbody className="divide-y divide-border bg-panel">

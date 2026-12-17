@@ -32,7 +32,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         </>
       }
     >
-      {sp.expired ? <p role="status" className="rounded border border-warn/40 bg-panel p-3 text-sm">Your session ended. Sign in again.</p> : null}
+      {sp.expired ? <p role="status" className="rounded-2xl border border-warn/40 bg-panel p-3 text-sm">Your session ended. Sign in again.</p> : null}
       {sp.oauth_error ? <Notice state={{ error: oauthErrors[sp.oauth_error] ?? "Sign-in with that provider failed. Try again." }} /> : null}
       <LoginForm csrf={csrf} next={sp.next ?? "/"} />
       {providers.length > 0 ? (
@@ -41,7 +41,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <form key={p} action={startOAuth}>
               <Csrf token={csrf} />
               <input type="hidden" name="provider" value={p} />
-              <button type="submit" className="w-full rounded border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">
+              <button type="submit" className="w-full rounded-2xl border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">
                 Continue with {names[p]}
               </button>
             </form>

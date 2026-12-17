@@ -65,16 +65,16 @@ export default async function Usage({ params, searchParams }: { params: Promise<
       </section>
       {total === 0 ? <Empty>No billable notifications in this window.</Empty> : (
         <>
-          <div className="mb-6 max-w-6xl rounded border border-border bg-panel p-4">
+          <div className="mb-6 max-w-6xl rounded-2xl border border-border bg-panel p-4">
             <BarChart title="Billable notifications per day" labels={days.map((d) => bucketLabel(d, range))} values={values} unit="count" />
             <TableView caption="Billable notifications per day" head={["Day (UTC)", "Billable"]} rows={days.map((d, i) => [isoDate(new Date(d)), exact(values[i], "count")])} />
           </div>
           <section aria-labelledby="kinds-h" className="max-w-4xl">
-            <h2 id="kinds-h" className="mb-3 text-lg font-semibold">By channel</h2>
-            <div className="overflow-x-auto rounded border border-border">
+            <h2 id="kinds-h" className="mb-3 text-lg font-bold">By channel</h2>
+            <div className="overflow-x-auto rounded-2xl border border-border">
               <table className="w-full text-left text-sm">
                 <caption className="sr-only">Billable notifications in the window by channel, credentials and billing basis</caption>
-                <thead className="bg-panel-2 text-xs uppercase tracking-wide text-muted">
+                <thead className="bg-panel-2 text-xs font-semibold text-muted">
                   <tr><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Credentials</th><th scope="col" className="p-3">Billed when</th><th scope="col" className="p-3 text-right">Count</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-panel">

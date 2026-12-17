@@ -24,14 +24,14 @@ export default async function Workflows({ params }: { params: Promise<{ tenant: 
       <PageHeader title={app.name} description="A workflow is one notification: its channels, templates and payload schema. Triggers name it by key." />
       <AppTabs tenant={tenant.id} app={app.id} current="workflows" />
       {wfs.data.length === 0 ? <Empty>No workflows yet.</Empty> : (
-        <ul className="max-w-3xl divide-y divide-border rounded border border-border bg-panel">
+        <ul className="max-w-3xl divide-y divide-border rounded-2xl border border-border bg-panel">
           {wfs.data.map((w) => (
             <li key={w.id} className="flex items-center justify-between gap-4 p-4 text-sm">
               <div>
                 <Link href={`/t/${tenant.id}/apps/${app.id}/workflows/${w.id}`} className="font-medium text-accent underline underline-offset-2">{w.name}</Link>
                 <p className="font-mono text-xs text-muted">{w.key} · {w.actions.map((a) => a.channel).join(", ") || "no channels"}</p>
               </div>
-              <span className={`text-xs uppercase tracking-wide ${tone[w.status]}`}>{w.status}</span>
+              <span className={`text-xs font-semibold ${tone[w.status]}`}>{w.status}</span>
             </li>
           ))}
         </ul>

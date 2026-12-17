@@ -38,7 +38,7 @@ export default async function Run({ params }: { params: Promise<{ tenant: string
       </dl>
 
       <Section title="Notifications" id="notifications">
-        <ul className="divide-y divide-border rounded border border-border bg-panel">
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
           {run.notifications.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>

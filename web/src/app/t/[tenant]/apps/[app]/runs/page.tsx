@@ -11,7 +11,7 @@ export const metadata = { title: "Runs" };
 type Q = { environment?: string; workflow?: string; status?: string; from?: string; to?: string; after?: string };
 const ENVS = ["dev", "staging", "prod"] as const;
 const STATUSES = ["accepted", "processing", "completed", "partially_failed", "failed", "canceled"] as const;
-const box = "rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const box = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 // <input type="datetime-local"> has no zone; the explorer works in UTC.
 const toRFC3339 = (v?: string) => (v ? `${v.length === 16 ? `${v}:00` : v}Z` : undefined);
@@ -68,15 +68,15 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
           <label htmlFor="q-to" className="block text-xs text-muted">To (UTC)</label>
           <input id="q-to" name="to" type="datetime-local" defaultValue={q.to} className={box} />
         </div>
-        <button type="submit" className="rounded border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">Filter</button>
+        <button type="submit" className="rounded-2xl border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">Filter</button>
         {keep.size ? <Link href={`${base}/runs`} className="text-sm text-accent underline underline-offset-2">Clear</Link> : null}
       </form>
-      {problem ? <p role="alert" className="mb-4 rounded border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
+      {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
       {!page || page.data.length === 0 ? <Empty>No runs match.</Empty> : (
-        <div className="max-w-6xl overflow-x-auto rounded border border-border">
+        <div className="max-w-6xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Runs, newest first</caption>
-            <thead className="bg-panel-2 text-xs uppercase tracking-wide text-muted">
+            <thead className="bg-panel-2 text-xs font-semibold text-muted">
               <tr><th scope="col" className="p-3">Run</th><th scope="col" className="p-3">Workflow</th><th scope="col" className="p-3">Env</th><th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Notifications</th><th scope="col" className="p-3">Source</th><th scope="col" className="p-3">Accepted</th></tr>
             </thead>
             <tbody className="divide-y divide-border bg-panel">

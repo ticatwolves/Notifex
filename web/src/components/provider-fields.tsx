@@ -1,7 +1,7 @@
 import type { components } from "@/api/schema";
 
 type Field = components["schemas"]["ProviderField"];
-const box = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const box = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export function humanize(name: string): string {
   const words = name.split("_").map((w) => ({ url: "URL", id: "ID", sid: "SID", arn: "ARN", api: "API", tls: "TLS", json: "JSON", waba: "WABA", fcm: "FCM", apns: "APNs" })[w] ?? w);
