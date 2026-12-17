@@ -41,7 +41,7 @@ export function Field(props: {
         maxLength={props.maxLength}
         pattern={props.pattern}
         aria-describedby={props.hint ? `${id}-hint` : undefined}
-        className="block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm text-fg placeholder:text-muted focus:border-accent"
+        className="block w-full rounded-xl border-2 border-border bg-panel-2 px-3.5 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent"
       />
       {props.hint ? (
         <p id={`${id}-hint`} className="text-xs text-muted">
@@ -61,15 +61,15 @@ export function Submit({ children, tone = "primary", pending: forced, disabled }
   const status = useFormStatus();
   const pending = forced ?? status.pending;
   const tones = {
-    primary: "bg-accent text-bg hover:bg-accent/90",
-    danger: "bg-bad text-bg hover:bg-bad/90",
-    plain: "border border-border bg-panel-2 text-fg hover:bg-panel",
+    primary: "bg-accent text-on-accent hover:brightness-110",
+    danger: "bg-bad text-on-bad hover:brightness-110",
+    plain: "border-2 border-border bg-panel-2 text-fg hover:border-accent",
   };
   return (
     <button
       type="submit"
       disabled={pending || disabled}
-      className={`inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium disabled:opacity-60 ${tones[tone]}`}
+      className={`nfx-rise inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-60 ${tones[tone]}`}
     >
       {pending ? "Working…" : children}
     </button>
@@ -79,13 +79,13 @@ export function Submit({ children, tone = "primary", pending: forced, disabled }
 export function Notice({ state }: { state: { error?: string; message?: string } }) {
   if (state.error)
     return (
-      <p role="alert" className="rounded border border-bad/50 bg-panel p-3 text-sm">
+      <p role="alert" className="rounded-xl border-2 border-bad/60 bg-panel-2 p-3 text-sm">
         {state.error}
       </p>
     );
   if (state.message)
     return (
-      <p role="status" className="rounded border border-ok/50 bg-panel p-3 text-sm">
+      <p role="status" className="rounded-xl border-2 border-ok/60 bg-panel-2 p-3 text-sm">
         {state.message}
       </p>
     );

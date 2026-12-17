@@ -10,7 +10,7 @@ import { addEnvironment, createKey, deleteApp, deleteEnvironment, revokeKey, rot
 export const metadata = { title: "Application" };
 
 const ENVS = ["dev", "staging", "prod"] as const;
-const select = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const select = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export default async function App({ params }: { params: Promise<{ tenant: string; app: string }> }) {
   const { tenant: tid, app: aid } = await params;
@@ -43,7 +43,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
 
       <Section title="Environments" id="envs" description="API keys belong to one environment. An environment can be deleted once its keys are revoked and no channel credential is scoped to it.">
         {envs.data.length === 0 ? <Empty>No environments yet.</Empty> : (
-          <ul className="divide-y divide-border rounded border border-border bg-panel">
+          <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
             {envs.data.map((e) => (
               <li key={e.id} className="flex items-center justify-between p-4 text-sm">
                 <span className="font-mono">{e.name}</span>
@@ -70,7 +70,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
       {atLeast(role, "developer") ? (
         <Section title="API keys" id="keys" description={role === "developer" ? "Developers manage keys for dev and staging; prod keys need an admin." : "Keys authenticate triggers and run reads. Secrets are shown once."}>
           {keys.length === 0 ? <Empty>No API keys yet.</Empty> : (
-            <ul className="divide-y divide-border rounded border border-border bg-panel">
+            <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
               {keys.map((k) => (
                 <li key={k.id} className="space-y-3 p-4 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,7 +106,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
             </ul>
           )}
           {envs.data.length > 0 ? (
-            <div className="mt-6 rounded border border-border p-4">
+            <div className="mt-6 rounded-2xl border border-border p-4">
               <h3 className="mb-3 text-sm font-semibold">New API key</h3>
               <ActionForm action={createKey} csrf={csrf} submit="Create key">
                 {hidden}

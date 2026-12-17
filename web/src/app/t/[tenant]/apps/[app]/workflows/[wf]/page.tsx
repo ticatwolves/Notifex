@@ -11,7 +11,7 @@ import { addAction, deleteAction, deleteWorkflow, saveSchema, setActionEnabled, 
 export const metadata = { title: "Workflow" };
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
-const select = "rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const select = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export default async function Workflow({ params }: { params: Promise<{ tenant: string; app: string; wf: string }> }) {
   const { tenant: tid, app: aid, wf: wid } = await params;
@@ -56,7 +56,7 @@ export default async function Workflow({ params }: { params: Promise<{ tenant: s
 
       <Section title="Channels" id="channels" description="Each channel sends independently; one failing never blocks another.">
         {wf.actions.length === 0 ? <Empty>No channels yet.</Empty> : (
-          <ul className="divide-y divide-border rounded border border-border bg-panel">
+          <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
             {wf.actions.map((a) => (
               <li key={a.id} className="space-y-3 p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -75,14 +75,14 @@ export default async function Workflow({ params }: { params: Promise<{ tenant: s
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted">Templates:</span>
                   {a.locales.map((l) => (
-                    <Link key={l} href={`${base}/actions/${a.id}/${l}`} className="rounded border border-border px-2 py-1 font-mono text-xs text-accent hover:bg-panel-2">{l}</Link>
+                    <Link key={l} href={`${base}/actions/${a.id}/${l}`} className="rounded-2xl border border-border px-2 py-1 font-mono text-xs text-accent hover:bg-panel-2">{l}</Link>
                   ))}
                   {edit ? (
                     <form action={`${base}/actions/${a.id}`} method="get" className="flex items-center gap-2">
                       <label htmlFor={`f-new-locale-${a.id}`} className="sr-only">New locale for {a.channel}</label>
                       <input id={`f-new-locale-${a.id}`} name="locale" placeholder={a.locales.length ? "add locale, e.g. hi" : "en"} pattern="[a-z]{2,3}(-[A-Z]{2}|-[A-Za-z]{4}|-[0-9]{3})?" maxLength={16} required
-                        className="w-40 rounded border border-border bg-panel-2 px-2 py-1 font-mono text-xs" />
-                      <button type="submit" className="rounded border border-border px-2 py-1 text-xs hover:bg-panel-2">Edit template</button>
+                        className="w-40 rounded-2xl border border-border bg-panel-2 px-2 py-1 font-mono text-xs" />
+                      <button type="submit" className="rounded-2xl border border-border px-2 py-1 text-xs hover:bg-panel-2">Edit template</button>
                     </form>
                   ) : null}
                 </div>
@@ -107,11 +107,11 @@ export default async function Workflow({ params }: { params: Promise<{ tenant: s
               <label htmlFor="f-schema" className="block text-sm font-medium">Schema (JSON; empty removes it)</label>
               <textarea id="f-schema" name="payload_schema" rows={10} spellCheck={false}
                 defaultValue={wf.payload_schema ? JSON.stringify(wf.payload_schema, null, 2) : ""}
-                className="block w-full rounded border border-border bg-panel-2 px-3 py-2 font-mono text-sm" />
+                className="block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 font-mono text-sm" />
             </div>
           </ActionForm>
         ) : wf.payload_schema ? (
-          <pre className="overflow-x-auto rounded border border-border bg-panel p-3 text-xs">{JSON.stringify(wf.payload_schema, null, 2)}</pre>
+          <pre className="overflow-x-auto rounded-2xl border border-border bg-panel p-3 text-xs">{JSON.stringify(wf.payload_schema, null, 2)}</pre>
         ) : <Empty>No schema.</Empty>}
       </Section>
 

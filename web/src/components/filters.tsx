@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 // Dashboard filters: one GET form in one row above the charts.
-export const control = "rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+export const control = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
 export function Choice({ id, name, label, value, options, all }: {
   id: string; name: string; label: string; value?: string; options: readonly (readonly [string, string])[]; all?: string;
@@ -19,9 +19,9 @@ export function Choice({ id, name, label, value, options, all }: {
 
 export function FilterBar({ label, clear, active, children }: { label: string; clear: string; active: boolean; children: React.ReactNode }) {
   return (
-    <form method="get" className="mb-6 flex flex-wrap items-end gap-3" aria-label={label}>
+    <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-panel p-4" aria-label={label}>
       {children}
-      <button type="submit" className="rounded border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">Apply</button>
+      <button type="submit" className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-on-accent hover:brightness-110">Apply</button>
       {active ? <Link href={clear} className="text-sm text-accent underline underline-offset-2">Reset</Link> : null}
     </form>
   );

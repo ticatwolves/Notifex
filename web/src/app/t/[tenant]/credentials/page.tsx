@@ -7,7 +7,7 @@ import { atLeast, tenantView } from "@/server/tenant";
 export const metadata = { title: "Channel credentials" };
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
-const select = "rounded border border-border bg-panel-2 px-3 py-2 text-sm";
+const select = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 const statusTone = { pending: "text-warn", verified: "text-ok", disabled: "text-muted" } as const;
 
 export default async function Credentials({ params, searchParams }: {
@@ -50,13 +50,13 @@ export default async function Credentials({ params, searchParams }: {
   return (
     <main>
       <PageHeader title="Channel credentials" description="How each channel sends: Notifex's own accounts (platform) or yours (BYO). Secrets are write-only.">
-        {atLeast(role, "admin") ? <Link href={`/t/${tenant.id}/credentials/new`} className="rounded bg-accent px-3 py-2 text-sm font-medium text-bg hover:bg-accent/90">Add credential</Link> : null}
+        {atLeast(role, "admin") ? <Link href={`/t/${tenant.id}/credentials/new`} className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">Add credential</Link> : null}
       </PageHeader>
       {creds.data.length === 0 ? <Empty>No credentials yet. Email and SMS can still use the platform accounts where enabled.</Empty> : (
-        <div className="max-w-5xl overflow-x-auto rounded border border-border">
+        <div className="max-w-5xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Channel credentials</caption>
-            <thead className="bg-panel-2 text-xs uppercase tracking-wide text-muted">
+            <thead className="bg-panel-2 text-xs font-semibold text-muted">
               <tr><th scope="col" className="p-3">Name</th><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Provider</th><th scope="col" className="p-3">Scope</th><th scope="col" className="p-3">Secret</th><th scope="col" className="p-3">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-border bg-panel">
@@ -88,11 +88,11 @@ export default async function Credentials({ params, searchParams }: {
                 {apps.flatMap((a) => a.environments.map((e) => <option key={e.id} value={e.id}>{a.name} / {e.name}</option>))}
               </select>
             </div>
-            <button type="submit" className="rounded border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">Check</button>
+            <button type="submit" className="rounded-2xl border border-border bg-panel-2 px-4 py-2 text-sm hover:bg-panel">Check</button>
           </form>
         )}
         {resolved ? (
-          <div role="status" className="mt-4 rounded border border-border bg-panel p-4 text-sm">
+          <div role="status" className="mt-4 rounded-2xl border border-border bg-panel p-4 text-sm">
             {"error" in resolved && resolved.error ? <p>{resolved.error}</p> : resolved.r?.available ? (
               <p>
                 <span className="font-medium">{resolved.r.channel}</span> sends with{" "}

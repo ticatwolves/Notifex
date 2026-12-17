@@ -27,10 +27,10 @@ export default async function Alerts({ params }: { params: Promise<{ tenant: str
       {rules.length === 0 ? <Empty>No alert rules yet.</Empty> : (
         <ul className="mb-8 max-w-5xl space-y-3" aria-label="Alert rules">
           {rules.map((r) => (
-            <li key={r.id} className="rounded border border-border bg-panel p-4">
+            <li key={r.id} className="rounded-2xl border border-border bg-panel p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="font-medium">{r.name}</h2>
-                <span className="flex items-center gap-3">{r.enabled ? <Status value={r.state} /> : <span className="text-xs uppercase tracking-wide text-muted">disabled</span>}</span>
+                <span className="flex items-center gap-3">{r.enabled ? <Status value={r.state} /> : <span className="text-xs font-semibold text-muted">disabled</span>}</span>
               </div>
               <p className="mt-1 text-sm">{describeRule(r.metric, r.threshold, r.window_minutes)}{r.filter_workflow ? ` · workflow ${wfName.get(r.filter_workflow) ?? r.filter_workflow}` : ""}{r.filter_channel ? ` · ${r.filter_channel}` : ""}</p>
               <p className="mt-1 text-xs text-muted">

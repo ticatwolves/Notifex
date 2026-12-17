@@ -134,7 +134,7 @@ export function LineChart({ title, labels, series, unit }: { title: string; labe
           ) : null}
         </svg>
         <div ref={tip} role="status" aria-live="polite" hidden={hover === null}
-          className="pointer-events-none absolute z-10 w-48 rounded border border-border bg-panel-2 p-2 text-xs shadow-lg">
+          className="pointer-events-none absolute z-10 w-48 rounded-2xl border border-border bg-panel-2 p-2 text-xs shadow-lg">
           {hover !== null ? (
             <>
               <p className="mb-1 text-muted">{labels[hover]}</p>

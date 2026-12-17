@@ -1,10 +1,27 @@
-// Status badges for runs and notifications.
-const tone: Record<string, string> = {
-  accepted: "text-muted", processing: "text-accent", completed: "text-ok", partially_failed: "text-warn", failed: "text-bad", canceled: "text-muted",
-  queued: "text-muted", deferred: "text-muted", sending: "text-accent", retrying: "text-warn", sent: "text-ok", delivered: "text-ok",
-  sent_unconfirmed: "text-warn", suppressed: "text-muted", expired: "text-bad",
-  firing: "text-bad", ok: "text-ok",
+import { Icon, type IconName } from "./icons";
+
+// Status pills for runs, notifications and alerts. The state is always in
+// the text, with an icon beside it, never colour alone; failures keep the
+// danger colour (ADR-017 amendment 2026-12-17: failures never softened).
+type Tone = "muted" | "accent" | "ok" | "warn" | "bad";
+const tone: Record<string, Tone> = {
+  accepted: "muted", processing: "accent", completed: "ok", partially_failed: "warn", failed: "bad", canceled: "muted",
+  queued: "muted", deferred: "muted", sending: "accent", retrying: "warn", sent: "ok", delivered: "ok",
+  sent_unconfirmed: "warn", suppressed: "muted", expired: "bad",
+  firing: "bad", ok: "ok",
+};
+const style: Record<Tone, [string, IconName]> = {
+  muted: ["border-border text-muted", "clock"],
+  accent: ["border-accent/50 text-fg", "zap"],
+  ok: ["border-ok/50 text-ok", "check"],
+  warn: ["border-warn/60 text-warn", "alert"],
+  bad: ["border-bad/60 text-bad", "x"],
 };
 export function Status({ value }: { value: string }) {
-  return <span className={`text-xs font-medium uppercase tracking-wide ${tone[value] ?? "text-muted"}`}>{value.replace("_", " ")}</span>;
+  const [cls, icon] = style[tone[value] ?? "muted"];
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border bg-panel-2 px-2 py-0.5 text-xs font-semibold ${cls}`}>
+      <Icon name={icon} className="h-3 w-3" />{value.replace("_", " ")}
+    </span>
+  );
 }

@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { METRICS, thresholdToForm, type Metric } from "@/lib/alerts";
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
-const input = "block w-full rounded border border-border bg-panel-2 px-3 py-2 text-sm text-fg focus:border-accent";
+const input = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm text-fg focus:border-accent";
 const HINT: Record<Metric, string> = {
   failure_rate: "Failed as a percent of accepted (accept-time rejections count in both), e.g. 5. Fires at or above it.",
   latency_p95: "Milliseconds from accept to the vendor taking it (estimated p95; scheduled and quiet-hours delays count). Fires at or above it.",

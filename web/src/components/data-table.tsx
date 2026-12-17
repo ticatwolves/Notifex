@@ -5,10 +5,10 @@ export function TableView({ caption, head, rows, open }: { caption: string; head
     <details className="mt-3" open={open}>
       <summary className="cursor-pointer text-sm text-accent">Table view</summary>
       {/* Focusable so keyboard users can scroll it (WCAG 2.1.1). */}
-      <div className="mt-2 max-h-96 overflow-auto rounded border border-border focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="region" aria-label={caption}>
+      <div className="mt-2 max-h-96 overflow-auto rounded-2xl border border-border focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="region" aria-label={caption}>
         <table className="w-full text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="sticky top-0 bg-panel-2 text-xs uppercase tracking-wide text-muted">
+          <thead className="sticky top-0 bg-panel-2 text-xs font-semibold text-muted">
             <tr>{head.map((h, i) => <th key={i} scope="col" className={`p-2 ${i ? "text-right" : ""}`}>{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-border bg-panel">
@@ -27,9 +27,9 @@ export function TableView({ caption, head, rows, open }: { caption: string; head
 // Stat is a headline number (no chart needed).
 export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded border border-border bg-panel p-4">
-      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+    <div className="rounded-2xl border border-border bg-panel p-4">
+      <p className="text-xs font-semibold text-muted">{label}</p>
+      <p className="mt-1 font-display text-3xl font-extrabold tabular-nums">{value}</p>
       {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
     </div>
   );

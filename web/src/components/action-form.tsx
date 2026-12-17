@@ -67,13 +67,13 @@ export function ActionForm(props: {
           <div className="space-y-1">
             <label htmlFor="f-confirm" className="block text-sm font-medium">{props.confirm.label}</label>
             <input id="f-confirm" name="confirm" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)}
-              className="block w-full rounded border border-border bg-panel-2 px-3 py-2 font-mono text-sm" />
+              className="block w-full rounded-xl border-2 border-border bg-panel-2 px-3.5 py-2.5 font-mono text-sm" />
           </div>
         ) : null}
         <Submit tone={props.tone} pending={pending} disabled={blocked}>{props.submit}</Submit>
       </form>
       {state.reauth && !re.ok ? (
-        <form action={runReauth} className="mt-3 space-y-3 rounded border border-warn/40 bg-panel p-4">
+        <form action={runReauth} className="mt-3 space-y-3 rounded-2xl border-2 border-warn/60 bg-panel-2 p-4">
           <Csrf token={props.csrf} />
           <p className="text-sm">Confirm your password to continue.</p>
           <Notice state={re} />
@@ -91,12 +91,12 @@ export function ActionForm(props: {
 function OneTime({ secret }: { secret: { label: string; value: string } }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div role="status" className="mt-3 space-y-2 rounded border border-ok/50 bg-panel p-4">
+    <div role="status" className="mt-3 space-y-2 rounded-2xl border-2 border-ok/60 bg-panel-2 p-4">
       <p className="text-sm font-medium">{secret.label}</p>
       <p className="text-xs text-muted">Copy it now. Notifex stores only a hash and can&apos;t show it again.</p>
       <div className="flex items-center gap-2">
-        <code className="block flex-1 overflow-x-auto rounded bg-panel-2 px-3 py-2 font-mono text-sm" aria-label="Secret value">{secret.value}</code>
-        <button type="button" className="rounded border border-border bg-panel-2 px-3 py-2 text-sm hover:bg-panel"
+        <code className="block flex-1 overflow-x-auto rounded-xl border border-border bg-panel px-3 py-2 font-mono text-sm" aria-label="Secret value">{secret.value}</code>
+        <button type="button" className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-on-accent hover:brightness-110"
           onClick={async () => { await navigator.clipboard.writeText(secret.value); setCopied(true); }}>
           {copied ? "Copied" : "Copy"}
         </button>
