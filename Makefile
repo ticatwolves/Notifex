@@ -267,10 +267,11 @@ load-smoke: ## k6 trigger smoke on the local stack (make dev), then verify every
 	$(PSQL) -v slug=acme-dev -v since="$$since" < k6/verify.sql
 
 .PHONY: load-test
-load-test: ## k6 scenario against a target: make load-test BASE_URL=... API_KEYS=k1,k2 SCENARIO=load PEAK_RPS=500 (docs/07)
+load-test: ## k6 scenario against a target: make load-test BASE_URL=... API_KEYS=k1,k2 SCENARIO=load PEAK_RPS=500 [EMAIL_TO=... WORKFLOW=...] (docs/07; staging: deploy/8b/load.sh)
 	@test -n "$(BASE_URL)" -a -n "$(API_KEYS)" || { echo "BASE_URL and API_KEYS are required"; exit 1; }
 	docker run --rm --add-host=host.docker.internal:host-gateway -v $(CURDIR)/k6:/k6:ro \
 		-e BASE_URL=$(BASE_URL) -e API_KEYS=$(API_KEYS) -e SCENARIO=$(or $(SCENARIO),load) -e PEAK_RPS=$(or $(PEAK_RPS),500) \
+		-e EMAIL_TO -e PHONE_TO -e WORKFLOW \
 		$(K6_IMAGE) run /k6/trigger-load.js
 
 .PHONY: load-pipeline
