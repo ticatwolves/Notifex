@@ -10,7 +10,7 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
-import { uuid4 } from './lib.js';
+import { recipient, uuid4 } from './lib.js';
 
 const BASE = __ENV.BASE_URL || 'http://localhost:8080';
 const KEYS = (__ENV.API_KEYS || 'test_key').split(',');
@@ -44,7 +44,7 @@ export default function () {
   const idem = uuid4();
   const body = JSON.stringify({
     workflow: __ENV.WORKFLOW || 'order_shipped',
-    recipients: [{ id: `r${__VU}-${__ITER}`, email: `user${__VU}@example.test`, phone: '+919876543210' }],
+    recipients: [recipient(`r${__VU}-${__ITER}`, `user${__VU}@example.test`)],
     payload: { order_id: `F${__VU}-${__ITER}`, tracking_url: 'https://example.test/t/1' },
   });
   const params = { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'Idempotency-Key': idem }, timeout: '10s' };

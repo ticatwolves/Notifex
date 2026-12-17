@@ -41,8 +41,13 @@ reach `api.<staging domain>` (k6 from a workstation is enough at 20/s).
    `notifex-staging/deploy/smoke-api-key`), then start the retrying load
    against staging:
    ```bash
-   k6 run -e BASE_URL=https://api.<staging-domain> -e API_KEYS="$SMOKE_KEY" -e RATE=20 -e DURATION=15m k6/failover.js
+   k6 run -e BASE_URL=https://api.<staging-domain> -e API_KEYS="$SMOKE_KEY" -e EMAIL_TO=success@simulator.amazonses.com -e WORKFLOW=load_email -e RATE=20 -e DURATION=15m k6/failover.js
    ```
+   Vendors are live in staging: the k6 scripts refuse a non-local
+   `BASE_URL` without `EMAIL_TO` (an SES mailbox simulator address), and
+   send no phone number unless `PHONE_TO` is set.
+   `deploy/8b/drill-failover.sh staging` runs steps 1–3 and records the
+   timings (docs/runbooks/phase-8b.md, step 10).
 2. After 2 minutes, force a failover and time it:
    ```bash
    aws rds reboot-db-instance --db-instance-identifier notifex-staging --force-failover

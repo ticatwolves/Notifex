@@ -62,16 +62,16 @@ with local state (see its README section in docs/10 §14). Then:
      `web_image`, which the workflow passes.
    - `DEPLOY_ENABLED` = `true`, last.
 3. **First apply by hand.** The workflow assumes the stack exists (it reads
-   the cluster, subnets and security groups from the last apply). From a
-   workstation with the apply role: build and push a first pair of images,
-   then `terraform apply` `envs/<env>` with their digests, then run the
-   migrate task once (`deploy/ci/run-migrate.sh`).
+   the cluster, subnets and security groups from the last apply).
+   `deploy/8b/first-deploy.sh <env>` does it: it builds, scans and pushes
+   a first pair of images, applies `envs/<env>` with their digests, runs
+   the migrate task and waits for the services
+   (docs/runbooks/phase-8b.md, step 5).
 4. **Smoke tenant.** In the console, create a tenant `smoke` with one
    application and environment, issue an API key, and store it:
-   ```bash
-   aws secretsmanager put-secret-value --secret-id notifex-<env>/deploy/smoke-api-key --secret-string '<key>'
-   ```
-   The key only authenticates; the smoke test triggers nothing.
+   `deploy/8b/smoke-key.sh <env>` reads it without echo, stores it in
+   `notifex-<env>/deploy/smoke-api-key` and runs the smoke test. The key
+   only authenticates; the smoke test triggers nothing.
 
 ## When a deploy fails
 
