@@ -226,7 +226,7 @@ func TestTenantIsolation(t *testing.T) {
 			return n, err
 		}},
 		{"reputation.window", func() (int, error) {
-			c, err := f.s.Reputation().Window(ctx, B, "email", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+			c, err := f.s.Reputation().Window(ctx, B, "email", time.Now().Truncate(time.Hour).Add(-time.Hour), time.Now().Add(time.Hour)) // whole hours: rows are bucketed by hour
 			return c.Sends + c.Bounces + c.Complaints, err
 		}},
 		{"vendor_events.insert with A's vendor id is B's own (A's row untouched)", func() (int, error) {

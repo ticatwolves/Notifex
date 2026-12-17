@@ -40,7 +40,11 @@ variable "console_auth_rate_per_5min" {
 }
 
 variable "waf_log_retention_days" {
-  description = "Retention of WAF logs (blocked and counted requests only)."
+  description = "Retention of WAF logs (blocked and counted requests only), days (at most 7)."
   type        = number
-  default     = 30
+  default     = 7
+  validation {
+    condition     = contains([1, 3, 5, 7], var.waf_log_retention_days)
+    error_message = "Logs are kept at most 7 days (owner decision, ADR-019): one of 1, 3, 5, 7."
+  }
 }

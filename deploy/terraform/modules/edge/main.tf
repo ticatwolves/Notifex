@@ -156,11 +156,13 @@ resource "aws_s3_bucket_lifecycle_configuration" "alb_logs" {
     id     = "expire"
     status = "Enabled"
     filter {}
+    # Logs are kept at most 7 days (ADR-019): the bucket is versioned, so
+    # an expired object lingers one more day as a noncurrent version.
     expiration {
-      days = 90 # notification metadata retention (ADR-006)
+      days = 6
     }
     noncurrent_version_expiration {
-      noncurrent_days = 7
+      noncurrent_days = 1
     }
   }
 }

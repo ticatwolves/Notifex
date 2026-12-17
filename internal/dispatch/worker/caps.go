@@ -11,8 +11,8 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-// QuotaDispatchConcurrency is the tenant quota key that overrides the
-// per-tenant concurrency cap (ADR-019 §3). 0 or absent means the default.
+// QuotaDispatchConcurrency is the tenant quota key that sets a per-tenant
+// concurrency cap (ADR-019 §3). 0 or absent means no cap.
 const QuotaDispatchConcurrency = "dispatch_concurrency"
 
 // Cap cache: how long a tenant's cap is kept, how long a failed lookup's
@@ -29,8 +29,11 @@ type TenantGetter interface {
 }
 
 // TenantCaps bounds how many handlers one tenant may hold in one channel's
-// pool on this task (ADR-019 §3). The cap is per task: the fleet-wide ceiling
-// is the cap times the task count, and SQS fair queues handle dwell time
+// pool on this task (ADR-019 §3). Off by default (owner decision,
+// 2026-12-17): a tenant without the quota may use the whole pool, so nothing
+// is ever deferred; an operator sets the quota to throttle one tenant, for
+// example during an incident. The cap is per task: the fleet-wide ceiling is
+// the cap times the task count, and SQS fair queues handle dwell time
 // across tasks.
 type TenantCaps struct {
 	concurrency int
@@ -55,18 +58,18 @@ type capEntry struct {
 }
 
 // NewTenantCaps builds caps for pools of concurrency handlers. The default
-// cap is half the pool, rounded up.
+// is the whole pool: no cap.
 func NewTenantCaps(concurrency int, tenants TenantGetter, log *slog.Logger) *TenantCaps {
 	if concurrency < 1 {
 		concurrency = 1
 	}
 	return &TenantCaps{
-		concurrency: concurrency, def: (concurrency + 1) / 2, tenants: tenants, log: log, now: time.Now,
+		concurrency: concurrency, def: concurrency, tenants: tenants, log: log, now: time.Now,
 		inflight: map[capKey]int{}, cache: map[uuid.UUID]capEntry{},
 	}
 }
 
-// Default is the cap for tenants without the quota.
+// Default is the cap for tenants without the quota: the whole pool.
 func (c *TenantCaps) Default() int { return c.def }
 
 // Limit is tenant's cap: its quota clamped to [1, concurrency], or the

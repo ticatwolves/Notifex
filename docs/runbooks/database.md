@@ -17,7 +17,8 @@ transaction, the dispatcher's claims and every timeline event go through it.
    CONCURRENTLY` (ADR-019 slice 7); scale the instance class
    (`db_instance_class`; Multi-AZ fails over to resize, about a minute of
    accept errors that clients retry). Throttling one tenant's dispatch is an
-   operator quota change (`dispatch_concurrency`, ADR-019 §3).
+   operator quota change (`dispatch_concurrency`, ADR-019 §3; the cap is
+   off unless set).
 
 ## Storage
 

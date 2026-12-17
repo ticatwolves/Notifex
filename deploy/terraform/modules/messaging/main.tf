@@ -150,13 +150,13 @@ resource "aws_route53_record" "mail_from_spf" {
 resource "aws_cloudwatch_log_group" "sms_delivery" {
   # SNS names these groups itself; created here for retention and the key.
   name              = "sns/${var.region}/${var.account_id}/DirectPublishToPhoneNumber"
-  retention_in_days = 30
+  retention_in_days = 7 # logs kept at most 7 days (ADR-019)
   kms_key_id        = var.logs_kms_key_arn
 }
 
 resource "aws_cloudwatch_log_group" "sms_delivery_failure" {
   name              = "sns/${var.region}/${var.account_id}/DirectPublishToPhoneNumber/Failure"
-  retention_in_days = 30
+  retention_in_days = 7 # logs kept at most 7 days (ADR-019)
   kms_key_id        = var.logs_kms_key_arn
 }
 

@@ -352,7 +352,7 @@ func (s *Service) UpdateTenant(ctx context.Context, p Principal, tid store.Tenan
 			return store.Tenant{}, fmt.Errorf("%w: quotas must be non-negative", store.ErrInvalid)
 		}
 		// dispatch_concurrency: handlers per channel per task (ADR-019 §3);
-		// 0 means the default, values above a task's pool are clamped.
+		// 0 means no cap (the default), values above a task's pool are clamped.
 		if k == quotaDispatchConcurrency && v > maxDispatchConcurrency {
 			return store.Tenant{}, fmt.Errorf("%w: quotas.%s must be within [0, %d]", store.ErrInvalid, k, maxDispatchConcurrency)
 		}

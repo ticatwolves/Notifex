@@ -33,6 +33,8 @@ Accept p99 8.4 ms is in line with the slice 4 baseline with RLS on (9.8 ms).
 
 ### Finding: the per-tenant cap multiplies queue traffic for a single busy tenant
 
+> **Resolved 2026-12-17:** the cap is now off by default (owner decision, ADR-019 amendment); only a tenant an operator caps sees this. Rerun of `make load-drain` at `bc28d21` plus the change (same 80/s for 1 min, one tenant, one dispatcher task): 4,800 sent and 4,800 received per channel (1.0 receives per notification), no `deferred_cap` outcomes, the backlog drained 7 s after the load ended at about 1,930 sends/s (about 540/s with the cap on); none lost, none billed twice.
+
 The dispatcher's counters for the drain (one process, from zero):
 
 | channel | sent | received | deferred (`deferred_cap`) | receives per notification |

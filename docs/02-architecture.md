@@ -50,7 +50,7 @@ Client SDK / REST / gRPC / MCP / CLI / Terraform action
 10. Return `202 Accepted` with `run_id` and notification ids. Never call vendors inline.
 
 ## Dispatch pipeline (ADR-004)
-**Queues.** One SQS standard queue per channel (`notifex-{env}-dispatch-{channel}`), each with a DLQ. `MessageGroupId = tenant_id` enables SQS fair queues: a noisy tenant's backlog doesn't raise dwell time for others. Separate queues per channel isolate slow vendors. Within a task, a per-tenant concurrency cap per channel (half the pool by default, the `dispatch_concurrency` quota to override) keeps one tenant's slow sends from holding every handler; a delivery over the cap is republished unchanged after 1–3 s (ADR-019 §3).
+**Queues.** One SQS standard queue per channel (`notifex-{env}-dispatch-{channel}`), each with a DLQ. `MessageGroupId = tenant_id` enables SQS fair queues: a noisy tenant's backlog doesn't raise dwell time for others. Separate queues per channel isolate slow vendors. Within a task, an operator can cap how many handlers one tenant holds per channel (the `dispatch_concurrency` quota; off by default, so a tenant may use the whole pool); a delivery over a set cap is republished unchanged after 1–3 s (ADR-019 §3).
 
 **Envelope (IDs only, versioned):** `{v, tenant_id, run_id, notification_id, channel, attempt, enqueued_at, traceparent}`. No payload/PII, ever.
 
@@ -99,7 +99,7 @@ type VendorClient interface { /* per-channel vendor call */ }
 ## Multi-tenancy
 - Shared schema, `tenant_id` on every tenant-owned table; ent privacy rules + store layer enforce scoping. Postgres Row-Level Security as defense in depth (ADR-019 slice 4): the api and dispatcher connect as a `notifex_app` login, and every scoped statement runs in a transaction that sets `app.tenant_id`; a missing scope raises. Named cross-tenant paths (`tenantscope.Bypass`) use a separate `notifex_system` pool.
 - Per-tenant: quotas, rate limits, platform-SMS daily limit, brand, policy, credentials, payload retention (1–7 days), data encryption key.
-- **Fairness:** SQS fair queues within each channel queue; per-tenant concurrency caps in the consumer as a second line; separate queues per channel.
+- **Fairness:** SQS fair queues within each channel queue; an optional per-tenant concurrency cap in the consumer, off by default and set per tenant by an operator (ADR-019 §3); separate queues per channel.
 - **Brand injection:** renderer exposes `{{brand.*}}` (display_name, logo_url, colors, email from_name, footer_text, legal_text, support_url) merged field by field from tenant → application override. Email layouts wrap content with brand automatically unless the template sets `layout: none` (ADR-012).
 - **Policy engine:** pure function `Evaluate(policy, notification, now) → Allow | Defer(until) | Deny(reason)`.
 - Platform operator has a separate auth realm and access path; every access is audited.

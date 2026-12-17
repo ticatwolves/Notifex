@@ -60,7 +60,7 @@ Define from beta forecasts, then multiply:
 |---|---|---|---|
 | **Smoke** | 50 triggers/s (arrival rate) for 1 min, local stack with the mock vendor, then SES delivery receipts replayed onto the receipts queue (`cmd/devreceipts`): `make load-smoke` | Script sanity, end-to-end correctness including receipts, CI gate | 0 errors, accept p99 within SLO, every notification `sent`/`delivered`, every platform email `delivered` by its receipt, every billable notification has exactly one usage record (`k6/verify.sql`) |
 | **Pipeline** | steady rate end to end on the local stack: `make load-pipeline` (50/s, 2 min) | Outbox publish lag, dispatch lag and throughput, counter deltas (`k6/pipeline.sql`, `k6/metrics.sh`) | As smoke; outbox p99 < 1 s; dispatch lag p99 within SLO; baseline in docs/perf |
-| **Dispatch drain** | backlog built with the dispatcher stopped, then started: `make load-drain` (80/s, 1 min) | Dispatch capacity independent of the accept rate; deferral churn under the per-tenant cap | Every notification sent once; drain rate recorded against the baseline |
+| **Dispatch drain** | backlog built with the dispatcher stopped, then started: `make load-drain` (80/s, 1 min) | Dispatch capacity independent of the accept rate; no deferrals with the per-tenant cap off (the default) | Every notification sent once; drain rate recorded against the baseline |
 | **Load** | ramp to expected peak, hold 30 min | Validate SLOs at normal peak | All SLOs met |
 | **Stress** | step up 25% every 10 min until failure | Find limits and failure mode | Degrades gracefully: 429s/backpressure, no data loss, no crash loops |
 | **Spike** | 0 → 10× in 30 s, hold 5 min, drop | Burst absorption and autoscale response | Accept errors < 0.1%; queue age returns to SLO within target time |
@@ -91,7 +91,7 @@ Define from beta forecasts, then multiply:
 2. Connection pool saturation (API + workers + relay): PgBouncer; right-size pools.
 3. `dispatch_outbox` churn: relay batch size, delete strategy, autovacuum settings.
 4. WAL/IO from timeline events: batch event writes, daily partitions.
-5. Vendor rate limits: per-vendor token buckets and per-tenant concurrency caps.
+5. Vendor rate limits: per-vendor token buckets; an operator-set per-tenant concurrency cap (off by default, ADR-019 §3).
 6. Dashboard queries: rollup tables, read replica.
 
 **Decision rule for Kafka:** not a throughput question at our scale (SQS standard is effectively unlimited). Revisit Kafka only for new requirements, such as ordered per-tenant event streams to customers or analytics fan-out. Record in an ADR.
