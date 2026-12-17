@@ -8,7 +8,7 @@
 // (TRIGGER_RATE_PER_MINUTE, default 6000/min per task), so 429s mean a bug.
 import http from 'k6/http';
 import { check } from 'k6';
-import { uuid4 } from './lib.js';
+import { recipient, uuid4 } from './lib.js';
 
 const BASE = __ENV.BASE_URL || 'http://localhost:8080';
 const KEYS = (__ENV.API_KEYS || 'test_key').split(',');
@@ -43,7 +43,7 @@ export default function () {
   const key = KEYS[Math.floor(Math.random() * KEYS.length)];
   const body = JSON.stringify({
     workflow: WORKFLOW,
-    recipients: [{ id: `r${__VU}-${__ITER}`, email: `user${__VU}@example.test`, phone: '+919876543210' }],
+    recipients: [recipient(`r${__VU}-${__ITER}`, `user${__VU}@example.test`)],
     payload: { order_id: `A${__VU}-${__ITER}`, tracking_url: 'https://example.test/t/1' },
   });
   const res = http.post(`${BASE}/v1/trigger`, body, {
