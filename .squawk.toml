@@ -6,6 +6,8 @@ pg_version = "18.0"
 # partial schema (internal/db TestMigrationFileIsAtomic). Telling squawk this
 # lets it recognise indexes on tables created in the same file, which need no
 # CONCURRENTLY; require-concurrent-index-creation stays on for everything else.
+# An index on an existing table goes in its own `-- notifex:no-transaction`
+# file, which cmd/migrate runs outside a transaction (ADR-019 slice 7).
 assume_in_transaction = true
 
 excluded_rules = [

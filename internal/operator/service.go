@@ -22,6 +22,14 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
+// quotaDispatchConcurrency mirrors worker.QuotaDispatchConcurrency (the
+// operator package does not import the dispatcher); maxDispatchConcurrency
+// mirrors the DISPATCH_CONCURRENCY bound.
+const (
+	quotaDispatchConcurrency = "dispatch_concurrency"
+	maxDispatchConcurrency   = 500
+)
+
 // ErrReasonRequired means an operator change was submitted without a reason.
 var ErrReasonRequired = errors.New("operator: a reason is required for tenant changes")
 
@@ -342,6 +350,11 @@ func (s *Service) UpdateTenant(ctx context.Context, p Principal, tid store.Tenan
 	for k, v := range patch.Quotas {
 		if v < 0 || k == "" {
 			return store.Tenant{}, fmt.Errorf("%w: quotas must be non-negative", store.ErrInvalid)
+		}
+		// dispatch_concurrency: handlers per channel per task (ADR-019 §3);
+		// 0 means the default, values above a task's pool are clamped.
+		if k == quotaDispatchConcurrency && v > maxDispatchConcurrency {
+			return store.Tenant{}, fmt.Errorf("%w: quotas.%s must be within [0, %d]", store.ErrInvalid, k, maxDispatchConcurrency)
 		}
 	}
 	var t store.Tenant

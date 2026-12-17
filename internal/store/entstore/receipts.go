@@ -2,24 +2,24 @@ package entstore
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
-	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/vendorevent"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // ---- vendor events (ADR-015 §1)
 
-type vendorEvents struct{ c *ent.Client }
+type vendorEvents struct{ c client }
 
 const vendorEventCols = `id, tenant_id, provider, vendor_event_id, notification_id, type, code, occurred_at, state, attempts, received_at`
 
-func scanVendorEvents(rows *sql.Rows) ([]store.VendorEvent, error) {
+func scanVendorEvents(rows *entsql.Rows) ([]store.VendorEvent, error) {
 	defer func() { _ = rows.Close() }()
 	var out []store.VendorEvent
 	for rows.Next() {
@@ -39,6 +39,7 @@ func scanVendorEvents(rows *sql.Rows) ([]store.VendorEvent, error) {
 }
 
 func (s vendorEvents) Insert(ctx context.Context, tid store.TenantID, e store.VendorEvent) (bool, error) {
+	ctx = scoped(ctx, tid)
 	if e.ID == uuid.Nil {
 		e.ID = uuid.Must(uuid.NewV7())
 	}
@@ -61,6 +62,7 @@ func (s vendorEvents) Insert(ctx context.Context, tid store.TenantID, e store.Ve
 }
 
 func (s vendorEvents) LockParked(ctx context.Context, tid store.TenantID, id uuid.UUID) (bool, error) {
+	ctx = scoped(ctx, tid)
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT id FROM vendor_events WHERE tenant_id = $1 AND id = $2 AND state = 'parked' FOR UPDATE SKIP LOCKED`, tid.UUID(), id)
 	if err != nil {
@@ -87,6 +89,7 @@ func (s vendorEvents) SetState(ctx context.Context, tid store.TenantID, id uuid.
 }
 
 func (s vendorEvents) Parked(ctx context.Context, since time.Time, limit int) ([]store.VendorEvent, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT `+vendorEventCols+` FROM vendor_events WHERE state = 'parked' AND received_at >= $1 ORDER BY received_at LIMIT $2`, since, limit)
 	if err != nil {
@@ -100,6 +103,7 @@ func (s vendorEvents) Parked(ctx context.Context, since time.Time, limit int) ([
 }
 
 func (s vendorEvents) DropParkedBefore(ctx context.Context, t, now time.Time, limit int) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx,
 		`UPDATE vendor_events SET state = 'dropped', updated_at = $2
 		 WHERE id IN (SELECT id FROM vendor_events WHERE state = 'parked' AND received_at < $1 ORDER BY received_at LIMIT $3)`, t, now, limit)
@@ -111,6 +115,7 @@ func (s vendorEvents) DropParkedBefore(ctx context.Context, t, now time.Time, li
 }
 
 func (s vendorEvents) DeleteBefore(ctx context.Context, t time.Time, limit int) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx,
 		`DELETE FROM vendor_events WHERE id IN (SELECT id FROM vendor_events WHERE received_at < $1 ORDER BY received_at LIMIT $2)`, t, limit)
 	if err != nil {
@@ -122,9 +127,10 @@ func (s vendorEvents) DeleteBefore(ctx context.Context, t time.Time, limit int) 
 
 // ---- sender reputation (ADR-015 §6)
 
-type reputation struct{ c *ent.Client }
+type reputation struct{ c client }
 
 func (s reputation) Add(ctx context.Context, tid store.TenantID, channel string, at time.Time, c store.ReputationCounts) error {
+	ctx = scoped(ctx, tid)
 	if c.Sends < 0 || c.Bounces < 0 || c.Complaints < 0 {
 		return fmt.Errorf("reputation.add: negative count: %w", store.ErrInvalid)
 	}
@@ -143,6 +149,7 @@ func (s reputation) Add(ctx context.Context, tid store.TenantID, channel string,
 }
 
 func (s reputation) Window(ctx context.Context, tid store.TenantID, channel string, from, to time.Time) (store.ReputationCounts, error) {
+	ctx = scoped(ctx, tid)
 	var c store.ReputationCounts
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT COALESCE(sum(sends), 0), COALESCE(sum(bounces), 0), COALESCE(sum(complaints), 0)
@@ -164,6 +171,7 @@ func (s reputation) Window(ctx context.Context, tid store.TenantID, channel stri
 }
 
 func (s reputation) Over(ctx context.Context, channel string, from, to time.Time, minSends int) ([]store.TenantReputation, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT tenant_id, sum(sends), sum(bounces), sum(complaints)
 		 FROM sender_reputation WHERE channel = $1 AND hour >= $2 AND hour < $3
@@ -189,6 +197,7 @@ func (s reputation) Over(ctx context.Context, channel string, from, to time.Time
 }
 
 func (s reputation) DeleteBefore(ctx context.Context, t time.Time) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx, `DELETE FROM sender_reputation WHERE hour < $1`, t)
 	if err != nil {
 		return 0, fmt.Errorf("reputation.delete_before: %w", mapErr(err, opDelete))
@@ -200,6 +209,7 @@ func (s reputation) DeleteBefore(ctx context.Context, t time.Time) (int, error) 
 // ---- sweeper work list (ADR-015 §4)
 
 func (s notifications) Unconfirmed(ctx context.Context, createdFrom, createdTo, sentBefore time.Time, limit int) ([]store.NotificationKey, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	// created_at bounds prune partitions; the partial index serves the rest.
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT tenant_id, id, channel, application_id, environment_id, workflow_key FROM notifications

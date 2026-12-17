@@ -4,36 +4,47 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/ticatwolves/notifex/internal/config"
 	"github.com/ticatwolves/notifex/internal/crypto"
+	"github.com/ticatwolves/notifex/internal/crypto/kms"
 )
 
-// KeyProvider wraps tenant DEKs: the local master key in local runs; KMS
-// (Phase 8) everywhere else. Until KMS exists, deployed environments get a
-// provider that refuses every key operation, so tenant creation (and any
-// decrypt) fails there while the rest of the service keeps working. Never
-// fall back to the local key.
-func KeyProvider(rt *Runtime) (crypto.KeyProvider, error) {
-	if rt.Config.Deployed() {
-		rt.Logger.Warn("no KMS KeyProvider yet (Phase 8): tenant keys are unavailable in this environment")
-		return noKMS{}, nil
+// KeyProvider wraps tenant DEKs for a service (see NewKeyProvider).
+func KeyProvider(ctx context.Context, rt *Runtime) (crypto.KeyProvider, error) {
+	return NewKeyProvider(ctx, rt.Config, rt.Logger)
+}
+
+// NewKeyProvider returns the local master key provider in local runs and the
+// KMS provider everywhere else (ADR-019 §4). A deployed environment without
+// NOTIFEX_KMS_KEY_ID refuses to start; it never falls back to a local key.
+func NewKeyProvider(ctx context.Context, cfg config.Config, log *slog.Logger) (crypto.KeyProvider, error) {
+	if !cfg.Deployed() {
+		if cfg.KMSKeyID != "" {
+			return newKMS(ctx, cfg, log)
+		}
+		kp, err := crypto.NewLocalFromBase64(cfg.LocalMasterKey)
+		if err != nil {
+			return nil, fmt.Errorf("NOTIFEX_LOCAL_MASTER_KEY: %w", err)
+		}
+		return kp, nil
 	}
-	kp, err := crypto.NewLocalFromBase64(rt.Config.LocalMasterKey)
+	if cfg.KMSKeyID == "" {
+		return nil, errors.New("NOTIFEX_KMS_KEY_ID is required outside local: tenant keys are wrapped by KMS")
+	}
+	return newKMS(ctx, cfg, log)
+}
+
+func newKMS(ctx context.Context, cfg config.Config, log *slog.Logger) (crypto.KeyProvider, error) {
+	c, err := kms.NewClient(ctx, cfg.AWSRegion, cfg.KMSEndpoint)
 	if err != nil {
-		return nil, fmt.Errorf("NOTIFEX_LOCAL_MASTER_KEY: %w", err)
+		return nil, err
 	}
-	return kp, nil
-}
-
-// noKMS refuses every key operation (deployed environments before Phase 8).
-type noKMS struct{}
-
-var errNoKMS = errors.New("tenant encryption keys are unavailable: KMS KeyProvider not configured (Phase 8)")
-
-func (noKMS) GenerateDataKey(context.Context, crypto.EncryptionContext) (crypto.DataKey, error) {
-	return crypto.DataKey{}, errNoKMS
-}
-
-func (noKMS) Unwrap(context.Context, []byte, string, crypto.EncryptionContext) ([]byte, error) {
-	return nil, errNoKMS
+	p, err := kms.New(ctx, c, cfg.KMSKeyID, cfg.KMSPreviousKeyARNs...)
+	if err != nil {
+		return nil, fmt.Errorf("NOTIFEX_KMS_KEY_ID: %w", err)
+	}
+	log.InfoContext(ctx, "tenant keys wrapped by KMS", slog.String("kms_key_arn", p.KeyARN()))
+	return p, nil
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/ticatwolves/notifex/ent/run"
 	"github.com/ticatwolves/notifex/ent/scheduleddispatch"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // uuidTime is a UUIDv7's embedded millisecond timestamp: the partition key
@@ -35,7 +36,7 @@ func uuidTime(id uuid.UUID) (time.Time, error) {
 }
 
 // queryOne scans the single row of a raw query into dst (sql.ErrNoRows if none).
-func queryOne(ctx context.Context, c *ent.Client, dst any, query string, args ...any) error {
+func queryOne(ctx context.Context, c client, dst any, query string, args ...any) error {
 	rows, err := c.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("query: %w", err)
@@ -63,9 +64,10 @@ func day(t time.Time) time.Time {
 
 // ---- snapshots
 
-type snapshots struct{ c *ent.Client }
+type snapshots struct{ c client }
 
 func (s snapshots) Put(ctx context.Context, tid store.TenantID, hash []byte, doc map[string]any, now time.Time) error {
+	ctx = scoped(ctx, tid)
 	if len(hash) == 0 {
 		return invalid("snapshot hash is required")
 	}
@@ -95,7 +97,7 @@ func (s snapshots) Get(ctx context.Context, tid store.TenantID, hash []byte) (st
 
 // ---- runs
 
-type runs struct{ c *ent.Client }
+type runs struct{ c client }
 
 func toRun(r *ent.Run) store.Run {
 	var payload []byte
@@ -175,7 +177,7 @@ func (s runs) SetStatus(ctx context.Context, tid store.TenantID, id uuid.UUID, s
 
 // ---- notifications
 
-type notifications struct{ c *ent.Client }
+type notifications struct{ c client }
 
 func toNotification(r *ent.Notification) store.Notification {
 	deref := func(b *[]byte) []byte {
@@ -354,7 +356,7 @@ func (s notifications) Update(ctx context.Context, tid store.TenantID, id uuid.U
 
 // ---- events
 
-type events struct{ c *ent.Client }
+type events struct{ c client }
 
 func (s events) Append(ctx context.Context, tid store.TenantID, evs []store.NotificationEvent) error {
 	if len(evs) == 0 {
@@ -463,7 +465,7 @@ func (s events) List(ctx context.Context, tid store.TenantID, notificationID uui
 
 // ---- outbox (cross-tenant methods use raw SQL with explicit columns)
 
-type outbox struct{ c *ent.Client }
+type outbox struct{ c client }
 
 func (s outbox) Enqueue(ctx context.Context, tid store.TenantID, msgs []store.OutboxMessage, now time.Time) ([]int64, error) {
 	if len(msgs) == 0 {
@@ -495,7 +497,7 @@ func (s outbox) Enqueue(ctx context.Context, tid store.TenantID, msgs []store.Ou
 
 const outboxCols = `id, tenant_id, notification_id, run_id, channel, delay_s, attempt, traceparent, created_at`
 
-func scanOutbox(rows *sql.Rows) ([]store.OutboxMessage, error) {
+func scanOutbox(rows *entsql.Rows) ([]store.OutboxMessage, error) {
 	defer func() { _ = rows.Close() }()
 	var out []store.OutboxMessage
 	for rows.Next() {
@@ -514,6 +516,7 @@ func scanOutbox(rows *sql.Rows) ([]store.OutboxMessage, error) {
 }
 
 func (s outbox) ClaimUnpublished(ctx context.Context, limit int) ([]store.OutboxMessage, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	rows, err := s.c.QueryContext(ctx,
 		`SELECT `+outboxCols+` FROM dispatch_outbox WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, limit)
 	if err != nil {
@@ -527,6 +530,7 @@ func (s outbox) ClaimUnpublished(ctx context.Context, limit int) ([]store.Outbox
 }
 
 func (s outbox) MarkPublished(ctx context.Context, ids []int64, now time.Time) error {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	if len(ids) == 0 {
 		return nil
 	}
@@ -537,6 +541,7 @@ func (s outbox) MarkPublished(ctx context.Context, ids []int64, now time.Time) e
 }
 
 func (s outbox) DeletePublishedBefore(ctx context.Context, t time.Time, limit int) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx,
 		`DELETE FROM dispatch_outbox WHERE id IN (SELECT id FROM dispatch_outbox WHERE published_at < $1 ORDER BY published_at LIMIT $2)`, t, limit)
 	if err != nil {
@@ -547,6 +552,7 @@ func (s outbox) DeletePublishedBefore(ctx context.Context, t time.Time, limit in
 }
 
 func (s outbox) OldestUnpublished(ctx context.Context) (time.Time, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	var t sql.NullTime
 	if err := queryOne(ctx, s.c, &t, `SELECT min(created_at) FROM dispatch_outbox WHERE published_at IS NULL`); err != nil {
 		return time.Time{}, fmt.Errorf("outbox.oldest: %w", mapErr(err, opRead))
@@ -556,7 +562,7 @@ func (s outbox) OldestUnpublished(ctx context.Context) (time.Time, error) {
 
 // ---- scheduled dispatch
 
-type scheduled struct{ c *ent.Client }
+type scheduled struct{ c client }
 
 func (s scheduled) Add(ctx context.Context, tid store.TenantID, msgs []store.ScheduledMessage, now time.Time) error {
 	if len(msgs) == 0 {
@@ -583,6 +589,7 @@ func (s scheduled) Add(ctx context.Context, tid store.TenantID, msgs []store.Sch
 }
 
 func (s scheduled) TakeDue(ctx context.Context, now time.Time, limit int) ([]store.ScheduledMessage, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	rows, err := s.c.QueryContext(ctx,
 		`DELETE FROM scheduled_dispatch WHERE id IN (
 		   SELECT id FROM scheduled_dispatch WHERE due_at <= $1 ORDER BY due_at LIMIT $2 FOR UPDATE SKIP LOCKED)
@@ -609,7 +616,7 @@ func (s scheduled) TakeDue(ctx context.Context, now time.Time, limit int) ([]sto
 
 // ---- idempotency
 
-type idempotency struct{ c *ent.Client }
+type idempotency struct{ c client }
 
 func (s idempotency) Insert(ctx context.Context, tid store.TenantID, r store.IdempotencyRecord, now time.Time) error {
 	_, err := s.c.IdempotencyRecord.Create().SetTenantID(tid.UUID()).SetKey(r.Key).SetRequestHash(r.RequestHash).
@@ -631,6 +638,7 @@ func (s idempotency) Get(ctx context.Context, tid store.TenantID, key string, no
 }
 
 func (s idempotency) DeleteExpired(ctx context.Context, now time.Time, limit int) (int, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	res, err := s.c.ExecContext(ctx,
 		`DELETE FROM idempotency_records WHERE id IN (SELECT id FROM idempotency_records WHERE expires_at <= $1 LIMIT $2)`, now, limit)
 	if err != nil {
@@ -642,9 +650,9 @@ func (s idempotency) DeleteExpired(ctx context.Context, now time.Time, limit int
 
 // ---- SMS limits (atomic conditional increments)
 
-type smsLimits struct{ c *ent.Client }
+type smsLimits struct{ c client }
 
-func reserve(ctx context.Context, c *ent.Client, table, keyCols string, keyArgs []any, n, limit int) (bool, error) {
+func reserve(ctx context.Context, c client, table, keyCols string, keyArgs []any, n, limit int) (bool, error) {
 	if n <= 0 {
 		return true, nil
 	}
@@ -679,7 +687,7 @@ func reserve(ctx context.Context, c *ent.Client, table, keyCols string, keyArgs 
 	return rows == 1, nil
 }
 
-func release(ctx context.Context, c *ent.Client, table, keyCols string, keyArgs []any, n int) error {
+func release(ctx context.Context, c client, table, keyCols string, keyArgs []any, n int) error {
 	where := ""
 	args := []any{n}
 	for i, col := range splitCols(keyCols) {
@@ -708,6 +716,7 @@ func splitCols(s string) []string {
 }
 
 func (s smsLimits) Reserve(ctx context.Context, tid store.TenantID, d time.Time, n, limit int) (bool, error) {
+	ctx = scoped(ctx, tid)
 	ok, err := reserve(ctx, s.c, "platform_sms_usage", "tenant_id, day", []any{tid.UUID(), day(d)}, n, limit)
 	if err != nil {
 		return false, fmt.Errorf("sms.reserve: %w", err)
@@ -716,6 +725,7 @@ func (s smsLimits) Reserve(ctx context.Context, tid store.TenantID, d time.Time,
 }
 
 func (s smsLimits) Release(ctx context.Context, tid store.TenantID, d time.Time, n int) error {
+	ctx = scoped(ctx, tid)
 	if err := release(ctx, s.c, "platform_sms_usage", "tenant_id, day", []any{tid.UUID(), day(d)}, n); err != nil {
 		return fmt.Errorf("sms.release: %w", err)
 	}
@@ -738,6 +748,7 @@ func (s smsLimits) ReleasePlatform(ctx context.Context, d time.Time, n int) erro
 }
 
 func (s smsLimits) Count(ctx context.Context, tid store.TenantID, d time.Time) (int, error) {
+	ctx = scoped(ctx, tid)
 	var n sql.NullInt64
 	if err := queryOne(ctx, s.c, &n, `SELECT count FROM platform_sms_usage WHERE tenant_id = $1 AND day = $2`, tid.UUID(), day(d)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -750,9 +761,10 @@ func (s smsLimits) Count(ctx context.Context, tid store.TenantID, d time.Time) (
 
 // ---- usage records
 
-type usage struct{ c *ent.Client }
+type usage struct{ c client }
 
 func (s usage) Record(ctx context.Context, tid store.TenantID, u store.UsageRecord) (bool, error) {
+	ctx = scoped(ctx, tid)
 	res, err := s.c.ExecContext(ctx,
 		`INSERT INTO usage_records (id, tenant_id, notification_id, channel, credential_mode, billing_basis, country, billable_at, unit_price_ref)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (notification_id) DO NOTHING`,
@@ -777,7 +789,7 @@ func (s usage) Count(ctx context.Context, tid store.TenantID) (int, error) {
 
 // ---- leader leases
 
-type leases struct{ c *ent.Client }
+type leases struct{ c client }
 
 func (s leases) Acquire(ctx context.Context, name, holder string, now time.Time, ttl time.Duration) (bool, error) {
 	res, err := s.c.ExecContext(ctx,

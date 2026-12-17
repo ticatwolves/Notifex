@@ -13,10 +13,10 @@ import (
 	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
-type alertRules struct{ c *ent.Client }
+type alertRules struct{ c client }
 
 // AlertRules implements store.Store.
-func (s *Store) AlertRules() store.AlertRuleStore { return alertRules{s.client} }
+func (s *Store) AlertRules() store.AlertRuleStore { return alertRules{s.cli()} }
 
 func toAlertRule(r *ent.AlertRule) store.AlertRule {
 	return store.AlertRule{ID: r.ID, TenantID: store.TenantID(r.TenantID), ApplicationID: r.ApplicationID, Name: r.Name,

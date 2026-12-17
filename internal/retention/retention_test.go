@@ -56,7 +56,7 @@ func newEnv(t *testing.T) *env {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	reg := prometheus.NewRegistry()
 	e := &env{st: st, db: db, kp: kp, svc: retention.New(st, db, quiet, reg), reg: reg, now: time.Now()}
 	e.svc.SetClock(func() time.Time { return e.now })

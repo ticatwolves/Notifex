@@ -71,7 +71,7 @@ func newStack(t *testing.T, triggerLimit *ratelimit.Limiter) stack {
 	_, _ = rand.Read(pepper)
 	hasher, err := auth.NewHasher(base64.StdEncoding.EncodeToString(pepper))
 	require.NoError(t, err)
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	suffix := hex.EncodeToString(mk[:6])
 	seed, err := devseed.Run(ctx, st, kp, hasher, devseed.Options{TenantSlug: "g-" + suffix,
 		OwnerEmail: "o" + suffix + "@example.com", AppKey: "shop", Env: store.EnvDev})

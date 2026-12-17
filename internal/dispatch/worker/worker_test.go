@@ -66,6 +66,7 @@ type h struct {
 	reg    *channel.Registry
 	w      *worker.Worker
 	clk    *clock
+	log    *slog.Logger
 
 	owner tenant.Actor
 	app   store.Application
@@ -75,7 +76,10 @@ type h struct {
 
 func sp(s string) *string { return &s }
 
-func newH(t *testing.T) *h {
+func newH(t *testing.T) *h { t.Helper(); return newHLog(t, quiet) }
+
+// newHLog is newH with every service logging to log.
+func newHLog(t *testing.T, log *slog.Logger) *h {
 	t.Helper()
 	ctx := context.Background()
 	mk := make([]byte, 32)
@@ -83,17 +87,17 @@ func newH(t *testing.T) *h {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
-	ts := tenant.NewService(st, kp, &mail.Recorder{}, quiet, "https://console.test", tenant.DefaultPolicy)
+	st := entstore.New(storetest.Pools(t))
+	ts := tenant.NewService(st, kp, &mail.Recorder{}, log, "https://console.test", tenant.DefaultPolicy)
 	c := crypto.NewCipher(kp, st.Tenants(), crypto.CipherOptions{})
 	cs := credential.NewService(st, c)
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	q := inmem.New()
 	svc := trigger.NewService(st, ts, cs, c, dispatch.OutboxPublisher{Q: q},
-		trigger.Config{RecipientHashKey: key, PlatformSMSDailyCap: 1_000_000}, quiet, nil)
-	x := &h{t: t, st: st, db: db, cipher: c, ten: ts, wf: workflow.NewService(st, ts, quiet), creds: cs, svc: svc, q: q,
-		mock: vendor.NewMock(), reg: channel.NewRegistry(), clk: &clock{t: time.Now()}}
+		trigger.Config{RecipientHashKey: key, PlatformSMSDailyCap: 1_000_000}, log, nil)
+	x := &h{t: t, st: st, db: db, cipher: c, ten: ts, wf: workflow.NewService(st, ts, log), creds: cs, svc: svc, q: q,
+		mock: vendor.NewMock(), reg: channel.NewRegistry(), clk: &clock{t: time.Now()}, log: log}
 	x.mock.RegisterAll(x.reg)
 	x.w = x.newWorker(x.reg, x.clk)
 
@@ -120,7 +124,7 @@ func newH(t *testing.T) *h {
 }
 
 func (x *h) newWorker(reg *channel.Registry, clk *clock) *worker.Worker {
-	w := worker.New(x.st, x.cipher, x.creds, reg, worker.DefaultConfig, quiet, nil)
+	w := worker.New(x.st, x.cipher, x.creds, reg, worker.DefaultConfig, x.log, nil)
 	w.SetClock(clk.now, func() float64 { return 0.5 })
 	return w
 }
@@ -657,7 +661,9 @@ func TestDispatcherOverElasticMQ(t *testing.T) {
 	w := worker.New(x.st, x.cipher, x.creds, x.reg, worker.DefaultConfig, quiet, nil)
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- worker.NewDispatcher(q, w, []string{"email", "sms"}).Start(cctx) }()
+	go func() {
+		done <- worker.NewDispatcher(q, w, []string{"email", "sms"}, worker.NewTenantCaps(10, x.st.Tenants(), quiet)).Start(cctx)
+	}()
 	defer func() { cancel(); require.NoError(t, <-done) }()
 
 	require.Eventually(t, func() bool {

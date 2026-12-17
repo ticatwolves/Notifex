@@ -17,6 +17,32 @@ Goal: prove the platform meets its SLOs under expected, peak, and abusive load, 
 | Data loss | zero accepted notifications lost |
 | Billing correctness | zero duplicate usage records; zero billable notifications without a usage record |
 
+### Where each SLO is measured, and the alarms (ADR-019 slice 9)
+
+| Signal | Measured by | Alarm (docs/runbooks/alerts.md) |
+|---|---|---|
+| Accept latency | the load balancer's `TargetResponseTime` p99, per api target group (REST, gRPC) | page: p99 > 100 ms for 5 min |
+| Accept availability | load balancer: target 5xx ÷ requests, both api target groups | page: > 1% for 5 min; page: 14.4× burn over 1 h; ticket: 6× burn over 6 h |
+| Outbox lag | `notifex_outbox_lag_seconds` (scheduler, via the telemetry sidecar) | page: > 5 s for 5 min |
+| Dispatch lag | SQS `ApproximateAgeOfOldestMessage` per channel queue | ticket: > 30 s for 5 min; page: > 300 s |
+| Data loss, billing correctness | not a live metric: `k6/verify.sql` after every load test and drill | — |
+| Delivery success, timeline freshness, console p95 | not yet alarmed (8b: measured in the staging load tests first) | — |
+
+### Error budget policy
+Accept availability is 99.9% a month: about 43 minutes of 5xx-equivalent
+time. Spending it is decided by the budget, not by opinion:
+
+- **More than 50% spent** in the month: reliability work goes first in the
+  next planning cycle (the burn's cause, its tests, its alarm).
+- **More than 100% spent:** feature releases pause until the month ends or
+  the cause is fixed and verified; only fixes, security patches and
+  reliability work ship. The pause is lifted by the owner, in writing, with
+  the reason.
+- **Every page-worthy burn** (the fast-burn alarm) gets a postmortem
+  (charter §5, Stage 4), whether or not the month's budget ran out.
+- The budget is reviewed weekly, from the slow-burn alarm's history and the
+  dashboard.
+
 ## Environment
 - Production-like stack in ap-south-1 staging: same instance classes (scaled by a known ratio or full-size in a short-lived env), Postgres with realistic data volume (seed ≥ 50M historical notifications across ~90 days of partitions for read-path tests), real network path through the ALB.
 - **Real SQS queues** in the staging account (SQS is cheap and its behavior, including fair queues, must be measured for real). ElasticMQ is for local/CI only.
@@ -33,6 +59,8 @@ Define from beta forecasts, then multiply:
 | Scenario | Shape | Purpose | Pass criteria |
 |---|---|---|---|
 | **Smoke** | 50 triggers/s (arrival rate) for 1 min, local stack with the mock vendor, then SES delivery receipts replayed onto the receipts queue (`cmd/devreceipts`): `make load-smoke` | Script sanity, end-to-end correctness including receipts, CI gate | 0 errors, accept p99 within SLO, every notification `sent`/`delivered`, every platform email `delivered` by its receipt, every billable notification has exactly one usage record (`k6/verify.sql`) |
+| **Pipeline** | steady rate end to end on the local stack: `make load-pipeline` (50/s, 2 min) | Outbox publish lag, dispatch lag and throughput, counter deltas (`k6/pipeline.sql`, `k6/metrics.sh`) | As smoke; outbox p99 < 1 s; dispatch lag p99 within SLO; baseline in docs/perf |
+| **Dispatch drain** | backlog built with the dispatcher stopped, then started: `make load-drain` (80/s, 1 min) | Dispatch capacity independent of the accept rate; deferral churn under the per-tenant cap | Every notification sent once; drain rate recorded against the baseline |
 | **Load** | ramp to expected peak, hold 30 min | Validate SLOs at normal peak | All SLOs met |
 | **Stress** | step up 25% every 10 min until failure | Find limits and failure mode | Degrades gracefully: 429s/backpressure, no data loss, no crash loops |
 | **Spike** | 0 → 10× in 30 s, hold 5 min, drop | Burst absorption and autoscale response | Accept errors < 0.1%; queue age returns to SLO within target time |
@@ -45,7 +73,8 @@ Define from beta forecasts, then multiply:
 | **Duplicate delivery** | inject duplicate SQS messages and visibility-timeout expiry | Claim correctness | Exactly one vendor send per notification (except crash-after-accept); one usage record |
 | **Outbox recovery** | kill API tasks right after commit under load | Relay correctness | Every accepted notification published; outbox lag recovers within 30 s |
 | **Daily SMS limit race** | many concurrent triggers for one tenant near its platform SMS limit | Atomic reservation | Accepted platform SMS count never exceeds the limit |
-| **Failover (pre-launch gate)** | forced RDS Multi-AZ failover; kill dispatcher/API tasks; Spot interruptions | Resilience (ADR-008) | Accept recovers < 2 min; zero lost notifications; zero duplicate billing; SDK retries with same idempotency key succeed |
+| **Failover (pre-launch gate)** | forced RDS Multi-AZ failover; kill dispatcher/API tasks; Spot interruptions. Local version: `make drill-failover` (Postgres restart, SIGKILLed dispatcher and api under load, `k6/failover.js` retrying with the same key); AWS steps: docs/runbooks/drills.md | Resilience (ADR-008) | Accept recovers < 2 min; zero lost notifications; zero duplicate billing; SDK retries with same idempotency key succeed (one run per accepted trigger) |
+| **Restore (stage gate)** | back up and restore into a new database, then check it. Local: `make drill-restore`; RDS point-in-time restore: docs/runbooks/drills.md | Backups are usable, not just present | Same rows per table, schema version not dirty, RLS intact, migrate accepts the copy; restore time recorded |
 | **Idempotency storm** | same key from many clients | Correctness under concurrency | Exactly one run per key |
 | **Retention under load** | purge job + partition drop during peak | Background jobs don't hurt hot path | Accept p99 unchanged; purge keeps up |
 

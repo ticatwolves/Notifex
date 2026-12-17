@@ -32,10 +32,21 @@ type MigrateOptions struct {
 	LockTimeout time.Duration
 	// StatementTimeout caps any single statement (backfills included).
 	StatementTimeout time.Duration
+	// ConcurrentLockTimeout and ConcurrentStatementTimeout bound
+	// no-transaction files (CREATE INDEX CONCURRENTLY). A concurrent build
+	// waits for every transaction already open, so a short lock timeout
+	// would abort it on a busy database; it blocks no writes meanwhile.
+	ConcurrentLockTimeout      time.Duration
+	ConcurrentStatementTimeout time.Duration
 }
 
 // DefaultMigrateOptions are used by cmd/migrate.
-var DefaultMigrateOptions = MigrateOptions{LockTimeout: 5 * time.Second, StatementTimeout: 15 * time.Minute}
+var DefaultMigrateOptions = MigrateOptions{
+	LockTimeout:                5 * time.Second,
+	StatementTimeout:           15 * time.Minute,
+	ConcurrentLockTimeout:      15 * time.Minute,
+	ConcurrentStatementTimeout: 4 * time.Hour,
+}
 
 // MigrateUp applies all pending migrations. It is safe to run concurrently
 // (golang-migrate takes a Postgres advisory lock) and is a no-op when the
@@ -45,10 +56,40 @@ func MigrateUp(ctx context.Context, databaseURL string, log *slog.Logger) (uint,
 	return migrateUp(ctx, databaseURL, migrations.FS, MigrationsTable, DefaultMigrateOptions, log)
 }
 
-// migrateUp applies the migrations in src. Each migration file is sent as a
-// single multi-statement query, which Postgres runs as one implicit
+// migrateUp applies the migrations in src, one file at a time. Each file is
+// sent as a single multi-statement query, which Postgres runs as one implicit
 // transaction: a failing file leaves no partial schema (TestMigrationFileIsAtomic).
+// A no-transaction file (NoTransactionMarker) is run here instead, outside a
+// transaction, and then recorded; a failure leaves the version where it was,
+// not dirty, because the statement is safe to repeat.
 func migrateUp(ctx context.Context, databaseURL string, src fs.FS, table string, opts MigrateOptions, log *slog.Logger) (uint, error) {
+	versions, noTx, err := plan(src)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := migrateDSN(databaseURL, table, opts); err != nil {
+		return 0, err
+	}
+	// One session for the run: it holds the migrators' lock and runs
+	// no-transaction statements (with the same role as the migrator). The
+	// lock is taken before golang-migrate connects, because constructing it
+	// takes golang-migrate's own lock; the other order deadlocks.
+	pool, err := Open(ctx, databaseURL, PoolConfig{MaxOpen: 1})
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = pool.Close() }()
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("migration session: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := takeMigrationLock(ctx, conn, lockKey(table)); err != nil {
+		return 0, err
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, lockKey(table))
+	}()
 	m, err := newMigrator(databaseURL, src, table, opts)
 	if err != nil {
 		return 0, err
@@ -65,8 +106,25 @@ func migrateUp(ctx context.Context, databaseURL string, src fs.FS, table string,
 	if dirty {
 		return from, fmt.Errorf("database is dirty at version %d: inspect and fix manually", from)
 	}
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return 0, fmt.Errorf("migrate up: %w", err)
+	cur, hasCur := from, err == nil
+	for _, v := range versions {
+		if hasCur && v <= cur {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return cur, fmt.Errorf("migrate up: %w", err)
+		}
+		if st, ok := noTx[v]; ok {
+			if err := runConcurrent(ctx, conn, st, opts, log); err != nil {
+				return cur, fmt.Errorf("migrate up: version %d: %w", v, err)
+			}
+			if err := m.Force(int(v)); err != nil {
+				return cur, fmt.Errorf("migrate up: record version %d: %w", v, err)
+			}
+		} else if err := m.Steps(1); err != nil {
+			return cur, fmt.Errorf("migrate up: version %d: %w", v, err)
+		}
+		cur, hasCur = v, true
 	}
 	to, _, err := m.Version()
 	if err != nil {

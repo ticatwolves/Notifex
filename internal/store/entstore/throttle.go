@@ -11,7 +11,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type throttle struct{ c *ent.Client }
+type throttle struct{ c client }
 
 func (t throttle) BlockedUntil(ctx context.Context, key string, now time.Time) (time.Time, error) {
 	row, err := t.c.AuthThrottle.Query().Where(auththrottle.ID(key)).Only(ctx)

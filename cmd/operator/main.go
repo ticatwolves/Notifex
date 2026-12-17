@@ -23,11 +23,8 @@ import (
 	"github.com/ticatwolves/notifex/internal/app"
 	"github.com/ticatwolves/notifex/internal/auth"
 	"github.com/ticatwolves/notifex/internal/config"
-	"github.com/ticatwolves/notifex/internal/crypto"
-	"github.com/ticatwolves/notifex/internal/db"
 	"github.com/ticatwolves/notifex/internal/observability"
 	"github.com/ticatwolves/notifex/internal/operator"
-	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
 
 func main() { os.Exit(run()) }
@@ -52,25 +49,26 @@ func run() int {
 		return 2
 	}
 	log := observability.NewLogger(cfg, os.Stderr)
-	if cfg.Deployed() {
-		// No KMS KeyProvider until Phase 8, and never the local key outside local.
-		log.Error("operator CLI needs the KMS KeyProvider (Phase 8) outside NOTIFEX_ENV=local")
-		return 2
-	}
-	kp, err := crypto.NewLocalFromBase64(cfg.LocalMasterKey)
-	if err != nil {
-		log.Error("NOTIFEX_LOCAL_MASTER_KEY", slog.Any("error", err))
-		return 2
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	sqlDB, err := db.Open(ctx, cfg.DatabaseURL, db.PoolConfig{})
+	// The local master key locally, KMS everywhere else (ADR-019 §4).
+	kp, err := app.NewKeyProvider(ctx, cfg, log)
+	if err != nil {
+		log.Error("key provider", slog.Any("error", err))
+		return 2
+	}
+	// Row-level security when DATABASE_SYSTEM_URL is set (ADR-019 §5).
+	st, pools, err := app.OpenStore(ctx, cfg)
 	if err != nil {
 		log.Error("open database", slog.Any("error", err))
 		return 1
 	}
-	defer func() { _ = sqlDB.Close() }()
-	svc := operator.NewService(entstore.New(sqlDB), kp, auth.NewPasswordHasher(1), log, operator.DefaultPolicy)
+	defer func() {
+		for _, p := range pools {
+			_ = p.Close()
+		}
+	}()
+	svc := operator.NewService(st, kp, auth.NewPasswordHasher(1), log, operator.DefaultPolicy)
 
 	switch cmd {
 	case "disable":

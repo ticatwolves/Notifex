@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 
@@ -18,13 +17,11 @@ import (
 	"github.com/ticatwolves/notifex/internal/channel/vendor"
 	"github.com/ticatwolves/notifex/internal/credential"
 	"github.com/ticatwolves/notifex/internal/crypto"
-	"github.com/ticatwolves/notifex/internal/db"
 	"github.com/ticatwolves/notifex/internal/dispatch"
 	"github.com/ticatwolves/notifex/internal/dispatch/sqsqueue"
 	"github.com/ticatwolves/notifex/internal/dispatch/worker"
 	"github.com/ticatwolves/notifex/internal/lifecycle"
 	"github.com/ticatwolves/notifex/internal/receipt"
-	"github.com/ticatwolves/notifex/internal/store/entstore"
 )
 
 func main() { os.Exit(app.Main("dispatcher", build)) }
@@ -34,16 +31,11 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		rt.Logger.Warn("DISPATCH_ENABLED is false and RECEIPTS_QUEUE is empty: nothing to run")
 		return nil, nil
 	}
-	if rt.Config.DatabaseURL == "" {
-		return nil, errors.New("DATABASE_URL is required")
-	}
-	sqlDB, err := db.Open(ctx, rt.Config.DatabaseURL, db.PoolConfig{})
+	// Row-level security when DATABASE_SYSTEM_URL is set (ADR-019 §5).
+	st, err := app.Store(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
-	rt.OnShutdown(sqlDB.Close)
-	rt.Health.Register("postgres", sqlDB.PingContext)
-	st := entstore.New(sqlDB)
 	client, err := sqsqueue.NewClient(ctx, rt.Config.AWSRegion, rt.Config.SQSEndpoint)
 	if err != nil {
 		return nil, err
@@ -52,7 +44,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 	if rt.Config.ReceiptsQueue != "" {
 		// Platform SES events (ADR-015 §2). Independent of DISPATCH_ENABLED.
 		comps = append(comps, receipt.NewSESConsumer(
-			sqsqueue.NewRawConsumer(client, rt.Config.ReceiptsQueue, sqsqueue.RawOptions{Log: rt.Logger}),
+			sqsqueue.NewRawConsumer(client, rt.Config.ReceiptsQueue, sqsqueue.RawOptions{Log: rt.Logger, Drain: rt.Config.DispatchDrainTimeout}),
 			receipt.New(st, rt.Logger, rt.Metrics), rt.Logger))
 	}
 	if !rt.Config.DispatchEnabled {
@@ -60,7 +52,7 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 		return comps, nil
 	}
 
-	keys, err := app.KeyProvider(rt)
+	keys, err := app.KeyProvider(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +71,11 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 			AWS: awsCfg, PlatformFrom: rt.Config.PlatformEmailFrom,
 			ConfigurationSet: rt.Config.SESConfigurationSet, EHLOName: rt.Config.SMTPEHLOName,
 			CallbackBase: map[bool]string{true: rt.Config.PublicAPIURL}[rt.Config.CallbacksEnabled],
+			EgressProxy:  rt.Config.EgressProxyAddr,
 		})
+		if rt.Config.EgressProxyAddr == "" {
+			rt.Logger.Warn("EGRESS_PROXY_ADDR not set: third-party sends dial directly (netguard only)")
+		}
 		if rt.Config.PlatformEmailFrom == "" {
 			rt.Logger.Warn("PLATFORM_EMAIL_FROM not set: platform email sends will retry until it is configured")
 		}
@@ -87,8 +83,9 @@ func build(ctx context.Context, rt *app.Runtime) ([]lifecycle.Component, error) 
 
 	q := sqsqueue.New(client, sqsqueue.Options{
 		Prefix: rt.Config.QueuePrefix, FairQueues: rt.Config.SQSFairQueues, Visibility: worker.DefaultConfig.Lease,
-		Concurrency: rt.Config.DispatchConcurrency, Log: rt.Logger, Metrics: rt.Metrics,
+		Concurrency: rt.Config.DispatchConcurrency, Drain: rt.Config.DispatchDrainTimeout, Log: rt.Logger, Metrics: rt.Metrics,
 	})
 	w := worker.New(st, cipher, credential.NewService(st, cipher), reg, worker.DefaultConfig, rt.Logger, rt.Metrics)
-	return append(comps, worker.NewDispatcher(q, w, dispatch.Channels)), nil
+	caps := worker.NewTenantCaps(rt.Config.DispatchConcurrency, st.Tenants(), rt.Logger)
+	return append(comps, worker.NewDispatcher(q, w, dispatch.Channels, caps)), nil
 }

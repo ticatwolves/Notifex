@@ -12,7 +12,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type sessions struct{ c *ent.Client }
+type sessions struct{ c client }
 
 func (s sessions) Create(ctx context.Context, in store.NewSession) (store.Session, error) {
 	if in.UserID == uuid.Nil || len(in.TokenHash) == 0 || !in.AbsoluteExpiresAt.After(in.Now) {

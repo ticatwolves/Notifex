@@ -107,7 +107,7 @@ func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unloc
 func newEnv(t *testing.T) env {
 	t.Helper()
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	svc := receipt.New(st, quiet, nil)
 	c := &clock{t: time.Now()}
 	svc.SetClock(c.now)

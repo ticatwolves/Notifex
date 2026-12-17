@@ -48,8 +48,29 @@ type Config struct {
 
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"20s"`
 
-	// DatabaseURL is the Postgres DSN (required by api, migrate, seed).
+	// DatabaseURL is the Postgres DSN (required by api, migrate, seed). For
+	// the api, dispatcher and operator CLI it is a notifex_app login when
+	// DatabaseSystemURL is set; migrate and the scheduler use the owner.
 	DatabaseURL string `env:"DATABASE_URL"`
+	// DatabaseSystemURL is a notifex_system login. Setting it turns on
+	// row-level security for the api, dispatcher and operator CLI (ADR-019
+	// §5); required for them outside local.
+	DatabaseSystemURL string `env:"DATABASE_SYSTEM_URL"`
+	// DatabasePassword and DatabaseSystemPassword, when set, go into
+	// DATABASE_URL and DATABASE_SYSTEM_URL, so a secret holds only the
+	// password and the URL stays plain task config (ADR-019 slice 5).
+	DatabasePassword       string `env:"DATABASE_PASSWORD"`
+	DatabaseSystemPassword string `env:"DATABASE_SYSTEM_PASSWORD"`
+	// MigrateManageRoles makes `migrate up` manage database roles (ADR-019
+	// slice 5): ensure the group roles, apply migrations as notifex_owner,
+	// then ensure the service logins with the passwords below (Secrets
+	// Manager, injected into the migrate task). Required outside local.
+	MigrateManageRoles bool `env:"MIGRATE_MANAGE_ROLES"`
+	// DBAppLoginPassword, DBSystemLoginPassword and DBSchedulerLoginPassword
+	// are the service logins' passwords, read only by migrate.
+	DBAppLoginPassword       string `env:"DB_APP_LOGIN_PASSWORD"`
+	DBSystemLoginPassword    string `env:"DB_SYSTEM_LOGIN_PASSWORD"`
+	DBSchedulerLoginPassword string `env:"DB_SCHEDULER_LOGIN_PASSWORD"`
 
 	// APIKeyPepper is the base64 HMAC key for stored API key hashes (>= 32
 	// bytes). Secrets Manager in AWS. Rotating it invalidates every key.
@@ -57,6 +78,15 @@ type Config struct {
 	// LocalMasterKey is the base64 32-byte master key for the local
 	// KeyProvider. Local only; deployed environments use KMS.
 	LocalMasterKey string `env:"NOTIFEX_LOCAL_MASTER_KEY"`
+	// KMSKeyID is the tenant-data CMK (key ARN, key id or alias) that wraps
+	// tenant DEKs in deployed environments (ADR-019 §4). Required there.
+	KMSKeyID string `env:"NOTIFEX_KMS_KEY_ID"`
+	// KMSPreviousKeyARNs are key ARNs of earlier tenant-data CMKs whose DEKs
+	// must still unwrap during a CMK migration (comma-separated).
+	KMSPreviousKeyARNs []string `env:"NOTIFEX_KMS_PREVIOUS_KEY_ARNS" envSeparator:","`
+	// KMSEndpoint overrides the KMS endpoint (local-kms in tests). Refused
+	// when deployed.
+	KMSEndpoint string `env:"KMS_ENDPOINT"`
 	// RecipientHashKey is the base64 HMAC key (>= 32 bytes) for
 	// notifications.recipient_hash (ADR-014 §4). Separate from the API key
 	// pepper so the two rotate independently.
@@ -90,6 +120,10 @@ type Config struct {
 
 	// TrustedProxies are CIDRs whose X-Forwarded-For is believed (the ALB).
 	TrustedProxies []string `env:"TRUSTED_PROXIES" envSeparator:","`
+	// TrustClientIPHeader takes the client address from X-Notifex-Client-IP,
+	// which CloudFront sets on every request (ADR-019 slice 6). Only safe
+	// where nothing but CloudFront (and the web tier) reaches the api.
+	TrustClientIPHeader bool `env:"TRUST_CLIENT_IP_HEADER"`
 
 	AWSRegion string `env:"AWS_REGION" envDefault:"ap-south-1"`
 	// SQSEndpoint overrides the SQS endpoint (ElasticMQ locally). Empty in AWS.
@@ -105,6 +139,14 @@ type Config struct {
 	// default, refused outside local) or "live" (real vendors; default
 	// when deployed).
 	DispatchVendors string `env:"DISPATCH_VENDORS"`
+	// EgressProxyAddr is the egress proxy (host:port) the dispatcher tunnels
+	// every third-party connection through (ADR-019 slice 6). Required for
+	// a deployed dispatcher with live vendors.
+	EgressProxyAddr string `env:"EGRESS_PROXY_ADDR"`
+	// Egress proxy service settings (cmd/egress).
+	EgressListenAddr  string        `env:"EGRESS_LISTEN_ADDR" envDefault:":3128"`
+	EgressMaxConns    int           `env:"EGRESS_MAX_CONNS" envDefault:"1024"`
+	EgressIdleTimeout time.Duration `env:"EGRESS_IDLE_TIMEOUT" envDefault:"60s"`
 	// PlatformEmailFrom is the platform email sender (a verified SES
 	// identity). Required for a deployed dispatcher with dispatch enabled.
 	PlatformEmailFrom string `env:"PLATFORM_EMAIL_FROM"`
@@ -141,6 +183,10 @@ type Config struct {
 	AlertsEnabled bool `env:"ALERTS_ENABLED" envDefault:"false"`
 	// DispatchConcurrency is the in-flight handlers per channel per task.
 	DispatchConcurrency int `env:"DISPATCH_CONCURRENCY" envDefault:"10"`
+	// DispatchDrainTimeout is how long running handlers get to finish after
+	// SIGTERM before their context is cancelled (ADR-019 §2). The ECS
+	// stopTimeout must exceed it.
+	DispatchDrainTimeout time.Duration `env:"DISPATCH_DRAIN_TIMEOUT" envDefault:"30s"`
 
 	// Tracing: OTEL_EXPORTER_OTLP_ENDPOINT and friends are read by the OTel SDK
 	// directly. We only read it here to decide whether to install an exporter.
@@ -175,6 +221,13 @@ func Load(service, version string) (Config, error) {
 	if cfg.QueuePrefix == "" {
 		cfg.QueuePrefix = "notifex-" + cfg.Env + "-dispatch-"
 	}
+	if cfg.DatabaseURL, err = withPassword(cfg.DatabaseURL, cfg.DatabasePassword, "DATABASE_URL"); err != nil {
+		return Config{}, err
+	}
+	if cfg.DatabaseSystemURL, err = withPassword(cfg.DatabaseSystemURL, cfg.DatabaseSystemPassword, "DATABASE_SYSTEM_URL"); err != nil {
+		return Config{}, err
+	}
+	cfg.DatabasePassword, cfg.DatabaseSystemPassword = "", ""
 	if !cfg.Deployed() {
 		if cfg.APIKeyPepper == "" {
 			cfg.APIKeyPepper = LocalDevAPIKeyPepper
@@ -222,8 +275,14 @@ func (c Config) Validate() error {
 	if c.Deployed() && c.LocalMasterKey != "" {
 		errs = append(errs, errors.New("NOTIFEX_LOCAL_MASTER_KEY must not be set outside local (use KMS)"))
 	}
+	if c.Deployed() && c.KMSEndpoint != "" {
+		errs = append(errs, errors.New("KMS_ENDPOINT must not be set outside local"))
+	}
 	if c.DispatchConcurrency < 1 || c.DispatchConcurrency > 500 {
 		errs = append(errs, fmt.Errorf("DISPATCH_CONCURRENCY %d: must be within [1, 500]", c.DispatchConcurrency))
+	}
+	if c.DispatchDrainTimeout < time.Second || c.DispatchDrainTimeout > 100*time.Second {
+		errs = append(errs, fmt.Errorf("DISPATCH_DRAIN_TIMEOUT %s: must be within [1s, 100s] (Fargate's stopTimeout is at most 120 s)", c.DispatchDrainTimeout))
 	}
 	if c.CallbacksEnabled {
 		u, err := url.Parse(c.PublicAPIURL)
@@ -247,6 +306,20 @@ func (c Config) Validate() error {
 		if a, err := mail.ParseAddress(c.PlatformEmailFrom); err != nil || a.Address != c.PlatformEmailFrom {
 			errs = append(errs, errors.New("PLATFORM_EMAIL_FROM must be a plain email address"))
 		}
+	}
+	if c.EgressProxyAddr != "" {
+		if _, port, err := net.SplitHostPort(c.EgressProxyAddr); err != nil || port == "" {
+			errs = append(errs, errors.New("EGRESS_PROXY_ADDR must be host:port"))
+		}
+	}
+	if c.Deployed() && c.Service == "dispatcher" && c.DispatchVendors == "live" && c.EgressProxyAddr == "" {
+		errs = append(errs, errors.New("EGRESS_PROXY_ADDR is required for a deployed dispatcher (threat model R3)"))
+	}
+	if c.EgressMaxConns < 1 || c.EgressMaxConns > 65536 {
+		errs = append(errs, fmt.Errorf("EGRESS_MAX_CONNS %d: must be within [1, 65536]", c.EgressMaxConns))
+	}
+	if c.EgressIdleTimeout < time.Second || c.EgressIdleTimeout > 10*time.Minute {
+		errs = append(errs, fmt.Errorf("EGRESS_IDLE_TIMEOUT %s: must be within [1s, 10m]", c.EgressIdleTimeout))
 	}
 	if c.Deployed() && c.Service == "dispatcher" && c.DispatchEnabled && c.PlatformEmailFrom == "" {
 		errs = append(errs, errors.New("PLATFORM_EMAIL_FROM is required for a deployed dispatcher"))
@@ -279,3 +352,26 @@ func (c Config) Validate() error {
 
 // Deployed reports whether this process runs in a shared AWS environment.
 func (c Config) Deployed() bool { return c.Env != EnvLocal }
+
+// withPassword sets password on a postgres URL. A URL that already carries
+// one is refused, so the two can't silently disagree.
+func withPassword(dsn, password, name string) (string, error) {
+	if password == "" {
+		return dsn, nil
+	}
+	if dsn == "" {
+		return "", fmt.Errorf("%s is required when its password is set", name)
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return "", fmt.Errorf("%s: not a URL", name) // the parse error can quote the URL
+	}
+	if u.User == nil || u.User.Username() == "" {
+		return "", fmt.Errorf("%s: a user is required when its password is set separately", name)
+	}
+	if _, has := u.User.Password(); has {
+		return "", fmt.Errorf("%s already has a password; set it in one place", name)
+	}
+	u.User = url.UserPassword(u.User.Username(), password)
+	return u.String(), nil
+}

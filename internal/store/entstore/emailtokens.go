@@ -7,12 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/emailtoken"
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type emailTokens struct{ c *ent.Client }
+type emailTokens struct{ c client }
 
 func (e emailTokens) Create(ctx context.Context, userID uuid.UUID, purpose store.EmailTokenPurpose, hash []byte, now, expiresAt time.Time) error {
 	if len(hash) == 0 || !expiresAt.After(now) {

@@ -20,7 +20,7 @@ var workflowKeyRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$`
 
 // ---- workflows
 
-type workflows struct{ c *ent.Client }
+type workflows struct{ c client }
 
 func toWorkflow(r *ent.Workflow) store.Workflow {
 	return store.Workflow{
@@ -124,6 +124,7 @@ func (w workflows) Delete(ctx context.Context, tid store.TenantID, appID, id uui
 
 // Lock uses explicit tenant_id in raw SQL (no ent interceptor runs).
 func (w workflows) Lock(ctx context.Context, tid store.TenantID, appID, id uuid.UUID) error {
+	ctx = scoped(ctx, tid)
 	rows, err := w.c.QueryContext(ctx,
 		`SELECT id FROM workflows WHERE tenant_id = $1 AND application_id = $2 AND id = $3 FOR UPDATE`,
 		tid.UUID(), appID, id)
@@ -142,7 +143,7 @@ func (w workflows) Lock(ctx context.Context, tid store.TenantID, appID, id uuid.
 
 // ---- actions
 
-type actions struct{ c *ent.Client }
+type actions struct{ c client }
 
 func toAction(r *ent.Action, locales []string) store.Action {
 	if locales == nil {
@@ -253,7 +254,7 @@ func (a actions) Delete(ctx context.Context, tid store.TenantID, workflowID, id 
 
 // ---- templates
 
-type templates struct{ c *ent.Client }
+type templates struct{ c client }
 
 func toTemplate(r *ent.Template) store.Template {
 	c := r.Content

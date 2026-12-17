@@ -1,0 +1,16 @@
+# Dependabot proposes bumps for the GitHub Actions pinned by commit SHA in
+# .github/workflows (threat model R5, ADR-019 slice 7). It updates the SHA and
+# the version comment together. Go, npm and Docker bumps are not enabled yet.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    open-pull-requests-limit: 5

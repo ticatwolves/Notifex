@@ -33,7 +33,7 @@ x-core: &core
     # API_KEY_PEPPER / NOTIFEX_LOCAL_MASTER_KEY default to public dev values
     # in local (internal/config); set them in .env to override.
   depends_on:
-    migrate:
+    db-roles:
       condition: service_completed_successfully
     elasticmq:
       condition: service_started
@@ -78,6 +78,23 @@ services:
       disable: true
     restart: "no"
 
+  # One-shot after migrate: the login roles the api and dispatcher use for
+  # row-level security (ADR-019 §5). Terraform creates these in AWS.
+  db-roles:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/local-roles.sql"]
+    environment:
+      PGHOST: postgres
+      PGUSER: notifex
+      PGPASSWORD: notifex  # local only
+      PGDATABASE: notifex
+    volumes:
+      - ./deploy/docker/local-roles.sql:/local-roles.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   # Catches Notifex's own email (verification, reset). UI: http://localhost:8025
   mailpit:
     image: axllent/mailpit@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
@@ -89,6 +106,9 @@ services:
     ports: ["8080:8080", "9090:9090", "9100:9100"]
     environment:
       <<: *core-env
+      # Row-level security on, as deployed (ADR-019 §5).
+      DATABASE_URL: postgres://notifex_app_local:notifex@postgres:5432/notifex?sslmode=disable
+      DATABASE_SYSTEM_URL: postgres://notifex_system_local:notifex@postgres:5432/notifex?sslmode=disable
       # The console calls the API server-side and forwards the browser's
       # X-Forwarded-For; trust the compose network so per-IP limits see the
       # user (ADR-017 slice 4). In AWS: the ALB and web task subnets.
@@ -105,8 +125,11 @@ services:
     <<: *core
     command: ["/app/dispatcher"]
     ports: ["9101:9100"]
+    stop_grace_period: 45s  # > DISPATCH_DRAIN_TIMEOUT (30 s), as the ECS stopTimeout (ADR-019 §2)
     environment:
       <<: *core-env  # a service-level environment replaces the anchor's map; merge it back
+      DATABASE_URL: postgres://notifex_app_local:notifex@postgres:5432/notifex?sslmode=disable
+      DATABASE_SYSTEM_URL: postgres://notifex_system_local:notifex@postgres:5432/notifex?sslmode=disable
       DISPATCH_ENABLED: "true"
       DISPATCH_VENDORS: mock     # nothing leaves the machine locally
       RECEIPTS_QUEUE: notifex-local-receipts-ses

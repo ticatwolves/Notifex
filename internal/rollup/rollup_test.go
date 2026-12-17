@@ -46,7 +46,7 @@ func newEnv(t *testing.T) *env {
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	// A fixed clock mid-hour, so the trailing window is predictable.
 	now := time.Now().UTC().Truncate(time.Hour).Add(30 * time.Minute)
 	e := &env{st: st, db: db, kp: kp, svc: rollup.New(st, quiet, prometheus.NewRegistry()), now: now}

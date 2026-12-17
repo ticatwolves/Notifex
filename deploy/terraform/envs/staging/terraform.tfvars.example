@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored) or set TF_VAR_* in CI.
+account_id   = "<staging-account-id>"
+stage        = "alpha"
+email_domain = "<staging-sending-domain>"
+domain_zone_id = "<hosted-zone-id-for-domain>"
+domain     = "<staging-base-domain>"
+# Set by CI from the pushed images (slice 7):
+core_image = "<account>.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/core@sha256:<digest>"
+web_image  = "<account>.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/web@sha256:<digest>"

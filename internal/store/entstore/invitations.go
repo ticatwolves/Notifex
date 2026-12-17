@@ -11,9 +11,10 @@ import (
 	"github.com/ticatwolves/notifex/ent"
 	"github.com/ticatwolves/notifex/ent/invitation"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
-type invitations struct{ c *ent.Client }
+type invitations struct{ c client }
 
 func (i invitations) Create(ctx context.Context, tid store.TenantID, in store.NewInvitation) (store.Invitation, error) {
 	if len(in.TokenHash) == 0 || !in.ExpiresAt.After(in.Now) {
@@ -80,6 +81,7 @@ func (i invitations) RevokeLiveForEmail(ctx context.Context, tid store.TenantID,
 // Consume is one conditional UPDATE ... RETURNING: an invitation is accepted
 // at most once even when the link is used concurrently.
 func (i invitations) Consume(ctx context.Context, tokenHash []byte, userID uuid.UUID, now time.Time) (store.Invitation, error) {
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonInvitation)
 	rows, err := i.c.QueryContext(ctx, `
 		UPDATE invitations SET accepted_at = $1, accepted_by = $2
 		WHERE token_hash = $3 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > $1

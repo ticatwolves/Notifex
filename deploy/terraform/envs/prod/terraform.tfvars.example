@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored) or set TF_VAR_* in CI.
+account_id   = "<prod-account-id>"
+stage        = "prod"
+email_domain = "<prod-sending-domain>"
+domain_zone_id = "<hosted-zone-id-for-domain>"
+domain     = "<prod-base-domain>"
+# Set by CI from the pushed images (slice 7):
+core_image = "<account>.dkr.ecr.ap-south-1.amazonaws.com/notifex-prod/core@sha256:<digest>"
+web_image  = "<account>.dkr.ecr.ap-south-1.amazonaws.com/notifex-prod/web@sha256:<digest>"

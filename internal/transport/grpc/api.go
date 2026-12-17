@@ -26,6 +26,7 @@ import (
 
 	notifexv1 "github.com/ticatwolves/notifex/api/gen/notifex/v1"
 	"github.com/ticatwolves/notifex/internal/auth"
+	"github.com/ticatwolves/notifex/internal/clientip"
 	"github.com/ticatwolves/notifex/internal/ids"
 	"github.com/ticatwolves/notifex/internal/observability"
 	"github.com/ticatwolves/notifex/internal/ratelimit"
@@ -62,6 +63,10 @@ type Deps struct {
 	Trigger  *ratelimit.Limiter
 	AuthFail *ratelimit.Limiter
 	Log      *slog.Logger
+	// TrustClientIPHeader keys per-address limits on clientip.MetadataKey
+	// (set by CloudFront, ADR-019 slice 6) instead of the peer, which
+	// behind the load balancer is the load balancer.
+	TrustClientIPHeader bool
 }
 
 // API implements notifexv1.NotifexServiceServer: a thin transport over
@@ -104,6 +109,19 @@ func checkDeadline(ctx context.Context, method string) error {
 		return statusErr(codes.InvalidArgument, "validation_failed", "set a deadline on every call", 0)
 	}
 	return nil
+}
+
+// clientKey is the address per-client limits are keyed on.
+func (a *API) clientKey(ctx context.Context) string {
+	if a.d.TrustClientIPHeader {
+		md, _ := metadata.FromIncomingContext(ctx)
+		if v := md.Get(clientip.MetadataKey); len(v) == 1 {
+			if ip, ok := clientip.Parse(v[0]); ok {
+				return ip.String()
+			}
+		}
+	}
+	return peerKey(ctx)
 }
 
 func peerKey(ctx context.Context) string {
@@ -155,7 +173,7 @@ type authedStream struct {
 func (s *authedStream) Context() context.Context { return s.ctx }
 
 func (a *API) principalFor(ctx context.Context) (context.Context, error) {
-	ip := peerKey(ctx)
+	ip := a.clientKey(ctx)
 	if blocked, retry := a.d.AuthFail.Blocked(ip); blocked {
 		return nil, statusErr(codes.ResourceExhausted, "rate_limited", "too many failed authentications", retry)
 	}

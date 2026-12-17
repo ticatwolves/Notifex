@@ -60,11 +60,25 @@ async def test_cancellation_stops_retries() -> None:
     c = AsyncNotifex(
         KEY, "https://api.example.com", http_client=httpx.AsyncClient(transport=httpx.MockTransport(s.handler))
     )
+    waiting = asyncio.Event()
+
+    async def backoff(_: float) -> None:
+        # The first wait signals that the client is between attempts and
+        # holds until cancelled, so the test doesn't depend on the jittered
+        # delay (full jitter can be under any fixed sleep). Later waits
+        # return at once: a client that swallowed the cancellation would
+        # retry immediately and fail the assertion instead of hanging.
+        if waiting.is_set():
+            return
+        waiting.set()
+        await asyncio.Event().wait()
+
+    c._sleep = backoff
     task = asyncio.create_task(c.trigger("order", [Recipient(email="a@example.com")]))
-    await asyncio.sleep(0.01)  # first attempt fails; the client is now waiting to retry
+    await asyncio.wait_for(waiting.wait(), timeout=5)  # first attempt failed; the client waits to retry
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await task
+        await asyncio.wait_for(task, timeout=5)
     assert len(s.sent) == 1
 
 

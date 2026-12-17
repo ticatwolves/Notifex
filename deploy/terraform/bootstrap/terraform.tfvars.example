@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored).
+account_id         = "<account-id>"
+env                = "staging"
+github_repository  = "<owner>/<repo>"
+monthly_budget_usd = 300
+budget_emails      = ["<ops-address>"]

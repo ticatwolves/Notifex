@@ -28,6 +28,7 @@ type Queue struct {
 	visibility time.Duration
 	poll       time.Duration
 	published  int
+	deferred   int
 }
 
 // New returns an empty queue with a 30 s visibility timeout.
@@ -164,3 +165,16 @@ func (d *delivery) Retry(ctx context.Context, delay time.Duration) error {
 	}
 	return d.Ack(ctx)
 }
+
+func (d *delivery) Defer(ctx context.Context, delay time.Duration) error {
+	if err := d.q.Publish(ctx, []dispatch.OutboundMessage{{Envelope: d.env, Delay: delay}}); err != nil {
+		return err
+	}
+	d.q.mu.Lock()
+	d.q.deferred++
+	d.q.mu.Unlock()
+	return d.Ack(ctx)
+}
+
+// Deferred returns how many deliveries were deferred (tests).
+func (q *Queue) Deferred() int { q.mu.Lock(); defer q.mu.Unlock(); return q.deferred }

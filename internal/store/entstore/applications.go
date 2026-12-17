@@ -11,7 +11,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type applications struct{ c *ent.Client }
+type applications struct{ c client }
 
 func (a applications) Create(ctx context.Context, tid store.TenantID, in store.NewApplication) (store.Application, error) {
 	if !slugRE.MatchString(in.Key) {

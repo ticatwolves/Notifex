@@ -11,7 +11,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type audit struct{ c *ent.Client }
+type audit struct{ c client }
 
 func (a audit) Append(ctx context.Context, e store.AuditEvent) (store.AuditEvent, error) {
 	if e.Action == "" || e.EntityType == "" || e.ActorType == "" {
@@ -26,6 +26,7 @@ func (a audit) Append(ctx context.Context, e store.AuditEvent) (store.AuditEvent
 		SetRequestID(e.RequestID)
 	if e.TenantID != nil {
 		c.SetTenantID(e.TenantID.UUID())
+		ctx = scoped(ctx, *e.TenantID)
 	}
 	if e.Before != nil {
 		c.SetBefore(e.Before)
@@ -44,6 +45,7 @@ func (a audit) Append(ctx context.Context, e store.AuditEvent) (store.AuditEvent
 }
 
 func (a audit) List(ctx context.Context, tid store.TenantID, p store.Page) ([]store.AuditEvent, error) {
+	ctx = scoped(ctx, tid)
 	p = p.Normalize()
 	q := a.c.AuditEvent.Query().Where(auditevent.TenantID(tid.UUID()))
 	if p.After != uuid.Nil {

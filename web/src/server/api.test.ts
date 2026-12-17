@@ -58,6 +58,20 @@ describe("clientFor", () => {
     expect(ua!.length).toBe(256); // bounded like the API's column
   });
 
+  it("forwards the CloudFront client address when present, and only then", async () => {
+    const seen: (string | null)[] = [];
+    const fake: typeof fetch = async (input, init) => {
+      seen.push((input instanceof Request ? input : new Request(input, init)).headers.get("x-notifex-client-ip"));
+      return Response.json({});
+    };
+    await clientFor(undefined, fake, { clientIP: "203.0.113.5" }).GET("/v1/me");
+    await clientFor(undefined, fake, {}).GET("/v1/me");
+    await clientFor(undefined, fake, { clientIP: "x".repeat(200) }).GET("/v1/me");
+    expect(seen[0]).toBe("203.0.113.5");
+    expect(seen[1]).toBeNull();
+    expect(seen[2]!.length).toBe(64); // bounded; the API drops anything not one IP
+  });
+
   it("sends no Authorization header without a session", async () => {
     let auth: string | null = "unset";
     const fake: typeof fetch = async (input, init) => {

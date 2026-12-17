@@ -13,7 +13,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type users struct{ c *ent.Client }
+type users struct{ c client }
 
 func normalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 

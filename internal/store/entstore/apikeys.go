@@ -18,7 +18,7 @@ import (
 // trigger request writes at most once per interval instead of once per call.
 const lastUsedGranularity = time.Minute
 
-type apiKeys struct{ c *ent.Client }
+type apiKeys struct{ c client }
 
 func (k apiKeys) Create(ctx context.Context, tid store.TenantID, in store.NewAPIKey) (store.APIKey, error) {
 	if in.Prefix == "" || len(in.Hash) == 0 {

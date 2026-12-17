@@ -17,6 +17,12 @@ HC_INSTALL_VERSION    := v0.9.4
 # Terraform for the provider's tests; 1.14.0 is the oldest with actions (ADR-018).
 TERRAFORM_VERSION     := 1.17.2
 TERRAFORM_MIN_VERSION := 1.14.0
+TFLINT_VERSION        := v0.66.0
+TFLINT_AWS_VERSION    := 0.50.0
+ACTIONLINT_VERSION    := v1.7.12
+TRIVY_IMAGE           := aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
+GITLEAKS_IMAGE        := zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+PIP_AUDIT_VERSION     := 2.9.0
 LOCAL_DATABASE_URL    ?= postgres://notifex:notifex@localhost:54320/notifex?sslmode=disable
 # Pepper and local master key default to public dev values when NOTIFEX_ENV=local.
 LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL)
@@ -24,7 +30,7 @@ LOCAL_ENV := NOTIFEX_ENV=local LOG_FORMAT=text DATABASE_URL=$(LOCAL_DATABASE_URL
 BIN     := $(CURDIR)/bin
 VERSION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo dev)
 IMAGE   ?= notifex-core
-SERVICES := api dispatcher scheduler migrate healthcheck seed operator
+SERVICES := api dispatcher scheduler migrate healthcheck seed operator egress
 
 GOLANGCI_LINT := $(BIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := $(BIN)/govulncheck-$(GOVULNCHECK_VERSION)
@@ -34,6 +40,13 @@ VACUUM        := $(BIN)/vacuum-$(VACUUM_VERSION)
 OAPI_CODEGEN  := $(BIN)/oapi-codegen-$(OAPI_CODEGEN_VERSION)
 HC_INSTALL    := $(BIN)/hc-install-$(HC_INSTALL_VERSION)
 TERRAFORM     := $(BIN)/terraform-$(TERRAFORM_VERSION)/terraform
+TFLINT        := $(BIN)/tflint-$(TFLINT_VERSION)
+ACTIONLINT    := $(BIN)/actionlint-$(ACTIONLINT_VERSION)
+TFLINT_PLUGIN_DIR := $(BIN)/tflint-plugins
+TFLINT_AWS    := $(TFLINT_PLUGIN_DIR)/github.com/terraform-linters/tflint-ruleset-aws/$(TFLINT_AWS_VERSION)/tflint-ruleset-aws
+TF_DIR        := deploy/terraform
+TF_ROOTS      := bootstrap envs/staging envs/prod
+TF_MODULES    := $(wildcard $(TF_DIR)/modules/*)
 
 .PHONY: help
 help: ## Show targets
@@ -140,9 +153,14 @@ sdk-node-integration: ## Node SDK against the local stack (make dev): seeds a de
 	  cd sdk/node && NOTIFEX_API_URL=http://localhost:8080 NOTIFEX_API_KEY=$$key npm run test:integration
 
 .PHONY: sdk-python-check
-sdk-python-check: ## Python SDK gate: lock current, lint, format, mypy strict, tests, build
+sdk-python-check: sdk-python-audit ## Python SDK gate: lock current, lint, format, mypy strict, tests, build, pip-audit
 	cd sdk/python && uv lock --check && uv run ruff check src tests && uv run ruff format --check src tests && \
 	  uv run mypy src tests && uv run pytest -q && uv build --quiet
+
+.PHONY: sdk-python-audit
+sdk-python-audit: ## pip-audit on the Python SDK's locked runtime dependencies (any known vulnerability fails)
+	cd sdk/python && uv export --frozen --no-dev --no-emit-project --format requirements-txt --no-hashes | \
+	  uv tool run --from 'pip-audit==$(PIP_AUDIT_VERSION)' pip-audit --strict --progress-spinner off -r /dev/stdin
 
 .PHONY: sdk-python-integration
 sdk-python-integration: ## Python SDK against the local stack (make dev): seeds a dev key, runs the integration tests
@@ -255,6 +273,36 @@ load-test: ## k6 scenario against a target: make load-test BASE_URL=... API_KEYS
 		-e BASE_URL=$(BASE_URL) -e API_KEYS=$(API_KEYS) -e SCENARIO=$(or $(SCENARIO),load) -e PEAK_RPS=$(or $(PEAK_RPS),500) \
 		$(K6_IMAGE) run /k6/trigger-load.js
 
+.PHONY: load-pipeline
+load-pipeline: ## Local steady load end to end: outbox lag, dispatch lag and throughput (RATE=50 DURATION=2m; docs/perf)
+	RATE=$(or $(RATE),50) DURATION=$(or $(DURATION),2m) k6/pipeline.sh steady
+
+.PHONY: load-drain
+load-drain: ## Local dispatch capacity: queue a backlog with the dispatcher stopped, then time the drain (RATE=80 DURATION=1m)
+	RATE=$(or $(RATE),80) DURATION=$(or $(DURATION),1m) k6/pipeline.sh drain
+
+.PHONY: drill-failover
+drill-failover: ## Local failover drill under load: Postgres restart, dispatcher and api SIGKILL (docs/runbooks/drills.md)
+	deploy/drills/failover-local.sh
+
+.PHONY: drill-restore
+drill-restore: ## Local backup and restore drill: dump, restore into a scratch database, check it (docs/runbooks/drills.md)
+	deploy/drills/restore-local.sh
+
+.PHONY: secrets-scan
+secrets-scan: ## gitleaks over the whole git history (as CI's secrets job)
+	docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS_IMAGE) git /repo --redact --exit-code 1 --no-banner
+
+.PHONY: security
+security: vuln sdk-python-audit secrets-scan tf-scan security-tests ## Security sweep (ADR-019 slice 9): govulncheck, pip-audit, gitleaks, Trivy IaC, leak and isolation tests (npm audit runs in web-check and sdk-node-check)
+	cd web && npm audit --audit-level=high
+	cd sdk/node && npm audit --audit-level=high
+
+.PHONY: security-tests
+security-tests: ## The security sweep tests: no sensitive values in logs or queue messages, credential and tenant isolation
+	go test -race -count=1 -run 'TestNoSensitiveValuesInLogs|TestQueueMessagesCarryIDsOnly|TestCredentialIsolation|TestForgedEnvelopeTenant' ./internal/dispatch/worker/
+	go test -race -count=1 -run 'Isolation|RLS' ./internal/store/...
+
 ## ---- tools ----
 $(GOLANGCI_LINT):
 	@mkdir -p $(BIN)
@@ -286,6 +334,33 @@ $(TERRAFORM): $(HC_INSTALL)
 	@mkdir -p $(dir $@)
 	$(HC_INSTALL) install -version $(TERRAFORM_VERSION) -path $(dir $@) terraform
 
+$(ACTIONLINT):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	mv $(BIN)/actionlint $@
+
+.PHONY: actions-lint
+actions-lint: $(ACTIONLINT) ## actionlint on .github/workflows, and every third-party action pinned by commit SHA (R5)
+	$(ACTIONLINT) -no-color
+	@bad=$$(grep -nE '^\s*-?\s*uses:' .github/workflows/*.yml | grep -vE 'uses: (\./|[^@ ]+@[0-9a-f]{40} # v[0-9])' || true); \
+	if [ -n "$$bad" ]; then echo "actions must be pinned by full commit SHA with a version comment:"; echo "$$bad"; exit 1; fi
+	@# deploy-env.yml's MIGRATE_TARGET names module.foundation.module.ecs; the
+	@# resource address itself is pinned by modules/ecs-services/tests.
+	@grep -q 'MIGRATE_TARGET: module.foundation.module.ecs.aws_ecs_task_definition.go\["migrate"\]' .github/workflows/deploy-env.yml
+	@for e in staging prod; do grep -q '^module "foundation"' $(TF_DIR)/envs/$$e/main.tf || { echo "envs/$$e has no module \"foundation\" (deploy-env.yml MIGRATE_TARGET)"; exit 1; }; done
+	@grep -q '^module "ecs"' $(TF_DIR)/modules/foundation/main.tf || { echo 'modules/foundation has no module "ecs" (deploy-env.yml MIGRATE_TARGET)'; exit 1; }
+
+$(TFLINT):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/terraform-linters/tflint@$(TFLINT_VERSION)
+	mv $(BIN)/tflint $@
+
+# Built from the module proxy (checksummed), placed where tflint looks for a
+# plugin pinned by source and version in .tflint.hcl.
+$(TFLINT_AWS):
+	@mkdir -p $(dir $@)
+	GOBIN=$(dir $@) go install github.com/terraform-linters/tflint-ruleset-aws@v$(TFLINT_AWS_VERSION)
+
 $(BUF):
 	@mkdir -p $(BIN)
 	GOBIN=$(BIN) go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
@@ -295,6 +370,36 @@ $(PROTO_PLUGINS):
 	@mkdir -p $@
 	GOBIN=$@ go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
 	GOBIN=$@ go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+
+.PHONY: tf-check tf-fmt tf-validate tf-lint tf-scan tf-test
+tf-check: tf-fmt tf-validate tf-lint tf-scan tf-test ## Infrastructure gate, all offline (ADR-019 §6): fmt, validate, tflint, Trivy, terraform test
+
+tf-fmt: $(TERRAFORM) ## terraform fmt check
+	$(TERRAFORM) fmt -check -recursive $(TF_DIR)
+
+# Modules that take the us-east-1 provider alias (edge, foundation) can't be
+# validated alone; the env roots validate them, and terraform test covers them.
+tf-validate: $(TERRAFORM) ## terraform validate every root and module (no backend)
+	@set -e; for d in $(TF_ROOTS:%=$(TF_DIR)/%) $(TF_MODULES); do \
+	  if grep -q configuration_aliases $$d/main.tf; then echo "== $$d (via the env roots)"; continue; fi; \
+	  echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) validate -no-color); done
+
+tf-lint: $(TFLINT) $(TFLINT_AWS) ## tflint with the AWS ruleset (settings in deploy/terraform/.tflint.hcl)
+	@set -e; for d in $(TF_ROOTS:%=$(TF_DIR)/%) $(TF_MODULES); do \
+	  echo "== $$d"; TFLINT_PLUGIN_DIR=$(TFLINT_PLUGIN_DIR) $(TFLINT) --chdir=$$d --config=$(CURDIR)/$(TF_DIR)/.tflint.hcl --no-color; done
+
+tf-scan: ## Trivy misconfiguration scan of the Terraform (HIGH and CRITICAL fail; exceptions in deploy/terraform/.trivyignore.yaml)
+	docker run --rm -v $(CURDIR)/$(TF_DIR):/src:ro $(TRIVY_IMAGE) config --quiet --exit-code 1 \
+	  --severity HIGH,CRITICAL --ignorefile /src/.trivyignore.yaml /src
+
+tf-test: $(TERRAFORM) ## terraform test on mocked providers (nothing reaches AWS), plus the CloudFront Function under Node
+	node --test $(TF_DIR)/modules/edge/tests/*.test.mjs
+	@set -e; for d in $(TF_DIR)/bootstrap $(TF_MODULES); do \
+	  if ls $$d/tests/*.tftest.hcl >/dev/null 2>&1; then echo "== $$d"; (cd $$d && $(TERRAFORM) init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) test -no-color); fi; done
+
+.PHONY: tf-path
+tf-path: $(TERRAFORM) ## Install the pinned Terraform and print its path (deploy workflows)
+	@echo $(TERRAFORM)
 
 .PHONY: clean
 clean: ## Remove build output

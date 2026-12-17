@@ -18,7 +18,7 @@ COPY api/gen ./api/gen
 # Cross-compile natively on the build host; the runtime stage has no RUN steps,
 # so building linux/arm64 on an amd64 runner needs no QEMU.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    for svc in api dispatcher scheduler migrate healthcheck; do \
+    for svc in api dispatcher scheduler migrate healthcheck egress operator; do \
       CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
         -ldflags="-s -w -X github.com/ticatwolves/notifex/internal/app.Version=${VERSION}" \
         -o /out/$svc ./cmd/$svc || exit 1; \
@@ -26,6 +26,11 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/ /app/
+# Amazon RDS CA bundle for sslmode=verify-full (ADR-019 slice 5): every
+# deployed DATABASE_URL names this path. Pinned by checksum; when AWS adds a
+# CA, update the hash (the build fails until then, never silently).
+ADD --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b --chmod=0444 \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
 USER nonroot:nonroot
 EXPOSE 8080 9090 9100
 # CMD, not ENTRYPOINT: ECS task definitions and compose replace `command` with

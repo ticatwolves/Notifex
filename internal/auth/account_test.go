@@ -45,7 +45,7 @@ type console struct {
 func newConsole(t *testing.T) console {
 	t.Helper()
 	c := console{
-		st:    entstore.New(storetest.DB(t)),
+		st:    entstore.New(storetest.Pools(t)),
 		mail:  &mail.Recorder{},
 		clock: &clock{t: time.Now().UTC().Truncate(time.Microsecond)},
 	}

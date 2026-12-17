@@ -37,3 +37,12 @@ Terraform: `var.stage` drives `rds.multi_az`, `nat.mode`, `ecs.min_tasks`.
 
 ## Consequences / follow-ups
 - docs/10 §1, §4, §5, §13 updated; add the failover drill to docs/07 and the GA gates in ENGINEERING_CHARTER.
+
+## Amendment (2026-12-16, ADR-019 slice 6): CloudFront's us-east-1 resources
+The edge is CloudFront with WAF in front of an internal ALB. CloudFront accepts certificates and WAF web ACLs only from us-east-1, so a narrow exception applies:
+- **In us-east-1:** the CloudFront certificate (ACM), the WAF web ACL (CLOUDFRONT scope), its log group and the CMK that encrypts it. Configuration only, plus the WAF logs below.
+- **WAF logs** keep only blocked and counted requests; `Authorization`, cookies and query strings are redacted; sampled requests are off; 30-day retention. They still hold client IP, host, path and the matching rule, so **client IPs of blocked requests are stored outside India** (note for the DPDP record of processing).
+- **Not in us-east-1:** tenant data, payloads, recipients, credentials, application logs and ALB access logs. CloudFront access logs are off.
+- CloudFront processes requests at its edge locations (as any CDN does); nothing else is stored there.
+- The provider for us-east-1 is an alias in each env root; every other resource stays on the ap-south-1 provider.
+

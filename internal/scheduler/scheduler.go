@@ -20,6 +20,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/retention"
 	"github.com/ticatwolves/notifex/internal/runs"
 	"github.com/ticatwolves/notifex/internal/store"
+	"github.com/ticatwolves/notifex/internal/store/tenantscope"
 )
 
 // Defaults (ADR-014 §7).
@@ -360,6 +361,8 @@ func (s *Scheduler) fail(ctx context.Context, job string, err error) {
 // mark published, commit. A publish failure rolls back; the rows stay
 // unpublished for the next round (ADR-004).
 func (s *Scheduler) RelayOnce(ctx context.Context) (int, error) {
+	// Every tenant's rows (ADR-019 §5: with RLS, on the system pool).
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	n := 0
 	err := s.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
 		rows, err := tx.Outbox().ClaimUnpublished(ctx, BatchSize)
@@ -392,6 +395,8 @@ func (s *Scheduler) RelayOnce(ctx context.Context) (int, error) {
 // MoveDue moves due scheduled_dispatch rows into the outbox in one
 // transaction (taken rows are deleted as they are enqueued).
 func (s *Scheduler) MoveDue(ctx context.Context) (int, error) {
+	// Every tenant's rows (ADR-019 §5: with RLS, on the system pool).
+	ctx = tenantscope.Bypass(ctx, tenantscope.ReasonSystemJob)
 	n := 0
 	err := s.st.WithTx(ctx, func(ctx context.Context, tx store.Store) error {
 		now := s.now().UTC()

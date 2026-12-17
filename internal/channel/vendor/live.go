@@ -20,13 +20,17 @@ type LiveConfig struct {
 	// CallbackBase is PUBLIC_API_URL when callbacks are enabled (Twilio
 	// status callbacks); empty asks for none.
 	CallbackBase string
+	// EgressProxy is the egress proxy (host:port) every non-AWS connection
+	// is tunnelled through (ADR-019 slice 6); empty dials directly.
+	EgressProxy string
 }
 
 // RegisterLive registers a real sender for every (channel, provider) in
 // the credential catalog. Tenant-chosen destinations (webhook URLs, SMTP
-// hosts) and vendor APIs all go through the netguard dialer.
+// hosts) and vendor APIs all go through the netguard dialer, and through
+// the egress proxy when one is set. AWS SDK calls (SES, SNS) don't.
 func RegisterLive(r *channel.Registry, c LiveConfig) {
-	g := netguard.New()
+	g := netguard.New().WithProxy(c.EgressProxy)
 	var platform SESAPI
 	if c.PlatformFrom != "" {
 		platform = sesv2.NewFromConfig(c.AWS)

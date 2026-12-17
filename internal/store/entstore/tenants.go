@@ -13,7 +13,7 @@ import (
 	"github.com/ticatwolves/notifex/internal/store"
 )
 
-type tenants struct{ c *ent.Client }
+type tenants struct{ c client }
 
 func (t tenants) Create(ctx context.Context, in store.NewTenant) (store.Tenant, error) {
 	if in.ID.UUID() == uuid.Nil {

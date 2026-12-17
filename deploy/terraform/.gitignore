@@ -1,0 +1,12 @@
+# Terraform working files. Real values (account ids, domains, state bucket)
+# live in CI variables or local copies of the *.example files.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+terraform.tfvars
+backend.hcl
+# Provider lock files are committed: they pin provider checksums.
+# Written by the deploy and plan workflows from DEPLOY_CONFIG.
+*.auto.tfvars.json

@@ -43,7 +43,7 @@ func newEnv(t *testing.T) env {
 	_, _ = rand.Read(mk)
 	kp, err := crypto.NewLocal(mk)
 	require.NoError(t, err)
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ts := tenant.NewService(st, kp, &mail.Recorder{}, log, "https://console.test", tenant.DefaultPolicy)
 	c := crypto.NewCipher(kp, st.Tenants(), crypto.CipherOptions{})

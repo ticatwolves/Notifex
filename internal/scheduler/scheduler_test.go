@@ -87,8 +87,7 @@ func published(q *inmem.Queue, channel string, among []uuid.UUID) int {
 // TestRelayAfterAPICrash: rows committed without a fast-path publish (the
 // API crashed after commit) are published by the relay, once.
 func TestRelayAfterAPICrash(t *testing.T) {
-	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	tid := newTenant(t, st)
 	ids := enqueue(t, st, tid, 7, "email")
 
@@ -123,8 +122,7 @@ func TestRelayAfterAPICrash(t *testing.T) {
 // TestConcurrentRelaysPublishOnce: two relay tasks never publish the same
 // row (FOR UPDATE SKIP LOCKED).
 func TestConcurrentRelaysPublishOnce(t *testing.T) {
-	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	tid := newTenant(t, st)
 	ids := enqueue(t, st, tid, 250, "sms")
 	q := inmem.New()
@@ -147,7 +145,7 @@ func TestConcurrentRelaysPublishOnce(t *testing.T) {
 
 func TestMoveDueAndMaintain(t *testing.T) {
 	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	tid := newTenant(t, st)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -194,7 +192,7 @@ func TestMoveDueAndMaintain(t *testing.T) {
 // TestLeaderElection: one leader at a time; the stand-by takes over after
 // the leader stops (released) or dies (lease expires).
 func TestLeaderElection(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now()
 	var mu sync.Mutex
@@ -238,8 +236,7 @@ func TestLeaderElection(t *testing.T) {
 
 // TestRelayToSQS: committed outbox rows reach ElasticMQ as envelopes.
 func TestRelayToSQS(t *testing.T) {
-	db := storetest.DB(t)
-	st := entstore.New(db)
+	st := entstore.New(storetest.Pools(t))
 	tid := newTenant(t, st)
 	c := sqstest.Client(t)
 	prefix := sqstest.Prefix()
@@ -313,7 +310,7 @@ func (f *fakeReceipts) CheckReputation(_ context.Context, enforce bool) ([]recei
 // and runs the sweeper and reputation check hourly, passing the enforce
 // flags through; a stand-by runs nothing.
 func TestReceiptJobsCadence(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now().Add(2 * time.Hour) // past any lease earlier tests left
 	now := func() time.Time { return clock }
@@ -377,7 +374,7 @@ func (f *fakeRetention) Coverage(context.Context) error {
 // partition coverage) and cleans up daily, each with its own enforce flag;
 // a stand-by runs neither.
 func TestRetentionJobsCadence(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now().Add(3 * time.Hour) // past any lease earlier tests left
 	now := func() time.Time { return clock }
@@ -423,7 +420,7 @@ func (f *fakeRuns) Settle(context.Context) (runs.SettleResult, error) {
 // TestRunFinalizerCadence: the leader settles runs every minute; a
 // stand-by doesn't.
 func TestRunFinalizerCadence(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now().Add(4 * time.Hour) // past any lease earlier tests left
 	now := func() time.Time { return clock }
@@ -470,7 +467,7 @@ func (f *fakeRollups) Prune(context.Context) error {
 
 // TestRollupCadence: the leader runs rollups every 5 minutes and prunes daily.
 func TestRollupCadence(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now().Add(5 * time.Hour) // past any lease earlier tests left
 	f := &fakeRollups{}
@@ -507,7 +504,7 @@ func (f *fakeAlerts) Evaluate(context.Context) error {
 // TestAlertCadence: the leader evaluates alert rules every 5 minutes, and
 // a failed evaluation doesn't make it re-run early.
 func TestAlertCadence(t *testing.T) {
-	st := entstore.New(storetest.DB(t))
+	st := entstore.New(storetest.Pools(t))
 	ctx := context.Background()
 	clock := time.Now().Add(6 * time.Hour) // past any lease earlier tests left
 	f := &fakeAlerts{err: errors.New("one rule failed")}

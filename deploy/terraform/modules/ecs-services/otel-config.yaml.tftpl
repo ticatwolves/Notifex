@@ -1,0 +1,74 @@
+# ADOT collector sidecar (ADR-019 slice 9): scrapes this task's Prometheus
+# endpoint, keeps an allowlist of series and writes them to CloudWatch as
+# embedded metric format; receives the service's OTLP traces and sends them
+# to X-Ray. No series carries a tenant (or any per-request) dimension, and
+# spans lose the client's address, user agent and full URLs before export
+# (the HTTP and gRPC middleware record them by convention).
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: ${service}
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["127.0.0.1:${ops_port}"]
+              labels:
+                service: ${service}
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "${allowlist}"
+              action: keep
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+
+processors:
+  batch:
+    timeout: 30s
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 96
+  attributes/strip:
+    actions:
+%{ for k in strip_span_attributes ~}
+      - key: ${k}
+        action: delete
+%{ endfor ~}
+
+exporters:
+  awsemf:
+    region: ${region}
+    namespace: ${namespace}
+    log_group_name: ${log_group}
+    log_stream_name: "${service}/{TaskId}"
+    dimension_rollup_option: NoDimensionRollup
+    resource_to_telemetry_conversion:
+      enabled: false
+    metric_declarations:
+%{ for d in declarations ~}
+      - dimensions: [${jsonencode(d.dimensions)}]
+        metric_name_selectors: ${jsonencode(d.metrics)}
+%{ endfor ~}
+  awsxray:
+    region: ${region}
+    indexed_attributes: []
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [awsemf]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/strip, batch]
+      exporters: [awsxray]
