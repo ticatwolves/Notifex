@@ -63,8 +63,10 @@ reach `api.<staging domain>` (k6 from a workstation is enough at 20/s).
    then SIGKILL).
 4. When k6 finishes, wait for dispatch to drain (the `ApproximateAgeOfOldestMessage`
    alarm clears; no notification in `queued`/`sending`), then run
-   `k6/verify.sql` and `k6/pipeline.sql` against staging's database from
-   the operator task, for the smoke tenant and the drill's start time.
+   `k6/verify.sql` and `k6/pipeline.sql` against staging's database through
+   the tunnel, for the smoke tenant and the drill's start time:
+   `deploy/8b/psql.sh staging system -v slug=smoke -v since='<start, UTC>' -f k6/verify.sql`
+   (open `deploy/8b/db-tunnel.sh staging` first; see phase-8b.md step 6).
 5. Record: failover duration, the k6 error window, accept recovery time,
    drain time, and the four criteria.
 
@@ -100,9 +102,17 @@ the dump make the manifests differ.
    ```
    The restored instance is encrypted with the same KMS key and keeps the
    roles and passwords of the source.
-2. From the migrate task (it can reach the database), run
-   `deploy/drills/restore-check.sql` against the source and the copy, and
-   compare. Expect differences only in rows written after the restore time.
+2. Run `deploy/drills/restore-check.sql` against the source and the copy
+   through two tunnels (phase-8b.md step 6), and compare. Expect
+   differences only in rows written after the restore time:
+   ```bash
+   deploy/8b/db-tunnel.sh staging                       # terminal 1: the source on 15432
+   TUNNEL_PORT=15433 TUNNEL_DB_HOST=<copy endpoint> deploy/8b/db-tunnel.sh staging   # terminal 2
+   deploy/8b/psql.sh staging system -f deploy/drills/restore-check.sql >deploy/8b/out/source.txt
+   TUNNEL_PORT=15433 deploy/8b/psql.sh staging system -f deploy/drills/restore-check.sql >deploy/8b/out/copy.txt
+   ```
+   The copy keeps the source's logins and passwords, and its security
+   group, so the tunnel can reach it.
 3. Check the data is readable by the application, not only present: start
    one api task against the copy (a one-off task definition revision whose
    `DATABASE_URL` and `DATABASE_SYSTEM_URL` name the restored instance's

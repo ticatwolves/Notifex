@@ -231,7 +231,7 @@ Doing both in one phase would leave the first kind blocked on the second.
     1. ensures the groups `notifex_owner`, `notifex_app` and `notifex_system`; the master gets `SET` on the owner but not `INHERIT`, so it can't read tenant data without switching role;
     2. applies migrations as `notifex_owner` (`role` as a startup parameter), so every object is the owner's;
     3. ensures the logins:
-       - `notifex_app_login` and `notifex_system_login` for the api, dispatcher and operator task;
+       - `notifex_app_login` and `notifex_system_login` for the api and dispatcher, and for `cmd/operator` through the database tunnel (ADR-011 amendment, 2026-12-17);
        - `notifex_scheduler_login`, a member of `notifex_owner`, for partition DDL. Its session defaults to the owner role, so partitions it creates are owned like everything else.
   - **Each login is in exactly its group.** Memberships the master granted are revoked; one granted by anyone else fails the run, because a `REVOKE` can't remove another grantor's grant.
   - **Passwords never reach the server in plaintext.** They are sent as SCRAM-SHA-256 verifiers computed in Go, since DDL can't take bind parameters and would otherwise put them in logs or `pg_stat_statements`. All are checked (at least 32 characters) before any login changes.
@@ -244,7 +244,7 @@ Doing both in one phase would leave the first kind blocked on the second.
   - Every database URL uses `sslmode=verify-full` with the RDS CA bundle at `/etc/ssl/certs/rds-global-bundle.pem`; **slice 6 must add it to the core image.**
 - **IAM** (docs/10 §3), built with `jsonencode` so tests can read it:
   - only the dispatcher consumes queues, sends SES email, publishes SMS (topics denied) and assumes tenant SES roles (only with an external id);
-  - only the api creates tenant DEKs; operator TOTP is created by the operator task and decrypted by the api;
+  - only the api creates tenant DEKs; operator TOTP is sealed by people in the `operator-access` role and decrypted by the api;
   - every tenant-data key grant except `DescribeKey` is conditioned on the purpose;
   - no wildcard actions;
   - the migrate task role has no AWS permissions;
@@ -376,3 +376,6 @@ Replaces docs/10's 14 days (prod) / 7 (staging) and the ECS module's 30-day defa
 The slice 8 drain showed the default cap (half the pool) deferring each notification of a tenant that owns the backlog about 1.8 times, for no benefit when no other tenant is waiting. Options considered: remove the cap entirely; keep it but off by default; keep it on and wait briefly before deferring. **Decision: off by default.** A tenant without the `dispatch_concurrency` quota may hold the whole pool, so nothing is deferred and the extra queue traffic is gone. The code, `Delivery.Defer` and the quota stay as an incident lever: an operator caps one tenant (audited, with a reason) without a deploy.
 - **Consequence:** fairness between tenants rests on SQS fair queues, which balance how long each tenant's messages wait to be received but not how long they hold a handler. One tenant with a slow endpoint can fill a task's handlers for up to 15 s per send until an operator caps it (R14). Queue-age alarms and autoscaling on queue age are the signal and the buffer.
 - **If this proves wrong:** setting the default back is a one-line change (`NewTenantCaps`), tested by `TestTenantCapLimits` and `TestNoCapByDefault`.
+
+### Amendment — database tunnel replaces the operator task (2026-12-17)
+Closes 8b gaps 1 and 2 (`docs/runbooks/phase-8b.md`): the first platform operator, and SQL access for the drill checks. Details in the ADR-011 amendment of the same date. Changes here: the `operator` one-off task and its roles are gone; a `tunnel` task definition, security group and task role take its place in `ecs-services` and `iam-tasks`; the cluster logs no ECS Exec output; the new `operator-access` module holds the MFA-only role; `foundation` and both envs output `operator_access` (ids and ARNs, no secrets) for the scripts. Terraform tests cover each property, and 14 mutations were each caught.

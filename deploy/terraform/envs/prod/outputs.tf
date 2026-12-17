@@ -29,3 +29,8 @@ output "alert_topics" {
   description = "Alert topics to subscribe on-call to: page and ticket (docs/runbooks/alerts.md)."
   value       = module.foundation.alert_topics
 }
+
+output "operator_access" {
+  description = "For deploy/8b/db-tunnel.sh, operator.sh and psql.sh (no secrets)."
+  value       = module.foundation.operator_access
+}

@@ -40,9 +40,21 @@ run "least_privilege" {
   }
   assert {
     condition = alltrue(flatten([for s, p in local.task_policies : [
-      for st in jsondecode(p).Statement : st.Resource != ["*"] || (st.Action == ["sns:Publish"] && s == "dispatcher") || st.Action == ["xray:PutTelemetryRecords", "xray:PutTraceSegments"]
+      for st in jsondecode(p).Statement : st.Resource != ["*"] || (st.Action == ["sns:Publish"] && s == "dispatcher") || st.Action == ["xray:PutTelemetryRecords", "xray:PutTraceSegments"] || (s == "tunnel" && alltrue([for a in st.Action : startswith(a, "ssmmessages:")]))
     ]]))
-    error_message = "Resource * only for the dispatcher's sns:Publish (topics denied) and X-Ray's two write actions (no resource-level permissions)."
+    error_message = "Resource * only for the dispatcher's sns:Publish (topics denied), X-Ray's two write actions and the tunnel's Session Manager channel (no resource-level permissions)."
+  }
+  assert {
+    condition     = toset(flatten([for st in jsondecode(local.task_policies["tunnel"]).Statement : st.Action])) == toset(["ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"])
+    error_message = "The tunnel task may open the ECS Exec channel and nothing else: no KMS, no secrets, no queues."
+  }
+  assert {
+    condition     = !contains(keys(local.execution_policies), "tunnel") && contains(keys(aws_iam_role.execution), "tunnel")
+    error_message = "The tunnel's execution role pulls the image and ships logs; it injects no secrets."
+  }
+  assert {
+    condition     = !contains(keys(aws_iam_role.task), "operator") && !contains(keys(aws_iam_role.execution), "operator")
+    error_message = "No operator task roles: cmd/operator runs from a person's terminal (ADR-011)."
   }
   assert {
     condition = alltrue([for s, p in local.task_policies : (
@@ -97,9 +109,9 @@ run "least_privilege" {
   }
   assert {
     condition = alltrue([for s, p in local.task_policies : (
-      strcontains(p, "\"kms:EncryptionContext:purpose\":\"operator-totp\"") == contains(["api", "operator"], s)
+      strcontains(p, "\"kms:EncryptionContext:purpose\":\"operator-totp\"") == (s == "api")
     )])
-    error_message = "Operator TOTP: the operator task creates, the API decrypts, nobody else."
+    error_message = "Operator TOTP: the API decrypts; no task creates them (people do, through modules/operator-access)."
   }
 }
 

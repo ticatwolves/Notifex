@@ -11,6 +11,7 @@ check_account "$(env_vars "$env" | jq -r .account_id)"
 tfdir=$ROOT/deploy/terraform/envs/$env
 "$TF" -chdir="$tfdir" init -input=false -backend-config=backend.hcl >/dev/null
 "$TF" -chdir="$tfdir" output -json deploy >"$OUT/$env-deploy.json"
+"$TF" -chdir="$tfdir" output -json operator_access >"$OUT/$env-operator-access.json"
 deploy=$OUT/$env-deploy.json
 cluster=$(jq -re .cluster "$deploy")
 

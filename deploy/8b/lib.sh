@@ -101,3 +101,53 @@ env_vars() {
     die "envs/$env tfvars must set account_id, domain, domain_zone_id and email_domain"
   echo "$json"
 }
+
+# access_json prints envs/<env>'s operator_access output (ids and ARNs, no
+# secrets) for the tunnel, operator and psql scripts. It reads the copy in
+# deploy/8b/out, which first-deploy.sh and verify.sh write; without it, it
+# asks Terraform, which needs read access to the state bucket.
+access_json() {
+  local env=$1 f=$OUT/$1-operator-access.json
+  if [[ ! -s $f ]]; then
+    "$TF" -chdir="$ROOT/deploy/terraform/envs/$env" output -json operator_access >"$f" ||
+      die "no $f, and Terraform can't read the $env state: ask whoever deployed for that file (it holds no secrets)"
+  fi
+  jq -e 'select(.role_arn and .cluster and .tunnel.family and .db_address)' "$f" || die "$f is not an operator_access output"
+}
+
+# tunnel_up checks something listens on the local tunnel port.
+tunnel_up() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# operator_session checks the caller is in envs/<env>'s operator-access role
+# (its trust policy requires MFA) and prints the access JSON.
+operator_session() {
+  local env=$1 a role acct arn
+  # set -e doesn't reach into $(...): stop explicitly.
+  a=$(access_json "$env") || exit 1
+  role=$(jq -r .role_arn <<<"$a")
+  acct=$(cut -d: -f5 <<<"$role")
+  check_account "$acct"
+  arn=$(aws sts get-caller-identity --query Arn --output text) || exit 1
+  [[ $arn == "arn:aws:sts::$acct:assumed-role/${role##*/}/"* ]] ||
+    die "use a profile that assumes ${role##*/} with MFA (docs/runbooks/phase-8b.md, operator access); you are $arn"
+  echo "$a"
+}
+
+# TUNNEL_PORT is where db-tunnel.sh listens; operator.sh and psql.sh connect to it.
+TUNNEL_PORT=${TUNNEL_PORT:-15432}
+
+# rds_ca prints the RDS CA bundle's path, or stops with how to get it. The
+# scripts never download it: fetch it yourself from AWS's trust store.
+rds_ca() {
+  local f=${RDS_CA_BUNDLE:-$OUT/rds-global-bundle.pem}
+  if [[ ! -s $f ]] || ! grep -q "BEGIN CERTIFICATE" "$f"; then
+    die "no RDS CA bundle at $f: download https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem there (or set RDS_CA_BUNDLE)"
+  fi
+  echo "$f"
+}
+
+# login_password prints a database login's password from Secrets Manager.
+# Callers keep it in a variable and pass it on through the environment only.
+login_password() {
+  aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text
+}

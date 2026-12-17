@@ -36,7 +36,9 @@ You need:
   - Terraform 1.17.2: `make bin/terraform-1.17.2/terraform` builds the
     pinned, signature-checked binary;
   - an ARM Mac builds the linux/arm64 images natively; an x86 machine
-    needs QEMU.
+    needs QEMU;
+  - for the database tunnel (step 6): the AWS Session Manager plugin
+    (`session-manager-plugin`), Go (to build `cmd/operator`) and `psql`.
 - **Admin access to the GitHub repository**, for environments and
   variables.
 - **People and inputs:**
@@ -158,9 +160,39 @@ reused, and the images get a new tag.
      aws ecs update-service --cluster notifex-staging --service api --force-new-deployment
      ```
      Then the same for `web`.
-- [ ] **First platform operator: there's no supported path yet (gap 1
-      below).** Don't run the operator task in ECS: it prints the TOTP
-      enrollment URI to stdout, which goes to CloudWatch (ADR-011).
+- [ ] **Operator access (the database tunnel, ADR-011 amendment
+      2026-12-17).** RDS is private; people reach it through a short-lived
+      tunnel task, with an MFA-only role. Set it up once per person:
+  1. Add a profile that assumes the role with MFA, in `~/.aws/config`.
+     The role ARN is `role_arn` in `deploy/8b/out/staging-operator-access.json`
+     (written by `first-deploy.sh` and `verify.sh`; it holds no secrets):
+     ```ini
+     [profile notifex-staging-operator]
+     source_profile = <your own profile in the staging account>
+     role_arn       = arn:aws:iam::<account>:role/notifex-staging-operator-access
+     mfa_serial     = arn:aws:iam::<account>:mfa/<your MFA device>
+     duration_seconds = 3600
+     ```
+  2. Download the RDS CA bundle yourself (the scripts never download it)
+     from https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+     to `deploy/8b/out/rds-global-bundle.pem`, or set `RDS_CA_BUNDLE`.
+     Connections through the tunnel use `sslmode=verify-ca`: the hostname
+     is `localhost`, so the chain is checked but not the name.
+  3. Open the tunnel and leave it running; Ctrl-C stops the task, and it
+     stops itself after an hour anyway:
+     ```bash
+     AWS_PROFILE=notifex-staging-operator deploy/8b/db-tunnel.sh staging
+     ```
+- [ ] **First platform operator.** With the tunnel open, in another
+      terminal (you're asked for the new operator's password twice, without
+      echo):
+  ```bash
+  AWS_PROFILE=notifex-staging-operator deploy/8b/operator.sh staging create -email <email> -name "<name>"
+  ```
+  The TOTP enrollment URI is shown once, in this terminal only. Add it to
+  an authenticator app, then clear the scrollback. Sign in to the operator
+  console to check. Never run `cmd/operator` as an ECS task: its stdout
+  would go to CloudWatch, and the Terraform tests refuse an operator task.
 - [ ] **Smoke tenant.**
   1. In the console, sign up a tenant `smoke` with one application and one
      environment.
@@ -291,8 +323,8 @@ deploy/8b/drill-restore.sh staging --cleanup
       eventually accepted, none lost, none sent or billed twice.
 - [ ] Restore measured. **Set the RTO and RPO targets** from the numbers
       and write them into docs/07 and `drills.md`.
-- [ ] The row-count checks need a SQL client that can reach the database
-      (gap 2).
+- [ ] The row-count checks run through the tunnel with
+      `deploy/8b/psql.sh` (`drills.md` has the commands).
 
 ## 11. Tune and gate
 
@@ -314,18 +346,12 @@ deploy/8b/drill-restore.sh staging --cleanup
 
 ## Known gaps (need a decision or work before Stage 2 exit)
 
-1. **Creating the first platform operator in AWS.** `cmd/operator` must
-   run from a trusted terminal that can reach the database (ADR-011),
-   but RDS is private and there's no bastion or SSM path. Options:
-   - an SSM port-forwarding host;
-   - ECS Exec into a one-off operator task, with the URI printed to the
-     interactive session only;
-   - a reviewed change that emails the enrollment link instead of
-     printing it.
-2. **SQL against RDS for drill checks.** `drills.md` runs
-   `restore-check.sql`, `verify.sql` and `pipeline.sql` "from the
-   migrate task". The image is distroless and has no `psql`. The same
-   access path as gap 1 would solve both.
+1. ~~Creating the first platform operator in AWS.~~ **Closed
+   (2026-12-17):** the database tunnel and `deploy/8b/operator.sh`
+   (step 6). Unverified until this step runs: ECS Exec port forwarding on
+   Fargate with the tunnel image.
+2. ~~SQL against RDS for drill checks.~~ **Closed (2026-12-17):**
+   `deploy/8b/psql.sh` through the same tunnel (step 10, `drills.md`).
 3. **Status page:** not built or chosen (docs/08).
 4. **Still deferred from 8a:** SNS delivery-log ingestion (needs the real
    log format from step 8), the billing export (Stripe or Razorpay), and

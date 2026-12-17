@@ -1,7 +1,7 @@
 # ECS on Fargate ARM64 (docs/10 §8, ADR-019 slice 6): one cluster, the
 # long-running services (api, web, dispatcher, scheduler, egress), task
-# definitions for the one-off tasks (migrate, operator), their security
-# groups, private DNS for service-to-service calls, and autoscaling. The
+# definitions for the one-off tasks (migrate, and the database tunnel people
+# start on demand), their security groups, private DNS for service-to-service calls, and autoscaling. The
 # api, dispatcher and scheduler carry an ADOT collector sidecar (slice 9).
 
 terraform {
@@ -70,13 +70,9 @@ locals {
       command = ["/app/migrate", "up"], cpu = 256, memory = 512
       env     = merge(var.service_env.common, var.service_env.migrate)
     }
-    operator = {
-      command = ["/app/operator"], cpu = 256, memory = 512
-      env     = merge(var.service_env.common, var.service_env.operator)
-    }
   }
 
-  log_config = { for s in concat(keys(local.services), keys(local.one_off), ["web"]) : s => {
+  log_config = { for s in concat(keys(local.services), keys(local.one_off), ["web", "tunnel"]) : s => {
     logDriver = "awslogs"
     options = {
       "awslogs-group"         = "/notifex/${var.name}/${s}"
@@ -117,6 +113,21 @@ locals {
     logConfiguration       = local.log_config[s]
   }], contains(local.telemetry_services, s) ? [local.otel_containers[s]] : []) }
 
+  # The database tunnel (ADR-011 amendment, 2026-12-17): a task people start
+  # on demand and reach with ECS Exec port forwarding, to run cmd/operator
+  # and psql from their own terminal. It runs nothing but sleep, holds no
+  # secrets, and stops itself after an hour. ECS Exec needs a writable root
+  # filesystem for its agent, and an init process to reap its sessions.
+  tunnel_container = [{
+    name                   = "tunnel"
+    image                  = var.tunnel_image
+    command                = ["sleep", tostring(var.tunnel_lifetime_seconds)]
+    essential              = true
+    readonlyRootFilesystem = false
+    linuxParameters        = { initProcessEnabled = true }
+    logConfiguration       = local.log_config.tunnel
+  }]
+
   web_container = [{
     name         = "web"
     image        = var.web_image
@@ -134,6 +145,13 @@ locals {
 
 resource "aws_ecs_cluster" "this" {
   name = var.name
+  # ECS Exec is used only by the tunnel. Its session output is never logged:
+  # an interactive session could print a secret (ADR-011).
+  configuration {
+    execute_command_configuration {
+      logging = "NONE"
+    }
+  }
   setting {
     name  = "containerInsights"
     value = "enhanced"
@@ -204,6 +222,21 @@ resource "aws_ecs_task_definition" "go" {
   }
 }
 
+resource "aws_ecs_task_definition" "tunnel" {
+  family                   = "${var.name}-tunnel"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 256
+  memory                   = 512
+  execution_role_arn       = var.execution_role_arns["tunnel"]
+  task_role_arn            = var.task_role_arns["tunnel"]
+  container_definitions    = jsonencode(local.tunnel_container)
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+}
+
 resource "aws_ecs_task_definition" "web" {
   family                   = "${var.name}-web"
   requires_compatibilities = ["FARGATE"]
@@ -221,7 +254,7 @@ resource "aws_ecs_task_definition" "web" {
 # ---- Security groups
 
 resource "aws_security_group" "svc" {
-  for_each    = toset(concat(keys(local.services), keys(local.one_off), ["web"]))
+  for_each    = toset(concat(keys(local.services), keys(local.one_off), ["web", "tunnel"]))
   name        = "${var.name}-${each.key}"
   description = "Notifex ${each.key} tasks"
   vpc_id      = var.vpc_id
@@ -236,7 +269,7 @@ locals {
     alb_web       = { sg = "web", from = var.alb_security_group_id, port = 3000 }
     dispatcher_px = { sg = "egress", from = aws_security_group.svc["dispatcher"].id, port = 3128 }
   }
-  db_clients = ["api", "dispatcher", "scheduler", "migrate", "operator"]
+  db_clients = ["api", "dispatcher", "scheduler", "migrate", "tunnel"]
 }
 
 resource "aws_vpc_security_group_ingress_rule" "svc" {
@@ -261,7 +294,8 @@ resource "aws_vpc_security_group_egress_rule" "alb" {
 }
 
 # Every Go task but the proxy calls AWS APIs (through NAT or endpoints) on
-# 443, and pulls its image the same way.
+# 443, and pulls its image the same way. The tunnel needs 443 for the
+# Session Manager channel; it reaches nothing else but the database.
 resource "aws_vpc_security_group_egress_rule" "https" {
   for_each          = toset(concat(local.db_clients, ["web"]))
   security_group_id = aws_security_group.svc[each.key].id
