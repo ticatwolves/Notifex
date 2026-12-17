@@ -266,3 +266,17 @@ run "collector_must_be_pinned" {
   variables { otel_image = "public.ecr.aws/aws-observability/aws-otel-collector:latest" }
   expect_failures = [var.otel_image]
 }
+
+# Logs are kept at most 7 days (owner decision, ADR-019).
+run "logs_kept_at_most_7_days" {
+  assert {
+    condition     = alltrue([for g in aws_cloudwatch_log_group.this : g.retention_in_days <= 7]) && aws_cloudwatch_log_group.metrics.retention_in_days <= 7
+    error_message = "Service and metrics logs are kept at most 7 days."
+  }
+}
+
+run "longer_retention_is_refused" {
+  command = plan
+  variables { log_retention_days = 30 }
+  expect_failures = [var.log_retention_days]
+}

@@ -37,8 +37,8 @@ with `--protocol https`).
 
 - **Dashboard:** CloudWatch → Dashboards → `notifex-<env>`: accept latency,
   requests and 5xx, queue age, outbox lag, dispatch outcomes, database.
-- **Logs:** `/notifex/notifex-<env>/<service>` (30 days, the ECS module's
-  `log_retention_days`).
+- **Logs:** `/notifex/notifex-<env>/<service>` (7 days: no log is kept
+  longer, ADR-019).
   Filter by `run_id`, `notification_id` or `tenant_id`; payloads and
   recipients are never logged.
 - **Traces:** X-Ray, from the sidecars (every service except the egress
@@ -121,9 +121,13 @@ the oldest message on a channel's queue is older than the dispatch-lag SLO.
 2. All channels: the dispatcher. ECS task count, CPU, and whether tasks are
    being replaced (Spot interruptions release their messages at once on
    SIGTERM; a crash leaves them for the 60 s visibility timeout).
-3. Dispatch outcomes widget: a rise in `deferred_cap` means one tenant owns
-   the backlog (per-tenant cap, ADR-019 §3); `deferred` means quiet hours
-   or rate limits, which is working as designed.
+3. Dispatch outcomes widget: `deferred` means quiet hours or rate limits,
+   which is working as designed. `deferred_cap` appears only for a tenant
+   an operator has capped (`dispatch_concurrency`, off by default,
+   ADR-019 §3). If one tenant owns the backlog and is slowing everyone
+   else (a slow webhook endpoint, for example), capping it is the lever:
+   `PATCH /v1/operator/tenants/<id>` with its full `quotas` map plus
+   `dispatch_concurrency` and a reason. The patch replaces the whole map.
 
 Mitigate: add dispatcher tasks (the autoscaling policy follows queue age;
 raise its max if it's at it). Nothing is lost while queued.

@@ -130,3 +130,21 @@ run "egress_subnets_are_fenced" {
     error_message = "In: the dispatcher's subnets on 3128 and replies only."
   }
 }
+
+# Logs are kept at most 7 days (owner decision, ADR-019).
+run "flow_logs_kept_at_most_7_days" {
+  variables { nat_mode = "gateway-single" }
+  assert {
+    condition     = aws_cloudwatch_log_group.flow.retention_in_days == 7
+    error_message = "Flow logs are kept 7 days."
+  }
+}
+
+run "longer_retention_is_refused" {
+  command = plan
+  variables {
+    nat_mode           = "gateway-single"
+    log_retention_days = 14
+  }
+  expect_failures = [var.log_retention_days]
+}

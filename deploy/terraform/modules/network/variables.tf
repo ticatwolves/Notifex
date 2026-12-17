@@ -40,7 +40,11 @@ variable "logs_kms_key_arn" {
 }
 
 variable "log_retention_days" {
-  description = "Flow log retention."
+  description = "Flow log retention, days (at most 7)."
   type        = number
-  default     = 90
+  default     = 7
+  validation {
+    condition     = contains([1, 3, 5, 7], var.log_retention_days)
+    error_message = "Logs are kept at most 7 days (owner decision, ADR-019): one of 1, 3, 5, 7."
+  }
 }

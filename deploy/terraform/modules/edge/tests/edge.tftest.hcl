@@ -168,8 +168,8 @@ run "waf" {
     error_message = "Authorization, cookies and query strings are redacted."
   }
   assert {
-    condition     = aws_cloudwatch_log_group.waf.kms_key_id == aws_kms_key.waf_logs.arn && aws_cloudwatch_log_group.waf.retention_in_days == 30
-    error_message = "WAF logs are encrypted and kept 30 days."
+    condition     = aws_cloudwatch_log_group.waf.kms_key_id == aws_kms_key.waf_logs.arn && aws_cloudwatch_log_group.waf.retention_in_days == 7
+    error_message = "WAF logs are encrypted and kept 7 days."
   }
 }
 
@@ -177,4 +177,25 @@ run "zone_is_required" {
   command = plan
   variables { route53_zone_id = "" }
   expect_failures = [var.route53_zone_id]
+}
+
+# Logs are kept at most 7 days (owner decision, ADR-019), the ALB access
+# logs included: 6 days current plus 1 as a noncurrent version.
+run "logs_kept_at_most_7_days" {
+  assert {
+    condition     = aws_cloudwatch_log_group.waf.retention_in_days <= 7
+    error_message = "WAF logs are kept at most 7 days."
+  }
+  assert {
+    condition = one([for r in aws_s3_bucket_lifecycle_configuration.alb_logs.rule : (
+      one(r.expiration).days + one(r.noncurrent_version_expiration).noncurrent_days
+    )]) <= 7
+    error_message = "ALB access logs are kept at most 7 days."
+  }
+}
+
+run "longer_waf_retention_is_refused" {
+  command = plan
+  variables { waf_log_retention_days = 30 }
+  expect_failures = [var.waf_log_retention_days]
 }
