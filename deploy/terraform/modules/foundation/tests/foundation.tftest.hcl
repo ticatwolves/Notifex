@@ -200,8 +200,8 @@ run "compute_and_edge" {
   command = apply
   variables { stage = "prod" }
   assert {
-    condition     = toset(keys(module.db.client_security_group_ids)) == toset(["api", "dispatcher", "scheduler", "migrate", "operator"])
-    error_message = "Postgres admits exactly the five database clients; not web, not the egress proxy."
+    condition     = toset(keys(module.db.client_security_group_ids)) == toset(["api", "dispatcher", "scheduler", "migrate", "tunnel"])
+    error_message = "Postgres admits exactly the four database clients and the tunnel; not web, not the egress proxy."
   }
   assert {
     condition     = output.ecs.egress_proxy_addr == "egress.staging.notifex.internal:3128"

@@ -57,7 +57,7 @@ module "db" {
   deletion_protection = var.deletion_protection
   rds_kms_key_arn     = module.keys.key_arns["rds"]
   client_security_group_ids = {
-    for s in ["api", "dispatcher", "scheduler", "migrate", "operator"] : s => module.ecs.security_group_ids[s]
+    for s in ["api", "dispatcher", "scheduler", "migrate", "tunnel"] : s => module.ecs.security_group_ids[s]
   }
   secrets_kms_key_arn = module.keys.key_arns["secrets"]
 }
@@ -129,7 +129,6 @@ locals {
     }
     api        = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login }
     dispatcher = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login, RECEIPTS_QUEUE = module.queues.receipts_queue_name, DISPATCH_ENABLED = "true" }
-    operator   = { DATABASE_URL = local.db_url.notifex_app_login, DATABASE_SYSTEM_URL = local.db_url.notifex_system_login }
     scheduler  = { DATABASE_URL = local.db_url.notifex_scheduler_login }
     migrate    = { DATABASE_URL = local.db_url.notifex_admin, MIGRATE_MANAGE_ROLES = "true" }
   }
@@ -147,10 +146,6 @@ locals {
       DATABASE_PASSWORD        = module.keys.secret_arns["db/app-login"]
       DATABASE_SYSTEM_PASSWORD = module.keys.secret_arns["db/system-login"]
     }
-    operator = {
-      DATABASE_PASSWORD        = module.keys.secret_arns["db/app-login"]
-      DATABASE_SYSTEM_PASSWORD = module.keys.secret_arns["db/system-login"]
-    }
     scheduler = {
       DATABASE_PASSWORD  = module.keys.secret_arns["db/scheduler-login"]
       RECIPIENT_HASH_KEY = module.keys.secret_arns["app/recipient-hash-key"]
@@ -162,6 +157,24 @@ locals {
       DB_SCHEDULER_LOGIN_PASSWORD = module.keys.secret_arns["db/scheduler-login"]
     }
   }
+}
+
+# People reach the database through the tunnel task with this role
+# (ADR-011 amendment, 2026-12-17): cmd/operator and psql run on their own
+# terminal, never as an ECS task.
+module "operator_access" {
+  source              = "../operator-access"
+  name                = local.name
+  account_id          = data.aws_caller_identity.current.account_id
+  region              = data.aws_region.current.region
+  cluster_name        = module.ecs.cluster_name
+  cluster_arn         = module.ecs.cluster_arn
+  tunnel_family       = module.ecs.tunnel.family
+  tunnel_role_arns    = [module.iam.task_role_arns["tunnel"], module.iam.execution_role_arns["tunnel"]]
+  db_instance_arn     = "arn:aws:rds:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:db:${module.db.identifier}"
+  login_secret_arns   = [module.keys.secret_arns["db/app-login"], module.keys.secret_arns["db/system-login"]]
+  secrets_kms_key_arn = module.keys.key_arns["secrets"]
+  tenant_data_key_arn = module.keys.key_arns["tenant-data"]
 }
 
 module "edge" {

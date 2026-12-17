@@ -68,6 +68,7 @@ echo "Services start now and fail their health checks until step 4 has created t
 confirm "Apply this plan to $account?"
 "$TF" -chdir="$tfdir" apply -input=false "$OUT/$env-all.tfplan"
 "$TF" -chdir="$tfdir" output -json deploy >"$OUT/$env-deploy.json"
+"$TF" -chdir="$tfdir" output -json operator_access >"$OUT/$env-operator-access.json"
 
 say "4. Migrate"
 "$ROOT/deploy/ci/run-migrate.sh" "$OUT/$env-deploy.json" "notifex-$env-migrate" "$core"

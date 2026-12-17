@@ -22,12 +22,12 @@ variables {
   web_image            = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/notifex-staging/web@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   task_role_arns = {
     api       = "arn:aws:iam::123456789012:role/api", dispatcher = "arn:aws:iam::123456789012:role/dispatcher",
-    scheduler = "arn:aws:iam::123456789012:role/scheduler", operator = "arn:aws:iam::123456789012:role/operator",
+    scheduler = "arn:aws:iam::123456789012:role/scheduler", tunnel = "arn:aws:iam::123456789012:role/tunnel",
     migrate   = "arn:aws:iam::123456789012:role/migrate"
   }
   execution_role_arns = {
     api       = "arn:aws:iam::123456789012:role/x-api", dispatcher = "arn:aws:iam::123456789012:role/x-dispatcher",
-    scheduler = "arn:aws:iam::123456789012:role/x-scheduler", operator = "arn:aws:iam::123456789012:role/x-operator",
+    scheduler = "arn:aws:iam::123456789012:role/x-scheduler", tunnel = "arn:aws:iam::123456789012:role/x-tunnel",
     migrate   = "arn:aws:iam::123456789012:role/x-migrate", web = "arn:aws:iam::123456789012:role/x-web",
     egress    = "arn:aws:iam::123456789012:role/x-egress"
   }
@@ -36,14 +36,12 @@ variables {
     api        = { DATABASE_URL = "postgres://notifex_app_login@db:5432/notifex" }
     dispatcher = { DATABASE_URL = "postgres://notifex_app_login@db:5432/notifex" }
     scheduler  = { DATABASE_URL = "postgres://notifex_scheduler_login@db:5432/notifex" }
-    operator   = { DATABASE_URL = "postgres://notifex_app_login@db:5432/notifex" }
     migrate    = { DATABASE_URL = "postgres://notifex_admin@db:5432/notifex", MIGRATE_MANAGE_ROLES = "true" }
   }
   service_secrets = {
     api        = { DATABASE_PASSWORD = "arn:secret:app" }
     dispatcher = { DATABASE_PASSWORD = "arn:secret:app" }
     scheduler  = { DATABASE_PASSWORD = "arn:secret:scheduler" }
-    operator   = { DATABASE_PASSWORD = "arn:secret:app" }
     migrate    = { DATABASE_PASSWORD = "arn:secret:master:password::" }
   }
   min_tasks             = 2
@@ -76,11 +74,11 @@ run "services_and_tasks" {
   }
   assert {
     condition     = toset(keys(aws_ecs_service.go)) == toset(["api", "dispatcher", "scheduler", "egress"]) && aws_ecs_service.web.name == "web"
-    error_message = "Five long-running services; migrate and operator are task definitions only."
+    error_message = "Five long-running services; migrate and the tunnel are task definitions only."
   }
   assert {
-    condition     = contains(keys(aws_ecs_task_definition.go), "migrate") && contains(keys(aws_ecs_task_definition.go), "operator")
-    error_message = "One-off task definitions for migrate and operator."
+    condition     = contains(keys(aws_ecs_task_definition.go), "migrate") && !contains(keys(aws_ecs_task_definition.go), "operator")
+    error_message = "A one-off task definition for migrate; no operator task (its stdout would carry the TOTP URI to CloudWatch, ADR-011)."
   }
   assert {
     condition     = alltrue([for t in concat(values(aws_ecs_task_definition.go), [aws_ecs_task_definition.web]) : t.runtime_platform[0].cpu_architecture == "ARM64"])
@@ -222,7 +220,7 @@ run "network_paths" {
     error_message = "Neither the proxy nor the console can reach Postgres."
   }
   assert {
-    condition     = toset(keys(aws_vpc_security_group_egress_rule.https)) == toset(["api", "dispatcher", "scheduler", "migrate", "operator", "web"]) && alltrue([for r in aws_vpc_security_group_egress_rule.https : r.from_port == 443 && r.to_port == 443])
+    condition     = toset(keys(aws_vpc_security_group_egress_rule.https)) == toset(["api", "dispatcher", "scheduler", "migrate", "tunnel", "web"]) && alltrue([for r in aws_vpc_security_group_egress_rule.https : r.from_port == 443 && r.to_port == 443])
     error_message = "The open-internet rule is 443 only, for exactly these services (the Trivy AWS-0104 exception relies on it)."
   }
   assert {
@@ -279,4 +277,62 @@ run "longer_retention_is_refused" {
   command = plan
   variables { log_retention_days = 30 }
   expect_failures = [var.log_retention_days]
+}
+
+# The database tunnel (ADR-011 amendment, 2026-12-17): people start it on
+# demand and port-forward to Postgres through ECS Exec.
+run "tunnel" {
+  command = apply
+  assert {
+    condition     = !contains(keys(aws_ecs_service.go), "tunnel") && aws_ecs_task_definition.tunnel.family == "notifex-staging-tunnel"
+    error_message = "The tunnel is a task definition only: nothing keeps it running."
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.tunnel.container_definitions)[0].command == ["sleep", "3600"]
+    error_message = "The tunnel runs only sleep and stops itself after the lifetime."
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.tunnel.container_definitions)[0].linuxParameters.initProcessEnabled == true
+    error_message = "ECS Exec needs an init process to reap its sessions."
+  }
+  assert {
+    condition     = !can(jsondecode(aws_ecs_task_definition.tunnel.container_definitions)[0].secrets) && !can(jsondecode(aws_ecs_task_definition.tunnel.container_definitions)[0].environment)
+    error_message = "The tunnel holds no secrets and no configuration."
+  }
+  assert {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", jsondecode(aws_ecs_task_definition.tunnel.container_definitions)[0].image))
+    error_message = "The tunnel image is pinned by digest."
+  }
+  assert {
+    condition     = aws_ecs_cluster.this.configuration[0].execute_command_configuration[0].logging == "NONE"
+    error_message = "ECS Exec output is never logged: an interactive session could print a secret."
+  }
+  assert {
+    condition     = alltrue([for s in aws_ecs_service.go : s.enable_execute_command == false]) && aws_ecs_service.web.enable_execute_command == false
+    error_message = "No service allows ECS Exec; only the tunnel task does (RunTask enables it per task)."
+  }
+  assert {
+    # Its only egress: Postgres, and 443 for the Session Manager channel.
+    condition = (
+      contains(keys(aws_vpc_security_group_egress_rule.db), "tunnel") && contains(keys(aws_vpc_security_group_egress_rule.https), "tunnel") &&
+      length([for r in concat(values(aws_vpc_security_group_egress_rule.alb), values(aws_vpc_security_group_egress_rule.proxy_out), [aws_vpc_security_group_egress_rule.web_api, aws_vpc_security_group_egress_rule.dispatcher_proxy]) : r if r.security_group_id == aws_security_group.svc["tunnel"].id]) == 0
+    )
+    error_message = "The tunnel reaches Postgres and the Session Manager endpoint (443), nothing else."
+  }
+  assert {
+    condition     = length([for k, r in aws_vpc_security_group_ingress_rule.svc : k if r.security_group_id == aws_security_group.svc["tunnel"].id]) == 0
+    error_message = "Nothing can connect to the tunnel task: the session is outbound through Session Manager."
+  }
+}
+
+run "tunnel_lifetime_is_bounded" {
+  command = plan
+  variables { tunnel_lifetime_seconds = 86400 }
+  expect_failures = [var.tunnel_lifetime_seconds]
+}
+
+run "tunnel_image_must_be_pinned" {
+  command = plan
+  variables { tunnel_image = "public.ecr.aws/amazonlinux/amazonlinux:2023-minimal" }
+  expect_failures = [var.tunnel_image]
 }

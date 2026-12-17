@@ -151,3 +151,23 @@ variable "metrics_namespace" {
   description = "CloudWatch namespace for the services' metrics, e.g. Notifex/staging."
   type        = string
 }
+
+variable "tunnel_image" {
+  description = "Image for the database tunnel task: Amazon Linux 2023 minimal (it needs only sleep), pinned by digest; bump deliberately."
+  type        = string
+  default     = "public.ecr.aws/amazonlinux/amazonlinux:2023-minimal@sha256:25794959aab7b0b78fc72e6d4efc8231edb514e90b776be67dd693d2f7ecbd84"
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.tunnel_image))
+    error_message = "tunnel_image must be pinned by digest (@sha256:...)."
+  }
+}
+
+variable "tunnel_lifetime_seconds" {
+  description = "The database tunnel task stops itself after this long, even if nobody stops it."
+  type        = number
+  default     = 3600
+  validation {
+    condition     = var.tunnel_lifetime_seconds >= 300 && var.tunnel_lifetime_seconds <= 14400
+    error_message = "Between 5 minutes and 4 hours."
+  }
+}

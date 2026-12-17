@@ -56,7 +56,7 @@ output "hosts" {
 }
 
 output "ecs" {
-  description = "Cluster, task security groups and task definitions (migrate and operator run as one-off tasks)."
+  description = "Cluster, task security groups and task definitions (migrate and the database tunnel run as one-off tasks)."
   value = {
     cluster              = module.ecs.cluster_name
     security_group_ids   = module.ecs.security_group_ids
@@ -68,4 +68,19 @@ output "ecs" {
 output "alert_topics" {
   description = "Alert topics to subscribe on-call to (docs/runbooks/alerts.md): page and ticket."
   value       = { page = module.alarms.page_topic_arn, ticket = module.alarms.ticket_topic_arn }
+}
+
+output "operator_access" {
+  description = "What deploy/8b/db-tunnel.sh, operator.sh and psql.sh need. No secrets: ids and ARNs only."
+  value = {
+    role_arn     = module.operator_access.role_arn
+    cluster      = module.ecs.cluster_name
+    tunnel       = module.ecs.tunnel
+    db_instance  = module.db.identifier
+    db_address   = module.db.address
+    db_port      = module.db.port
+    app_login    = module.keys.secret_arns["db/app-login"]
+    system_login = module.keys.secret_arns["db/system-login"]
+    kms_key_id   = module.keys.tenant_data_alias
+  }
 }

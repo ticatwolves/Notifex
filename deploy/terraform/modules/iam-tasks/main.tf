@@ -10,7 +10,7 @@ terraform {
 }
 
 locals {
-  services = ["api", "dispatcher", "scheduler", "operator", "migrate"]
+  services = ["api", "dispatcher", "scheduler", "migrate", "tunnel"]
   # Services with no task role at all, so no AWS credentials in the task:
   # the console and the egress proxy (ADR-019 slice 6). They get an
   # execution role only, to pull the image and ship logs.
@@ -134,10 +134,19 @@ locals {
       local.queue_lookup, local.produce, local.queue_key_produce,
       local.describe_key, local.key_use.decrypt_dek,
     ], local.telemetry)
-    operator = [
-      local.describe_key, local.key_use.generate_totp,
-    ]
     migrate = []
+    # The database tunnel: only the Session Manager channel ECS Exec needs.
+    # No KMS, no secrets: people bring their own credentials through it
+    # (the operator-access role creates operator TOTP secrets).
+    tunnel = [{
+      Sid    = "ExecChannel"
+      Effect = "Allow"
+      Action = [
+        "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel",
+      ]
+      Resource = ["*"] # these actions have no resource type
+    }]
   }
 
   # Secrets each service's execution role injects at task start.
@@ -149,7 +158,7 @@ locals {
     )
     dispatcher = [var.secret_arns["db/app-login"], var.secret_arns["db/system-login"]]
     scheduler  = [var.secret_arns["db/scheduler-login"], var.secret_arns["app/recipient-hash-key"]]
-    operator   = [var.secret_arns["db/app-login"], var.secret_arns["db/system-login"]]
+    tunnel     = []
     migrate = [
       var.db_master_secret_arn,
       var.secret_arns["db/app-login"], var.secret_arns["db/system-login"], var.secret_arns["db/scheduler-login"],
@@ -187,7 +196,7 @@ locals {
           Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.${var.region}.amazonaws.com" } }
         },
       ]
-    })
+    }) if length(local.secrets[s]) > 0
   }
 }
 
