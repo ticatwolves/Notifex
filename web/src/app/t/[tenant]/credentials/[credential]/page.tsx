@@ -9,7 +9,7 @@ import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { deleteCredential, rotateCredential, setCredentialEnabled, updateCredential } from "../actions";
 
-export const metadata = { title: "Credential" };
+export const metadata = { title: "Provider" };
 
 export default async function Credential({ params }: { params: Promise<{ tenant: string; credential: string }> }) {
   const { tenant: tid, credential: cid } = await params;
@@ -24,7 +24,7 @@ export default async function Credential({ params }: { params: Promise<{ tenant:
   return (
     <main>
       <PageHeader title={c.name} description={`${c.channel} · ${c.mode === "platform" ? "Notifex platform account" : humanize(c.provider)}`}>
-        <Link href={`/t/${tenant.id}/credentials`} className="text-sm text-accent underline underline-offset-2">All credentials</Link>
+        <Link href={`/t/${tenant.id}/credentials`} className="text-sm text-accent underline underline-offset-2">All providers</Link>
       </PageHeader>
       <dl className="grid max-w-xl grid-cols-[10rem_1fr] gap-y-2 text-sm">
         <dt className="text-muted">Status</dt><dd>{c.status} <span className="text-xs text-muted">(pending and verified both send)</span></dd>
@@ -44,7 +44,7 @@ export default async function Credential({ params }: { params: Promise<{ tenant:
             </ActionForm>
           </Section>
           <Section title={c.status === "disabled" ? "Enable" : "Disable"} id="enable"
-            description={c.status === "disabled" ? "Enabling makes it usable again (status pending)." : "A disabled credential is skipped: sends fall back to the next scope or fail with credential_unavailable."}>
+            description={c.status === "disabled" ? "Enabling makes it usable again (status pending)." : "A disabled provider is skipped: sends fall back to the next scope or fail with credential_unavailable."}>
             <ActionForm action={setCredentialEnabled} csrf={csrf} submit={c.status === "disabled" ? "Enable" : "Disable"} tone="plain">
               {hidden}<input type="hidden" name="enabled" value={String(c.status === "disabled")} />
             </ActionForm>
@@ -57,8 +57,8 @@ export default async function Credential({ params }: { params: Promise<{ tenant:
               </ActionForm>
             </Section>
           ) : null}
-          <Section title="Delete credential" id="danger" description="New sends fall back to the next scope (application, tenant, platform) or fail with credential_unavailable. Notifications already accepted with this credential fail when they dispatch. Disable it instead if you might need it again.">
-            <ActionForm action={deleteCredential} csrf={csrf} submit="Delete credential" tone="danger" confirm={{ label: `Type ${c.name} to confirm`, expect: c.name }}>
+          <Section title="Delete provider" id="danger" description="New sends fall back to the next scope (app, workspace, platform) or fail with credential_unavailable. Notifications already accepted with this credential fail when they dispatch. Disable it instead if you might need it again.">
+            <ActionForm action={deleteCredential} csrf={csrf} submit="Delete provider" tone="danger" confirm={{ label: `Type ${c.name} to confirm`, expect: c.name }}>
               {hidden}<input type="hidden" name="name_expected" value={c.name} />
             </ActionForm>
           </Section>

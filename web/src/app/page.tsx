@@ -4,7 +4,7 @@ import { Icon } from "@/components/icons";
 import { api, unwrap } from "@/server/api";
 import { csrfToken } from "@/server/csrf";
 
-export const metadata = { title: "Tenants" };
+export const metadata = { title: "Workspaces" };
 
 // The console home: the signed-in user's tenants (GET /v1/me).
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
@@ -16,25 +16,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
       <main className="mx-auto max-w-3xl p-8">
         <div className="flex items-end justify-between">
           <div>
-            <h1 className="text-4xl font-black">Your tenants</h1>
+            <h1 className="text-4xl font-black">Your workspaces</h1>
             <p className="mt-1 text-sm text-muted">Signed in as {me.user.email}</p>
           </div>
           {me.user.email_verified ? (
-            <Link href="/tenants/new" className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">New tenant</Link>
+            <Link href="/tenants/new" className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">New workspace</Link>
           ) : null}
         </div>
         {deleted ? (
-          <p role="status" className="mt-6 rounded-2xl border-2 border-ok/60 bg-panel p-4 text-sm">The tenant was deleted.</p>
+          <p role="status" className="mt-6 rounded-2xl border-2 border-ok/60 bg-panel p-4 text-sm">The workspace was deleted.</p>
         ) : null}
         {!me.user.email_verified ? (
           <p role="status" className="mt-6 rounded-2xl border-2 border-warn/60 bg-panel p-4 text-sm">
-            Verify your email to create a tenant or accept an invitation. Check your inbox for the link.
+            Verify your email to create a workspace or accept an invitation. Check your inbox for the link.
           </p>
         ) : null}
         {me.memberships.length === 0 ? (
           <div className="mt-6 flex items-center gap-3 rounded-3xl border-2 border-dashed border-border bg-panel p-6 text-sm">
             <Icon name="target" className="h-6 w-6 text-pink" />
-            <p>You don&apos;t belong to a tenant yet. Create one to start your first quest, or accept an invitation from a teammate.</p>
+            <p>You don&apos;t have a workspace yet. Create one to send your first notification, or accept an invitation from a teammate.</p>
           </div>
         ) : (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">

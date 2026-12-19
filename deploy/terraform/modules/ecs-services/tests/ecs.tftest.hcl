@@ -137,6 +137,10 @@ run "containers" {
     error_message = "The console calls the api privately, not through the edge."
   }
   assert {
+    condition     = one([for e in local.web_container[0].environment : e.value if e.name == "CONSOLE_PUBLIC_API_URL"]) == var.api_origin
+    error_message = "The console's code examples show the public API address."
+  }
+  assert {
     condition     = alltrue([for g in aws_cloudwatch_log_group.this : g.kms_key_id == var.logs_kms_key_arn])
     error_message = "Every log group is encrypted with the logs CMK."
   }

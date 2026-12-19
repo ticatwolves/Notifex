@@ -7,7 +7,7 @@ export const metadata = { title: "Accept invitation" };
 
 export default async function AcceptInvitation() {
   return (
-    <AuthCard title="Join a tenant">
+    <AuthCard title="Join a workspace">
       <Accept csrf={await csrfToken()} signedIn={await hasSession()} />
     </AuthCard>
   );

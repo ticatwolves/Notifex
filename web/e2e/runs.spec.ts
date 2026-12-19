@@ -15,12 +15,12 @@ test("runs explorer, run detail, timeline and replay against real dispatch", asy
 
   await page.goto(`${base}/runs`);
   await expect(page.getByRole("link", { name: run.run_id })).toBeVisible();
-  await page.getByLabel("Workflow").selectOption("order_shipped");
+  await page.getByLabel("Notification").selectOption("order_shipped");
   await page.getByRole("button", { name: "Filter" }).click();
   await expect(page.getByRole("link", { name: run.run_id })).toBeVisible();
   await page.getByLabel("Status").selectOption("canceled");
   await page.getByRole("button", { name: "Filter" }).click();
-  await expect(page.getByText("No runs match.")).toBeVisible();
+  await expect(page.getByText("No requests match.")).toBeVisible();
 
   await page.goto(`${base}/runs/${run.run_id}`);
   await expect(page.getByText("Updating every 5 seconds")).toBeVisible(); // unsettled: polling
@@ -59,7 +59,7 @@ test("cancel a scheduled run from the console", async ({ page, baseURL }) => {
   const run = await trigger({ payload: { id: "S-1" }, schedule_at: at, recipients: [{ email: uniq("sched") }, { email: uniq("sched") }] });
   await page.goto(`${base}/runs/${run.run_id}`);
   await expect(page.getByText(/Scheduled for/)).toBeVisible();
-  await section(page, "Cancel").getByRole("button", { name: "Cancel run" }).click();
+  await section(page, "Cancel").getByRole("button", { name: "Cancel request" }).click();
   // Canceling settles the run: the page re-renders with the outcome.
   await expect(page.getByRole("heading", { name: "Cancel" })).toHaveCount(0);
   await expect(page.getByText(/2: 0 delivered, 0 sent, 0 failed, 0 pending, 2 canceled/)).toBeVisible();
@@ -71,8 +71,8 @@ test("viewers see runs but can't cancel or replay", async ({ page, browser, base
   const run = await trigger({ payload: { id: "V-1" }, schedule_at: new Date(Date.now() + 3600_000).toISOString(), recipients: [{ id: "x" }] });
   const { page: p, context: b } = await joinAs(page, browser, baseURL!, tid, "Runs Co", "viewer");
   await p.goto(`${base}/runs/${run.run_id}`);
-  await expect(p.getByRole("heading", { name: `Run ${run.run_id}` })).toBeVisible();
-  await expect(p.getByRole("button", { name: "Cancel run" })).toHaveCount(0);
+  await expect(p.getByRole("heading", { name: `Request ${run.run_id}` })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Cancel request" })).toHaveCount(0);
   await p.goto(`${base}/notifications/${run.notifications[0].id}`);
   await expect(p.getByRole("button", { name: "Replay" })).toHaveCount(0);
   await b.close();

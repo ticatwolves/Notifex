@@ -9,9 +9,9 @@ import { samplePayload } from "@/server/sample";
 import { atLeast, tenantView } from "@/server/tenant";
 import { deleteTemplate } from "../../../../actions";
 
-export const metadata = { title: "Template" };
+export const metadata = { title: "Message" };
 
-export default async function TemplatePage({ params }: { params: Promise<{ tenant: string; app: string; wf: string; action: string; locale: string }> }) {
+export default async function TemplatePage({ params, searchParams }: { params: Promise<{ tenant: string; app: string; wf: string; action: string; locale: string }>; searchParams: Promise<{ setup?: string }> }) {
   const { tenant: tid, app: aid, wf: wid, action: actID, locale } = await params;
   const [{ tenant, role }, csrf] = await Promise.all([tenantView(tid), csrfToken()]);
   const client = await api();
@@ -26,17 +26,18 @@ export default async function TemplatePage({ params }: { params: Promise<{ tenan
       }).then(found)
     : {};
   const edit = atLeast(role, "developer");
-  const back = `/t/${tenant.id}/apps/${aid}/workflows/${wf.id}`;
+  const guided = (await searchParams).setup === "1";
+  const back = guided ? `/t/${tenant.id}` : `/t/${tenant.id}/apps/${aid}/workflows/${wf.id}`;
   return (
     <main>
-      <PageHeader title={`${wf.name} · ${action.channel} · ${locale}`} description={exists ? "Edit the template; the preview renders as you type." : "New template for this locale."}>
-        <Link href={back} className="text-sm text-accent underline underline-offset-2">Back to workflow</Link>
+      <PageHeader title={`${wf.name} · ${action.channel} · ${locale}`} description={exists ? "The preview updates as you type." : "Write it once. {{payload.name}} is a placeholder: your code sends the real value."}>
+        <Link href={back} className="text-sm text-accent underline underline-offset-2">{guided ? "Back to setup" : "Back to notification"}</Link>
       </PageHeader>
       <TemplateEditor csrf={csrf} tenant={tenant.id} app={aid} workflow={wf.id} action={action.id} locale={locale}
-        channel={action.channel} template={tpl} canEdit={edit} samplePayload={samplePayload(wf.payload_schema)} />
+        channel={action.channel} template={tpl} done={guided ? { href: back, label: "Continue setup" } : undefined} canEdit={edit} samplePayload={samplePayload(wf.payload_schema)} />
       {edit && exists ? (
-        <Section title="Delete this template" id="danger" description="Recipients asking for this locale then get its base language (en-IN falls back to en) or the brand's default locale; with neither, their notification fails with template_missing.">
-          <ActionForm action={deleteTemplate} csrf={csrf} submit="Delete template" tone="danger">
+        <Section title="Delete this message" id="danger" description="Recipients asking for this language then get its base language (en-IN falls back to en) or the brand's default locale; with neither, their notification fails with template_missing.">
+          <ActionForm action={deleteTemplate} csrf={csrf} submit="Delete message" tone="danger">
             <input type="hidden" name="tenant" value={tenant.id} /><input type="hidden" name="app" value={aid} />
             <input type="hidden" name="workflow" value={wf.id} /><input type="hidden" name="action" value={action.id} />
             <input type="hidden" name="locale" value={locale} />

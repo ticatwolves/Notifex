@@ -1,13 +1,14 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { AppTabs } from "@/components/app-tabs";
 import { Field } from "@/components/form";
-import { Empty, PageHeader, Section, When } from "@/components/page";
+import { Advanced, Empty, PageHeader, Section, When } from "@/components/page";
 import { api, found, unwrap } from "@/server/api";
 import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { addEnvironment, createKey, deleteApp, deleteEnvironment, revokeKey, rotateKey, updateApp } from "../../actions";
 
-export const metadata = { title: "Application" };
+export const metadata = { title: "App" };
 
 const ENVS = ["dev", "staging", "prod"] as const;
 const select = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
@@ -19,6 +20,7 @@ export default async function App({ params }: { params: Promise<{ tenant: string
   const path = { tenant_id: tenant.id, application_id: aid };
   const app = await client.GET("/v1/admin/tenants/{tenant_id}/applications/{application_id}", { params: { path } }).then(found);
   const envs = unwrap(await client.GET("/v1/admin/tenants/{tenant_id}/applications/{application_id}/environments", { params: { path } }));
+  const wfs = unwrap(await client.GET("/v1/admin/tenants/{tenant_id}/applications/{application_id}/workflows", { params: { path, query: { limit: 1 } } }));
   const keys = atLeast(role, "developer")
     ? unwrap(await client.GET("/v1/admin/tenants/{tenant_id}/applications/{application_id}/api-keys", { params: { path, query: { limit: 200 } } })).data
     : [];
@@ -28,47 +30,18 @@ export default async function App({ params }: { params: Promise<{ tenant: string
 
   return (
     <main>
-      <PageHeader title={app.name} description={`Key ${app.key}`} />
+      <PageHeader title={app.name} description={app.description || "Its API keys and environments. Write and send messages under Notifications."} />
       <AppTabs tenant={tenant.id} app={app.id} current="overview" />
 
-      {atLeast(role, "developer") ? (
-        <Section title="Details" id="details">
-          <ActionForm action={updateApp} csrf={csrf} submit="Save">
-            {hidden}
-            <Field name="name" label="Name" required maxLength={200} defaultValue={app.name} />
-            <Field name="description" label="Description" maxLength={2000} defaultValue={app.description} />
-          </ActionForm>
-        </Section>
+      {wfs.data.length === 0 && atLeast(role, "developer") ? (
+        <div className="mb-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-dashed border-pink/60 p-5">
+          <div><p className="font-semibold">Next: create a notification</p><p className="text-sm text-muted">Choose how it&apos;s sent and write the message.</p></div>
+          <Link href={`/t/${tenant.id}/apps/${app.id}/workflows`} className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">Create one</Link>
+        </div>
       ) : null}
 
-      <Section title="Environments" id="envs" description="API keys belong to one environment. An environment can be deleted once its keys are revoked and no channel credential is scoped to it.">
-        {envs.data.length === 0 ? <Empty>No environments yet.</Empty> : (
-          <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
-            {envs.data.map((e) => (
-              <li key={e.id} className="flex items-center justify-between p-4 text-sm">
-                <span className="font-mono">{e.name}</span>
-                {atLeast(role, "admin") ? (
-                  <ActionForm action={deleteEnvironment} csrf={csrf} submit="Delete" tone="plain" inline>
-                    {hidden}<input type="hidden" name="environment" value={e.id} />
-                  </ActionForm>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        {atLeast(role, "developer") && missing.length > 0 ? (
-          <ActionForm action={addEnvironment} csrf={csrf} submit="Add environment" inline className="mt-4">
-            {hidden}
-            <div className="space-y-1">
-              <label htmlFor="f-env-name" className="block text-sm font-medium">Environment</label>
-              <select id="f-env-name" name="name" className={select}>{missing.map((n) => <option key={n}>{n}</option>)}</select>
-            </div>
-          </ActionForm>
-        ) : null}
-      </Section>
-
       {atLeast(role, "developer") ? (
-        <Section title="API keys" id="keys" description={role === "developer" ? "Developers manage keys for dev and staging; prod keys need an admin." : "Keys authenticate triggers and run reads. Secrets are shown once."}>
+        <Section title="API keys" id="keys" description={role === "developer" ? "Developers manage keys for dev and staging; prod keys need an admin." : "Your code sends a key with each request, so Notifex knows it's you. Each key is shown once."}>
           {keys.length === 0 ? <Empty>No API keys yet.</Empty> : (
             <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
               {keys.map((k) => (
@@ -117,10 +90,12 @@ export default async function App({ params }: { params: Promise<{ tenant: string
                     {envs.data.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </select>
                 </div>
+                <details className="space-y-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-fg">More key options</summary>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">Used by</legend>
-                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="backend" defaultChecked /> A backend service: any workflow of this application</label>
-                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="terraform" /> Terraform: only workflows exposed to Terraform; can&apos;t cancel or replay</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="backend" defaultChecked /> A backend service: any notification of this app</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="terraform" /> Terraform: only notifications exposed to Terraform; can&apos;t cancel or replay</label>
                 </fieldset>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">Access</legend>
@@ -131,18 +106,59 @@ export default async function App({ params }: { params: Promise<{ tenant: string
                     <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="scopes" value="read" /> read</label>
                   </div>
                 </fieldset>
+                </details>
               </ActionForm>
             </div>
           ) : null}
         </Section>
       ) : null}
 
+
+      <Section title="Environments" id="envs" description="Keep testing apart from live: each API key belongs to one environment. An environment can be deleted once its keys are revoked and no provider is scoped to it.">
+        {envs.data.length === 0 ? <Empty>No environments yet.</Empty> : (
+          <ul className="divide-y divide-border rounded-2xl border border-border bg-panel">
+            {envs.data.map((e) => (
+              <li key={e.id} className="flex items-center justify-between p-4 text-sm">
+                <span className="font-mono">{e.name}</span>
+                {atLeast(role, "admin") ? (
+                  <ActionForm action={deleteEnvironment} csrf={csrf} submit="Delete" tone="plain" inline>
+                    {hidden}<input type="hidden" name="environment" value={e.id} />
+                  </ActionForm>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {atLeast(role, "developer") && missing.length > 0 ? (
+          <ActionForm action={addEnvironment} csrf={csrf} submit="Add environment" inline className="mt-4">
+            {hidden}
+            <div className="space-y-1">
+              <label htmlFor="f-env-name" className="block text-sm font-medium">Environment</label>
+              <select id="f-env-name" name="name" className={select}>{missing.map((n) => <option key={n}>{n}</option>)}</select>
+            </div>
+          </ActionForm>
+        ) : null}
+      </Section>
+
+      {atLeast(role, "developer") ? (
+        <Advanced hint="Rename or delete this app">
+      {atLeast(role, "developer") ? (
+        <Section title="Details" id="details">
+          <ActionForm action={updateApp} csrf={csrf} submit="Save">
+            {hidden}
+            <Field name="name" label="Name" required maxLength={200} defaultValue={app.name} />
+            <Field name="description" label="Description" maxLength={2000} defaultValue={app.description} />
+          </ActionForm>
+        </Section>
+      ) : null}
       {atLeast(role, "admin") ? (
-        <Section title="Delete application" id="danger" description="An application can be deleted once it has no environments and no channel credentials scoped to it. Delete those first (an environment can be deleted once its keys are revoked and no credential is scoped to it).">
-          <ActionForm action={deleteApp} csrf={csrf} submit="Delete application" tone="danger" confirm={{ label: `Type ${app.key} to confirm`, expect: app.key }}>
+        <Section title="Delete app" id="danger" description="An app can be deleted once it has no environments and no providers scoped to it. Delete those first (an environment can be deleted once its keys are revoked and no provider is scoped to it).">
+          <ActionForm action={deleteApp} csrf={csrf} submit="Delete app" tone="danger" confirm={{ label: `Type ${app.key} to confirm`, expect: app.key }}>
             {hidden}<input type="hidden" name="key" value={app.key} />
           </ActionForm>
         </Section>
+      ) : null}
+        </Advanced>
       ) : null}
     </main>
   );

@@ -10,7 +10,7 @@ test.skip(!process.env.WEB_URL, "role journeys need the full stack: set WEB_URL 
 test.beforeEach(async ({ context }) => asClient(context));
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
-const nav = (page: Page) => page.getByRole("navigation", { name: "Tenant" });
+const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 
 test("viewer, developer and admin each see what their role allows", async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
@@ -24,15 +24,15 @@ test("viewer, developer and admin each see what their role allows", async ({ pag
   await v.goto(`/t/${tid}/usage`);
   await expect(v.getByText("Only admins and owners can see usage.")).toBeVisible();
   await v.goto(`/t/${tid}/credentials`);
-  await expect(v.getByText("Developers, admins and owners can see channel credentials.")).toBeVisible();
+  await expect(v.getByText("Developers, admins and owners can see providers.")).toBeVisible();
   await v.goto(`/t/${tid}/settings`);
   await expect(v.getByText("Only admins and owners can change these.")).toBeVisible();
   await v.goto(`/t/${tid}/apps`);
-  await expect(heading(v, "New application")).toHaveCount(0);
+  await expect(heading(v, "New app")).toHaveCount(0);
   await v.goto(base);
   await expect(heading(v, "API keys")).toHaveCount(0);
   await v.goto(`${base}/workflows`);
-  await expect(v.getByRole("button", { name: "Create workflow" })).toHaveCount(0);
+  await expect(v.getByRole("button", { name: "Create notification" })).toHaveCount(0);
   for (const tab of ["metrics", "failures"]) {
     const r = await v.goto(`${base}/${tab}`);
     expect(r?.status()).toBe(200);
@@ -49,14 +49,14 @@ test("viewer, developer and admin each see what their role allows", async ({ pag
   await d.goto(`/t/${tid}`);
   await expect(nav(d).getByRole("link", { name: "Usage" })).toHaveCount(0);
   await d.goto(`/t/${tid}/credentials`);
-  await expect(heading(d, "Channel credentials")).toBeVisible();
-  await expect(d.getByRole("link", { name: "Add credential" })).toHaveCount(0);
+  await expect(heading(d, "Providers")).toBeVisible();
+  await expect(d.getByRole("link", { name: "Add provider" })).toHaveCount(0);
   await d.goto(`/t/${tid}/credentials/new`);
-  await expect(d.getByText("Only admins and owners can add credentials.")).toBeVisible();
+  await expect(d.getByText("Only admins and owners can add providers.")).toBeVisible();
   await d.goto(base);
   await expect(d.getByText("Developers manage keys for dev and staging; prod keys need an admin.")).toBeVisible();
   await d.goto(`${base}/workflows`);
-  await expect(d.getByRole("button", { name: "Create workflow" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Create notification" })).toBeVisible();
   await d.goto(`${base}/alerts`);
   await expect(heading(d, "New alert rule")).toHaveCount(0);
   await dev.context.close();
@@ -70,7 +70,7 @@ test("viewer, developer and admin each see what their role allows", async ({ pag
   await a.goto(`${base}/alerts`);
   await expect(heading(a, "New alert rule")).toBeVisible();
   await a.goto(`/t/${tid}/credentials`);
-  await expect(a.getByRole("link", { name: "Add credential" })).toBeVisible();
+  await expect(a.getByRole("link", { name: "Add provider" })).toBeVisible();
   await a.goto(`/t/${tid}/members`);
   await expect(heading(a, "Invitations")).toBeVisible();
   await admin.context.close();

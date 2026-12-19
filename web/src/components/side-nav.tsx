@@ -9,7 +9,7 @@ import { Icon, type IconName } from "./icons";
 export function SideNav({ items, role }: { items: { label: string; href: string; icon: IconName; exact?: boolean }[]; role: string }) {
   const path = usePathname();
   return (
-    <nav aria-label="Tenant" className="w-full shrink-0 border-b border-border p-3 md:sticky md:top-[53px] md:h-[calc(100vh-53px)] md:w-56 md:border-r md:border-b-0">
+    <nav aria-label="Workspace" className="w-full shrink-0 border-b border-border p-3 md:sticky md:top-[53px] md:h-[calc(100vh-53px)] md:w-56 md:border-r md:border-b-0">
       <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
         {items.map((it) => {
           const on = it.exact ? path === it.href : path === it.href || path.startsWith(it.href + "/");

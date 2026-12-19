@@ -4,10 +4,11 @@ import { ApiError, api, unwrap } from "@/server/api";
 import { appsWithEnvironments } from "@/server/apps";
 import { atLeast, tenantView } from "@/server/tenant";
 
-export const metadata = { title: "Channel credentials" };
+export const metadata = { title: "Providers" };
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
 const select = "rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
+const SCOPE: Record<string, string> = { environment: "environment", application: "app", tenant: "workspace", platform_default: "platform" };
 const statusTone = { pending: "text-warn", verified: "text-ok", disabled: "text-muted" } as const;
 
 export default async function Credentials({ params, searchParams }: {
@@ -18,7 +19,7 @@ export default async function Credentials({ params, searchParams }: {
   const sp = await searchParams;
   const { tenant, role } = await tenantView(tid);
   if (!atLeast(role, "developer")) {
-    return (<main><PageHeader title="Channel credentials" /><Empty>Developers, admins and owners can see channel credentials.</Empty></main>);
+    return (<main><PageHeader title="Providers" /><Empty>Developers, admins and owners can see providers.</Empty></main>);
   }
   const client = await api();
   const [creds, apps] = await Promise.all([
@@ -28,7 +29,7 @@ export default async function Credentials({ params, searchParams }: {
   const appName = new Map(apps.map((a) => [a.id, a.name]));
   const envName = new Map(apps.flatMap((a) => a.environments.map((e) => [e.id, `${a.name} / ${e.name}`] as const)));
   const scope = (c: (typeof creds.data)[number]) =>
-    c.environment_id ? envName.get(c.environment_id) ?? "environment" : c.application_id ? appName.get(c.application_id) ?? "application" : "whole tenant";
+    c.environment_id ? envName.get(c.environment_id) ?? "environment" : c.application_id ? appName.get(c.application_id) ?? "app" : "whole workspace";
 
   // Which credential would a send use? (resolution order: environment, application, tenant, platform)
   let resolved: Awaited<ReturnType<typeof resolve>> | null = null;
@@ -49,13 +50,13 @@ export default async function Credentials({ params, searchParams }: {
 
   return (
     <main>
-      <PageHeader title="Channel credentials" description="How each channel sends: Notifex's own accounts (platform) or yours (BYO). Secrets are write-only.">
-        {atLeast(role, "admin") ? <Link href={`/t/${tenant.id}/credentials/new`} className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">Add credential</Link> : null}
+      <PageHeader title="Providers" description="The accounts that send your messages: Notifex's own (platform) or yours, such as SendGrid or Twilio. Secrets can't be read back.">
+        {atLeast(role, "admin") ? <Link href={`/t/${tenant.id}/credentials/new`} className="nfx-rise inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">Add provider</Link> : null}
       </PageHeader>
-      {creds.data.length === 0 ? <Empty>No credentials yet. Email and SMS can still use the platform accounts where enabled.</Empty> : (
+      {creds.data.length === 0 ? <Empty>No providers yet. Email and SMS can still use the platform accounts where enabled.</Empty> : (
         <div className="max-w-5xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">Channel credentials</caption>
+            <caption className="sr-only">Providers</caption>
             <thead className="bg-panel-2 text-xs font-semibold text-muted">
               <tr><th scope="col" className="p-3">Name</th><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Provider</th><th scope="col" className="p-3">Scope</th><th scope="col" className="p-3">Secret</th><th scope="col" className="p-3">Status</th></tr>
             </thead>
@@ -75,15 +76,15 @@ export default async function Credentials({ params, searchParams }: {
         </div>
       )}
 
-      <Section title="Which credential is used?" id="resolve" description="The most specific usable credential wins: environment, then application, then tenant, then the platform account.">
-        {apps.length === 0 ? <Empty>Create an application first.</Empty> : (
+      <Section title="Which provider is used?" id="resolve" description="The most specific usable provider wins: environment, then app, then workspace, then the platform account.">
+        {apps.length === 0 ? <Empty>Create an app first.</Empty> : (
           <form method="get" className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <label htmlFor="r-channel" className="block text-sm font-medium">Channel</label>
               <select id="r-channel" name="channel" defaultValue={sp.channel ?? "email"} className={select}>{CHANNELS.map((c) => <option key={c}>{c}</option>)}</select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="r-env" className="block text-sm font-medium">Application / environment</label>
+              <label htmlFor="r-env" className="block text-sm font-medium">App / environment</label>
               <select id="r-env" name="environment_id" defaultValue={sp.environment_id} className={select}>
                 {apps.flatMap((a) => a.environments.map((e) => <option key={e.id} value={e.id}>{a.name} / {e.name}</option>))}
               </select>
@@ -97,10 +98,10 @@ export default async function Credentials({ params, searchParams }: {
               <p>
                 <span className="font-medium">{resolved.r.channel}</span> sends with{" "}
                 {resolved.r.credential_id ? <Link href={`/t/${tenant.id}/credentials/${resolved.r.credential_id}`} className="text-accent underline underline-offset-2">{credName.get(resolved.r.credential_id) ?? resolved.r.credential_id}</Link> : "the platform account"}
-                {" "}({resolved.r.provider}, {resolved.r.mode}; matched at {resolved.r.scope?.replace("_", " ")} level).
+                {" "}({resolved.r.provider}, {resolved.r.mode}; matched at {SCOPE[resolved.r.scope ?? ""] ?? resolved.r.scope} level).
               </p>
             ) : (
-              <p>No usable credential: {resolved.r?.channel} notifications fail with credential_unavailable.</p>
+              <p>No usable provider: {resolved.r?.channel} notifications fail with credential_unavailable.</p>
             )}
           </div>
         ) : null}

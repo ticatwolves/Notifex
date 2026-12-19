@@ -21,12 +21,12 @@ export type QuestID = keyof Facts;
 export type Quest = { id: QuestID; title: string; hint: string; state: Check };
 
 const QUESTS: { id: QuestID; title: string; hint: string }[] = [
-  { id: "app", title: "Create an application", hint: "An app groups the workflows one of your products sends." },
-  { id: "environment", title: "Add an environment", hint: "dev, staging or prod: API keys live in one." },
-  { id: "apiKey", title: "Create an API key", hint: "Your backend uses it to trigger workflows." },
-  { id: "activeWorkflow", title: "Activate a workflow", hint: "A workflow is one notification, with a template per channel." },
-  { id: "delivered", title: "Deliver a notification", hint: "Trigger a workflow and watch it land (last 30 days)." },
-  { id: "teammate", title: "Invite a teammate", hint: "Ops is a team sport: add a second member." },
+  { id: "app", title: "Create an app", hint: "One of your products, with its own notifications and keys." },
+  { id: "environment", title: "Add an environment", hint: "dev, staging or prod: a place to test before going live." },
+  { id: "apiKey", title: "Create an API key", hint: "Your code uses it to prove a request is yours." },
+  { id: "activeWorkflow", title: "Turn on a notification", hint: "Write its message, then turn it on." },
+  { id: "delivered", title: "Deliver a notification", hint: "Call it from your code and watch it land (last 30 days)." },
+  { id: "teammate", title: "Invite a teammate", hint: "Add a second member to this workspace." },
 ];
 
 export function quests(f: Facts): Quest[] {

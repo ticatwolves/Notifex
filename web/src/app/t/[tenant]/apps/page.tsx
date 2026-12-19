@@ -7,7 +7,7 @@ import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { createApp } from "../actions";
 
-export const metadata = { title: "Applications" };
+export const metadata = { title: "Apps" };
 
 export default async function Apps({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: tid } = await params;
@@ -17,8 +17,8 @@ export default async function Apps({ params }: { params: Promise<{ tenant: strin
   }));
   return (
     <main>
-      <PageHeader title="Applications" description="Each application has its environments, API keys and workflows." />
-      {apps.data.length === 0 ? <Empty>No applications yet.</Empty> : (
+      <PageHeader title="Apps" description="An app is one of your products. It has its own notifications and API keys." />
+      {apps.data.length === 0 ? <Empty>No apps yet.</Empty> : (
         <ul className="max-w-3xl divide-y divide-border rounded-2xl border border-border bg-panel">
           {apps.data.map((a) => (
             <li key={a.id} className="flex items-center justify-between p-4">
@@ -32,12 +32,12 @@ export default async function Apps({ params }: { params: Promise<{ tenant: strin
         </ul>
       )}
       {atLeast(role, "developer") ? (
-        <Section title="New application" id="new-app">
-          <ActionForm action={createApp} csrf={csrf} submit="Create application">
+        <Section title="New app" id="new-app">
+          <ActionForm action={createApp} csrf={csrf} submit="Create app">
             <input type="hidden" name="tenant" value={tenant.id} />
             <Field name="name" label="Name" required maxLength={200} />
-            <Field name="key" label="Key" required maxLength={63} pattern="[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?"
-              hint="Lowercase letters, digits and hyphens; unique in this tenant." />
+            <Field name="key" label="Key" maxLength={63} pattern="[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?"
+              hint="Optional: made from the name if blank. Lowercase letters, digits and hyphens." />
             <Field name="description" label="Description" maxLength={2000} />
           </ActionForm>
         </Section>

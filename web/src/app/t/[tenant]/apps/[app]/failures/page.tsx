@@ -44,19 +44,19 @@ export default async function Failures({ params, searchParams }: { params: Promi
   const max = Math.max(1, ...codes.map((c) => c.count));
   return (
     <main>
-      <PageHeader title={app.name} description="Error codes of failed notifications, most frequent first. Pick a code to see the notifications that failed with it." />
+      <PageHeader title={app.name} description="Why messages failed, most frequent first. Pick a code to see the messages that failed with it." />
       <AppTabs tenant={tenant.id} app={app.id} current="failures" />
       <FilterBar label="Filter failures" clear={`${base}/failures`} active={Object.values(q).some(Boolean)}>
         <Choice id="f-range" name="range" label="Window" value={range} options={Object.entries(RANGES).map(([k, v]) => [k, v.label] as const)} />
         <Choice id="f-env" name="environment" label="Environment" value={f.environment} all="All" options={pairs(ENVS)} />
-        <Choice id="f-wf" name="workflow" label="Workflow" value={f.workflow} all="All" options={workflows.map((w) => [w.key, w.name] as const)} />
+        <Choice id="f-wf" name="workflow" label="Notification" value={f.workflow} all="All" options={workflows.map((w) => [w.key, w.name] as const)} />
         <Choice id="f-ch" name="channel" label="Channel" value={f.channel} all="All" options={pairs(CHANNELS)} />
         {code ? <input type="hidden" name="code" value={code} /> : null}
       </FilterBar>
       {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
       {codes.length === 0 ? <Empty>No failures in this window.</Empty> : (
         <section aria-labelledby="codes-h" className="mb-8 max-w-4xl rounded-2xl border border-border bg-panel p-4">
-          <h2 id="codes-h" className="mb-1 text-sm font-medium">Failed notifications by error code</h2>
+          <h2 id="codes-h" className="mb-1 text-sm font-medium">Failed messages by error code</h2>
           <p className="mb-3 text-xs text-muted">Counted over whole UTC days from the daily error rollup (top 50).</p>
           <ul className="space-y-1.5">
             {codes.map((c) => (
@@ -72,16 +72,16 @@ export default async function Failures({ params, searchParams }: { params: Promi
               </li>
             ))}
           </ul>
-          <TableView caption="Failed notifications by error code" head={["Error code", "Failed"]} rows={codes.map((c) => [c.code, exact(c.count, "count")])} />
+          <TableView caption="Failed messages by error code" head={["Error code", "Failed"]} rows={codes.map((c) => [c.code, exact(c.count, "count")])} />
         </section>
       )}
       {code ? (
         <section aria-labelledby="fail-h" className="max-w-6xl">
           <h2 id="fail-h" className="mb-3 text-lg font-bold">Failed with <span className="font-mono text-base">{code}</span></h2>
-          {!report?.notifications?.length ? <Empty>No notifications in this window failed with this code.</Empty> : (
+          {!report?.notifications?.length ? <Empty>No messages in this window failed with this code.</Empty> : (
             <div className="overflow-x-auto rounded-2xl border border-border">
               <table className="w-full text-left text-sm">
-                <caption className="sr-only">Failed notifications, newest first</caption>
+                <caption className="sr-only">Failed messages, newest first</caption>
                 <thead className="bg-panel-2 text-xs font-semibold text-muted">
                   <tr><th scope="col" className="p-3">Notification</th><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Recipient</th><th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Error</th></tr>
                 </thead>

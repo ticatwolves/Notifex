@@ -31,7 +31,7 @@ export default async function Audit({ params, searchParams }: { params: Promise<
   }
   return (
     <main>
-      <PageHeader title="Audit log" description="Every change to this tenant's configuration, newest first." />
+      <PageHeader title="Audit log" description="Every change to this workspace's configuration, newest first." />
       {page.data.length === 0 ? <Empty>No events.</Empty> : (
         <div className="max-w-5xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">

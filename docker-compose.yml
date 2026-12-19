@@ -148,6 +148,7 @@ services:
     environment:
       NOTIFEX_API_URL: http://api:8080       # internal: the browser never calls the API (ADR-017 §1)
       CONSOLE_ORIGINS: http://localhost:3000 # CSRF Origin allowlist
+      CONSOLE_PUBLIC_API_URL: http://localhost:8080 # shown in the code examples
       CONSOLE_OAUTH_PROVIDERS: ${CONSOLE_OAUTH_PROVIDERS:-github}
     depends_on:
       api:

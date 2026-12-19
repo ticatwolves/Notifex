@@ -23,7 +23,7 @@ export default async function Members({ params }: { params: Promise<{ tenant: st
   const t = <input type="hidden" name="tenant" value={tenant.id} />;
   return (
     <main>
-      <PageHeader title="Members" description="Roles: viewers read; developers build workflows and non-prod keys; admins manage settings and members; owners also manage billing and the tenant." />
+      <PageHeader title="Members" description="Roles: viewers read; developers build notifications and non-prod keys; admins manage settings and members; owners also manage billing and the workspace." />
       <ul className="max-w-3xl divide-y divide-border rounded-2xl border border-border bg-panel">
         {members.data.map((m) => {
           const self = m.user.id === me.user.id;
@@ -46,7 +46,7 @@ export default async function Members({ params }: { params: Promise<{ tenant: st
                   <span className="text-xs font-semibold text-muted">{m.role}</span>
                 )}
                 {(manage && !self) || self ? (
-                  <ActionForm action={removeMember} csrf={csrf} submit={self ? "Leave tenant" : "Remove"} tone="danger" inline>
+                  <ActionForm action={removeMember} csrf={csrf} submit={self ? "Leave workspace" : "Remove"} tone="danger" inline>
                     {t}<input type="hidden" name="user" value={m.user.id} />{self ? <input type="hidden" name="self" value="1" /> : null}
                   </ActionForm>
                 ) : null}

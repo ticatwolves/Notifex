@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { api, unwrap } from "@/server/api";
 import { verifyMutation } from "@/server/csrf";
 import { failure, keep, str, type FormState } from "@/server/form";
+import { slug } from "@/lib/slug";
 import type { components } from "@/api/schema";
 
 // Tenant administration (Phase 6 slice 5). Every action runs the CSRF checks
@@ -67,9 +68,15 @@ export async function createApp(_p: FormState, form: FormData): Promise<FormStat
     await verifyMutation(form);
     const app = unwrap(await (await api()).POST("/v1/admin/tenants/{tenant_id}/applications", {
       params: { path: { tenant_id: T(form) } },
-      body: { name: str(form, "name"), key: str(form, "key"), description: str(form, "description") || undefined },
+      body: { name: str(form, "name"), key: str(form, "key") || slug(str(form, "name"), "-", "app"), description: str(form, "description") || undefined },
     }));
     id = app.id;
+    // Keys need an environment, so start with dev. If this fails the app
+    // page offers to add one.
+    const env = await (await api()).POST("/v1/admin/tenants/{tenant_id}/applications/{application_id}/environments", {
+      params: { path: { tenant_id: T(form), application_id: id } }, body: { name: "dev" },
+    });
+    if (env.error) console.error("dev environment not created", env.response.status);
   } catch (e) {
     return keep(failure(e), form, "name", "key", "description");
   }
@@ -240,7 +247,7 @@ export async function saveAppBrand(_p: FormState, form: FormData): Promise<FormS
 export async function clearAppBrand(_p: FormState, form: FormData): Promise<FormState> {
   return run(form, async () => {
     unwrap(await (await api()).DELETE("/v1/admin/tenants/{tenant_id}/applications/{application_id}/brand", { params: { path: appPath(form) } }));
-    return { ok: true, message: "Override removed; the tenant brand applies." };
+    return { ok: true, message: "Override removed; the workspace brand applies." };
   });
 }
 
@@ -273,7 +280,7 @@ export async function saveAppPolicy(_p: FormState, form: FormData): Promise<Form
 export async function clearAppPolicy(_p: FormState, form: FormData): Promise<FormState> {
   return run(form, async () => {
     unwrap(await (await api()).DELETE("/v1/admin/tenants/{tenant_id}/applications/{application_id}/policy", { params: { path: appPath(form) } }));
-    return { ok: true, message: "Override removed; the tenant policy applies." };
+    return { ok: true, message: "Override removed; the workspace policy applies." };
   });
 }
 
