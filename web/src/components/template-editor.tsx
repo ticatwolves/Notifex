@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { empty } from "@/lib/form-state";
 import { smsSegments } from "@/lib/sms";
@@ -39,7 +40,7 @@ const pretty = (v: unknown) => (v === undefined ? "" : JSON.stringify(v, null, 2
 // preview rendered by the API (ADR-012, ADR-017 §6–7).
 export function TemplateEditor(props: {
   csrf: string; tenant: string; app: string; workflow: string; action: string; locale: string;
-  channel: Channel; template: Template; canEdit: boolean; samplePayload: string;
+  channel: Channel; template: Template; canEdit: boolean; samplePayload: string; done?: { href: string; label: string };
 }) {
   const { channel, template: t } = props;
   const form = useRef<HTMLFormElement>(null);
@@ -127,9 +128,10 @@ export function TemplateEditor(props: {
             </>
           ) : null}
         </fieldset>
-        <Area name="sample" label="Sample payload for the preview (JSON)" rows={6} value={props.samplePayload} />
-        {props.canEdit ? <Submit pending={saving}>Save template</Submit> : null}
+        <Area name="sample" label="Sample payload for the preview (JSON)" hint="Example values for your placeholders. Only used for the preview." rows={6} value={props.samplePayload} />
+        {props.canEdit ? <Submit pending={saving}>Save message</Submit> : null}
         <Notice state={saved} />
+        {saved.ok && props.done ? <Link href={props.done.href} className="inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent hover:brightness-110">{props.done.label}</Link> : null}
       </form>
 
       <section aria-labelledby="preview-h" className="space-y-3">

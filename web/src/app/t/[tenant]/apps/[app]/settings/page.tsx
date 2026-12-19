@@ -8,7 +8,7 @@ import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { clearAppBrand, clearAppPolicy, saveAppBrand, saveAppPolicy } from "../../../actions";
 
-export const metadata = { title: "Application settings" };
+export const metadata = { title: "App settings" };
 
 const CHANNELS = ["email", "sms", "push", "slack", "outlook", "whatsapp", "webhook"] as const;
 
@@ -28,10 +28,10 @@ export default async function AppSettings({ params }: { params: Promise<{ tenant
   const eff = policy.effective;
   return (
     <main>
-      <PageHeader title={app.name} description={admin ? "Override the tenant's brand and policy for this application. Blank fields inherit." : "Only admins and owners can change these."} />
+      <PageHeader title={app.name} description={admin ? "Override the workspace's brand and policy for this app. Blank fields inherit." : "Only admins and owners can change these."} />
       <AppTabs tenant={tenant.id} app={app.id} current="settings" />
 
-      <Section title="Brand override" id="brand" description={brand.override ? "This application has its own brand values." : "No override: the tenant brand applies."}>
+      <Section title="Brand override" id="brand" description={brand.override ? "This app has its own brand values." : "No override: the workspace brand applies."}>
         <fieldset disabled={!admin} className="contents">
           <ActionForm action={saveAppBrand} csrf={csrf} submit="Save brand override">
             {hidden}
@@ -43,7 +43,7 @@ export default async function AppSettings({ params }: { params: Promise<{ tenant
         </fieldset>
       </Section>
 
-      <Section title="Policy override" id="policy" description={`Effective now: ${eff.max_attempts} attempts; ${eff.allowed_channels.length ? eff.allowed_channels.join(", ") : "every channel"}; quiet hours ${eff.quiet_hours ? `${eff.quiet_hours.start}–${eff.quiet_hours.end} ${eff.quiet_hours.timezone}` : "off"}. Payload retention is set for the whole tenant (${eff.payload_retention_days} days).`}>
+      <Section title="Policy override" id="policy" description={`Effective now: ${eff.max_attempts} attempts; ${eff.allowed_channels.length ? eff.allowed_channels.join(", ") : "every channel"}; quiet hours ${eff.quiet_hours ? `${eff.quiet_hours.start}–${eff.quiet_hours.end} ${eff.quiet_hours.timezone}` : "off"}. Payload retention is set for the whole workspace (${eff.payload_retention_days} days).`}>
         <fieldset disabled={!admin} className="contents">
           <ActionForm action={saveAppPolicy} csrf={csrf} submit="Save policy override">
             {hidden}

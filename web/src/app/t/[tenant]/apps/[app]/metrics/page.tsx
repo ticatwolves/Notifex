@@ -62,9 +62,9 @@ export default async function Metrics({ params, searchParams }: { params: Promis
       <FilterBar label="Filter metrics" clear={base} active={active}>
         <Choice id="m-range" name="range" label="Window" value={range} options={Object.entries(RANGES).map(([k, v]) => [k, v.label] as const)} />
         <Choice id="m-measure" name="measure" label="Measure" value={measure} options={Object.entries(MEASURES).map(([k, v]) => [k, v.label] as const)} />
-        <Choice id="m-group" name="group_by" label="Split by" value={groupBy} all="Nothing" options={pairs(GROUPS)} />
+        <Choice id="m-group" name="group_by" label="Split by" value={groupBy} all="Nothing" options={GROUPS.map((g) => [g, g === "workflow" ? "notification" : g] as const)} />
         <Choice id="m-env" name="environment" label="Environment" value={f.environment} all="All" options={pairs(ENVS)} />
-        <Choice id="m-wf" name="workflow" label="Workflow" value={f.workflow} all="All" options={workflows.map((w) => [w.key, w.name] as const)} />
+        <Choice id="m-wf" name="workflow" label="Notification" value={f.workflow} all="All" options={workflows.map((w) => [w.key, w.name] as const)} />
         <Choice id="m-ch" name="channel" label="Channel" value={f.channel} all="All" options={pairs(CHANNELS)} />
       </FilterBar>
       {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}

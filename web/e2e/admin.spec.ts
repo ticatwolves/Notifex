@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ageReauth, asClient, createTenant, emailLink, sessionToken, signIn, signUp, toConsole, uniq, verifiedUser, whoami } from "./helpers";
+import { ageReauth, asClient, createTenant, emailLink, openAdvanced, sessionToken, signIn, signUp, toConsole, uniq, verifiedUser, whoami } from "./helpers";
 
 test.skip(!process.env.WEB_URL, "admin journeys need the full stack: set WEB_URL (make web-e2e-stack)");
 test.beforeEach(async ({ context }) => asClient(context));
@@ -10,19 +10,22 @@ const section = (page: Page, name: string) => page.locator("section").filter({ h
 test("applications, environments and API keys: shown once, rotate, revoke", async ({ page, baseURL }) => {
   await verifiedUser(page, baseURL!);
   const tid = await createTenant(page, "Keys Co");
-  await page.getByRole("link", { name: "Applications" }).click();
+  await page.getByRole("link", { name: "Apps" }).click();
+  await expect(page.getByRole("heading", { name: "Apps", level: 1 })).toBeVisible(); // the home page has name fields too
   await page.getByLabel("Name").fill("Shop");
   await page.getByLabel("Key", { exact: true }).fill("shop");
-  await page.getByRole("button", { name: "Create application" }).click();
+  await page.getByRole("button", { name: "Create app" }).click();
   await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
 
   const envs = section(page, "Environments");
+  await expect(envs.getByText("dev", { exact: true })).toBeVisible(); // a new app starts with dev
   await envs.getByLabel("Environment").selectOption("prod");
   await envs.getByRole("button", { name: "Add environment" }).click();
   await expect(envs.getByText("prod", { exact: true })).toBeVisible();
 
   const keys = section(page, "API keys");
   await keys.getByLabel("Name").fill("orders-service");
+  await keys.getByLabel("Environment").selectOption({ label: "prod" });
   await keys.getByRole("button", { name: "Create key" }).click();
   const shown = keys.getByLabel("Secret value", { exact: true });
   await expect(shown).toBeVisible();
@@ -44,28 +47,31 @@ test("applications, environments and API keys: shown once, rotate, revoke", asyn
 
   // The environment can't go while a key is active; revoke, then it can.
   await page.reload();
-  await section(page, "Environments").getByRole("button", { name: "Delete" }).click();
+  await section(page, "Environments").getByRole("listitem").filter({ hasText: "prod" }).getByRole("button", { name: "Delete" }).click();
   await expect(section(page, "Environments").getByRole("alert")).toBeVisible();
   const active = section(page, "API keys").getByRole("listitem").filter({ hasNotText: "revoked" });
   await active.getByRole("button", { name: "Revoke" }).click();
   await expect(active).toHaveCount(0); // every key is now revoked
   expect(await whoami(page.request, key2)).toBe(401);
   await page.reload();
-  await section(page, "Environments").getByRole("button", { name: "Delete" }).click();
+  await section(page, "Environments").getByRole("listitem").filter({ hasText: "prod" }).getByRole("button", { name: "Delete" }).click();
+  await expect(section(page, "Environments").getByRole("listitem").filter({ hasText: "prod" })).toHaveCount(0);
+  await section(page, "Environments").getByRole("listitem").filter({ hasText: "dev" }).getByRole("button", { name: "Delete" }).click();
   await expect(section(page, "Environments").getByText("No environments yet.")).toBeVisible();
 
   // Delete the application: the button waits for the typed key.
-  const danger = section(page, "Delete application");
-  await expect(danger.getByRole("button", { name: "Delete application" })).toBeDisabled();
+  await openAdvanced(page);
+  const danger = section(page, "Delete app");
+  await expect(danger.getByRole("button", { name: "Delete app" })).toBeDisabled();
   // The server checks the confirmation too: re-enable the button and send a wrong value.
   await danger.getByLabel("Type shop to confirm").fill("sho");
-  await danger.getByRole("button", { name: "Delete application" }).evaluate((b) => b.removeAttribute("disabled"));
-  await danger.getByRole("button", { name: "Delete application" }).click();
+  await danger.getByRole("button", { name: "Delete app" }).evaluate((b) => b.removeAttribute("disabled"));
+  await danger.getByRole("button", { name: "Delete app" }).click();
   await expect(danger.getByText("Type the confirmation exactly to continue.")).toBeVisible();
   await danger.getByLabel("Type shop to confirm").fill("shop");
-  await danger.getByRole("button", { name: "Delete application" }).click();
+  await danger.getByRole("button", { name: "Delete app" }).click();
   await expect(page).toHaveURL(new RegExp(`/t/${tid}/apps$`));
-  await expect(page.getByText("No applications yet.")).toBeVisible();
+  await expect(page.getByText("No apps yet.")).toBeVisible();
 });
 
 test("members: invite from the console, change roles, promote to owner with re-auth", async ({ page, context, browser, baseURL }) => {
@@ -112,7 +118,7 @@ test("members: invite from the console, change roles, promote to owner with re-a
 
   // The new owner leaves; the tenant is gone from their list.
   await p.goto(p.url().replace(/\/audit$/, "/members"));
-  await p.getByRole("button", { name: "Leave tenant" }).click();
+  await p.getByRole("button", { name: "Leave workspace" }).click();
   await expect(p).toHaveURL(/\/$/);
   await expect(p.getByRole("link", { name: "Team Co" })).toHaveCount(0);
   await b.close();
@@ -159,9 +165,8 @@ test("deleting a tenant needs the slug and a fresh password", async ({ page, con
     await page.goto(`/t/${tid}/apps`);
     await page.getByLabel("Name").fill("App");
     await page.getByLabel("Key", { exact: true }).fill("app");
-    await page.getByRole("button", { name: "Create application" }).click();
+    await page.getByRole("button", { name: "Create app" }).click();
     const envs = section(page, "Environments");
-    await envs.getByRole("button", { name: "Add environment" }).click();
     await expect(envs.getByText("dev", { exact: true })).toBeVisible();
     const keys = section(page, "API keys");
     await keys.getByLabel("Name").fill("k");
@@ -172,13 +177,13 @@ test("deleting a tenant needs the slug and a fresh password", async ({ page, con
 
   ageReauth(await sessionToken(context));
   await page.goto(`/t/${tid}/settings`);
-  const danger = section(page, "Delete tenant");
+  const danger = section(page, "Delete workspace");
   await danger.getByLabel(`Type ${slug} to confirm`).fill(slug);
-  await danger.getByRole("button", { name: "Delete tenant" }).click();
+  await danger.getByRole("button", { name: "Delete workspace" }).click();
   await danger.getByLabel("Password").fill("correct-horse-battery-" + "staple");
   await danger.getByRole("button", { name: "Confirm" }).click();
   await expect(page).toHaveURL(/\/\?deleted=1$/);
-  await expect(page.getByText("The tenant was deleted.")).toBeVisible();
+  await expect(page.getByText("The workspace was deleted.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Doomed Co" })).toHaveCount(0);
   expect(await whoami(page.request, key)).toBe(401);
   expect((await page.goto(`/t/${tid}`))?.status()).toBe(404);
@@ -190,7 +195,7 @@ test("tenant admin pages have no accessibility violations", async ({ page, baseU
   await page.goto(`/t/${tid}/apps`);
   await page.getByLabel("Name").fill("Shop");
   await page.getByLabel("Key", { exact: true }).fill("shop");
-  await page.getByRole("button", { name: "Create application" }).click();
+  await page.getByRole("button", { name: "Create app" }).click();
   await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
   const appURL = new URL(page.url()).pathname;
   for (const path of [`/t/${tid}/apps`, appURL, `/t/${tid}/members`, `/t/${tid}/settings`, `/t/${tid}/audit`]) {

@@ -23,6 +23,20 @@ export function Section({ title, id, children, description }: { title: string; i
   );
 }
 
+// Advanced keeps rare options out of the way but one click (or a page
+// search) from view.
+export function Advanced({ hint, children }: { hint: string; children: React.ReactNode }) {
+  return (
+    <details className="group mt-6 max-w-3xl">
+      <summary className="cursor-pointer list-none rounded-2xl border border-border bg-panel px-5 py-4 text-sm hover:bg-panel-2">
+        <span aria-hidden="true" className="mr-2 inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none">▸</span>
+        <span className="font-bold">Advanced</span> <span className="text-muted">{hint}</span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export function When({ at }: { at: string | null | undefined }) {
   if (!at) return <span className="text-muted">—</span>;
   return <time dateTime={at} title={at}>{at.replace("T", " ").slice(0, 16)} UTC</time>;

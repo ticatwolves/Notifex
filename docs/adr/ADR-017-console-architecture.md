@@ -322,3 +322,22 @@ The Phase 6 console worked but read as a dense, grey ops tool. The goal is a sim
 ### Alternatives considered
 - **B, sticker quest:** light-first, thick outlines. Distinctive, but its dark mode would be a second design.
 - **C, calm pop:** minimal, one action per screen. Simplest, but too little of the playful feel asked for.
+
+## Amendment (2026-12-19): guided setup and plain words
+Approved by Shobhit after testing the redesign: it was still too complex and didn't explain itself.
+
+### Context
+Customers come to Notifex so their own code can send notifications through one endpoint. The console never showed that endpoint. Reaching a first message took seven objects over several pages, named in our vocabulary, with rare options beside essential ones.
+
+### Decision
+- **Guided setup:** until a first message is delivered, the home page for developers and above is three steps: choose what to send, write the message, send it from your code. Each step's state is read from the API; nothing is stored. The first step makes the app, its `dev` environment, the notification and its first channel with the existing API calls, each authorized and audited as usual. A failure part way keeps what was made, and the guide continues from there. A channel with no usable provider says so. A failed request is shown as failed and links to its reason.
+- **Send from your code:** the guide and every notification page show curl, Node.js, Python and Go requests for that notification: its key, an address for each enabled channel, and the values its messages use (or its schema asks for). They use plain HTTP until the SDKs are published. They read the API key from the environment; a key is never put into an example.
+- **Public API address:** examples need the address customers call. `CONSOLE_PUBLIC_API_URL` holds it, separate from `NOTIFEX_API_URL`, which stays private (§1). Unset, the examples show a placeholder and say so.
+- **Words on screen:** tenant → workspace, workflow → notification, run → request (under Activity), one notification of a run → message, channel credential → provider, application → app, locale → language. The API, URLs, SDKs, error codes and audit actions keep their names.
+- **Advanced:** payload schema, Terraform access, key scopes, rename and delete sit behind a disclosure. Failures, errors and alerts never do.
+- **Optional keys:** app and notification keys and the workspace slug are made from the name when left blank. Creating an app also adds `dev`.
+
+### Consequences
+- Error messages written by the API still say "tenant" and "workflow".
+- The guide adds up to seven API reads to the home page while setup is unfinished, and checks for the first request every 5 seconds.
+- There is no "send test" button: the console has no trigger endpoint, and adding one changes the dispatch path. It needs its own decision.

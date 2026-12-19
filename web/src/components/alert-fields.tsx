@@ -60,9 +60,9 @@ export function AlertFields({ value, workflows }: { value?: RuleValue; workflows
         <p id={`${f("cooldown")}-hint`} className="text-xs text-muted">5–1440. The least time between two firings.</p>
       </div>
       <div className="space-y-1">
-        <label htmlFor={f("fwf")} className="block text-sm font-medium">Only workflow</label>
+        <label htmlFor={f("fwf")} className="block text-sm font-medium">Only notification</label>
         <select id={f("fwf")} name="filter_workflow" defaultValue={value?.filter_workflow ?? ""} className={input}>
-          <option value="">All workflows</option>
+          <option value="">All notifications</option>
           {workflows.map((w) => <option key={w.key} value={w.key}>{w.name}</option>)}
         </select>
       </div>
@@ -74,9 +74,9 @@ export function AlertFields({ value, workflows }: { value?: RuleValue; workflows
         </select>
       </div>
       <div className="space-y-1 md:col-span-2">
-        <label htmlFor={f("wf")} className="block text-sm font-medium">Notify with workflow</label>
+        <label htmlFor={f("wf")} className="block text-sm font-medium">Send this notification</label>
         <select id={f("wf")} name="workflow" required defaultValue={value?.workflow ?? ""} aria-describedby={`${f("wf")}-hint`} className={input}>
-          <option value="" disabled>Choose a workflow</option>
+          <option value="" disabled>Choose a notification</option>
           {workflows.map((w) => <option key={w.key} value={w.key}>{w.name}</option>)}
         </select>
         <p id={`${f("wf")}-hint`} className="text-xs text-muted">

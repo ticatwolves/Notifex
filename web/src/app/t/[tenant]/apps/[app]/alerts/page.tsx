@@ -22,7 +22,7 @@ export default async function Alerts({ params }: { params: Promise<{ tenant: str
   const hidden = (rule?: string) => (<><input type="hidden" name="tenant" value={tenant.id} /><input type="hidden" name="app" value={app.id} />{rule ? <input type="hidden" name="rule" value={rule} /> : null}</>);
   return (
     <main>
-      <PageHeader title={app.name} description={`Alert rules are checked every 5 minutes against the hourly rollups. A rule that fires triggers one of your workflows, and again when it resolves.${admin ? "" : " Only admins and owners can change them."}`} />
+      <PageHeader title={app.name} description={`Alert rules are checked every 5 minutes against the hourly rollups. A rule that fires sends one of your notifications, and again when it resolves.${admin ? "" : " Only admins and owners can change them."}`} />
       <AppTabs tenant={tenant.id} app={app.id} current="alerts" />
       {rules.length === 0 ? <Empty>No alert rules yet.</Empty> : (
         <ul className="mb-8 max-w-5xl space-y-3" aria-label="Alert rules">
@@ -32,7 +32,7 @@ export default async function Alerts({ params }: { params: Promise<{ tenant: str
                 <h2 className="font-medium">{r.name}</h2>
                 <span className="flex items-center gap-3">{r.enabled ? <Status value={r.state} /> : <span className="text-xs font-semibold text-muted">disabled</span>}</span>
               </div>
-              <p className="mt-1 text-sm">{describeRule(r.metric, r.threshold, r.window_minutes)}{r.filter_workflow ? ` · workflow ${wfName.get(r.filter_workflow) ?? r.filter_workflow}` : ""}{r.filter_channel ? ` · ${r.filter_channel}` : ""}</p>
+              <p className="mt-1 text-sm">{describeRule(r.metric, r.threshold, r.window_minutes)}{r.filter_workflow ? ` · notification ${wfName.get(r.filter_workflow) ?? r.filter_workflow}` : ""}{r.filter_channel ? ` · ${r.filter_channel}` : ""}</p>
               <p className="mt-1 text-xs text-muted">
                 Notifies with {wfName.get(r.workflow) ?? r.workflow} · cooldown {r.cooldown_minutes} min · last value {formatValue(r.metric, r.last_value)} · last fired {r.last_fired_at ? <When at={r.last_fired_at} /> : "never"}
               </p>
@@ -55,7 +55,7 @@ export default async function Alerts({ params }: { params: Promise<{ tenant: str
         </ul>
       )}
       {admin ? (
-        <Section title="New alert rule" id="new" description={wfs.length ? undefined : "Create a workflow first: a rule notifies by triggering one."}>
+        <Section title="New alert rule" id="new" description={wfs.length ? undefined : "Create a notification first: a rule sends one when it fires."}>
           {wfs.length ? (
             <ActionForm action={createAlertRule} csrf={csrf} submit="Create rule">
               {hidden()}

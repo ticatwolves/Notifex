@@ -18,8 +18,8 @@ test("sign up, verify, create a tenant, sign out", async ({ page, context, baseU
 
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   const tid = await createTenant(page, "Acme E2E");
-  await expect(page.getByRole("navigation", { name: "Tenant" })).toBeVisible();
-  await page.getByRole("link", { name: "Overview" }).click();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
+  await page.getByRole("link", { name: "Home" }).click();
   await expect(page).toHaveURL(new RegExp(`/t/${tid}$`));
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -42,7 +42,7 @@ test("wrong password is an error, not a redirect; next= stays on this site", asy
   await expect(page.getByRole("alert").filter({ hasText: "incorrect" })).toBeVisible();
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Your tenants" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your workspaces" })).toBeVisible();
   await expect(page).toHaveURL(/^http:\/\/localhost:3000\/$/); // "//evil.test" was ignored
 });
 

@@ -6,6 +6,7 @@ import { api, unwrap } from "@/server/api";
 import { verifyMutation } from "@/server/csrf";
 import { failure, keep, str, type FormState } from "@/server/form";
 import { contentFromForm, InputError, sample, type Channel } from "@/server/template";
+import { slug } from "@/lib/slug";
 import type { components } from "@/api/schema";
 
 // Workflows, actions and templates (Phase 6 slice 6). CSRF first; the API
@@ -36,7 +37,7 @@ export async function createWorkflow(_p: FormState, form: FormData): Promise<For
     await verifyMutation(form);
     const wf = unwrap(await (await api()).POST("/v1/admin/tenants/{tenant_id}/applications/{application_id}/workflows", {
       params: { path: ids(form) },
-      body: { key: str(form, "key"), name: str(form, "name"), description: str(form, "description") || undefined },
+      body: { key: str(form, "key") || slug(str(form, "name"), "_", "notification"), name: str(form, "name"), description: str(form, "description") || undefined },
     }));
     id = wf.id;
   } catch (e) {
@@ -144,7 +145,7 @@ export async function saveTemplate(_p: FormState, form: FormData): Promise<FormS
     unwrap(await (await api()).PUT("/v1/admin/tenants/{tenant_id}/applications/{application_id}/workflows/{workflow_id}/actions/{action_id}/templates/{locale}", {
       params: { path: { ...actPath(form), locale: str(form, "locale") } }, body: contentFromForm(channel, form),
     }));
-    return { ok: true, message: "Template saved." };
+    return { ok: true, message: "Message saved." };
   }, TEMPLATE_FIELDS);
 }
 

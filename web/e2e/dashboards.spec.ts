@@ -25,7 +25,7 @@ test("empty dashboards, alert rule validation and CRUD", async ({ page, baseURL 
   await axe(page);
 
   // Owners see usage, with today's platform SMS against the limit.
-  await page.getByRole("navigation", { name: "Tenant" }).getByRole("link", { name: "Usage" }).click();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Usage" }).click();
   await expect(page).toHaveURL(`/t/${tid}/usage`);
   await expect(page.getByText("Platform SMS left today")).toBeVisible();
   await axe(page);
@@ -35,7 +35,7 @@ test("empty dashboards, alert rule validation and CRUD", async ({ page, baseURL 
   const create = page.locator("section").filter({ has: page.getByRole("heading", { name: "New alert rule" }) });
   await create.getByLabel("Name").fill("Too many failures");
   await create.getByLabel(/^Threshold/).fill("0");
-  await create.getByLabel("Notify with workflow").selectOption("order_shipped");
+  await create.getByLabel("Send this notification").selectOption("order_shipped");
   await create.getByRole("button", { name: "Create rule" }).click();
   await expect(create.getByRole("alert")).toContainText("percent above 0");
   // The unit follows the metric.
@@ -73,7 +73,7 @@ test("metrics, failure drill-down and a firing alert from real traffic", async (
   await create.getByLabel("Name").fill("Half failing");
   await create.getByLabel(/^Threshold/).fill("20");
   await create.getByLabel("Window (minutes)").fill("15");
-  await create.getByLabel("Notify with workflow").selectOption("order_shipped");
+  await create.getByLabel("Send this notification").selectOption("order_shipped");
   await create.getByRole("button", { name: "Create rule" }).click();
   await expect(page.getByText("Failure rate at or above 20% over 15 min")).toBeVisible();
 
@@ -105,10 +105,10 @@ test("metrics, failure drill-down and a firing alert from real traffic", async (
   await expect(page).toHaveURL(/measure=failure_rate/);
 
   // Failures: the code, then the failing notifications, then one's detail.
-  await page.getByRole("navigation", { name: "Application" }).getByRole("link", { name: "Failures" }).click();
+  await page.getByRole("navigation", { name: "App" }).getByRole("link", { name: "Failures" }).click();
   await page.getByRole("link", { name: /recipient_missing/ }).click();
   await expect(page.getByRole("heading", { name: "Failed with recipient_missing" })).toBeVisible();
-  const rows = page.getByRole("table", { name: "Failed notifications, newest first" }).getByRole("row");
+  const rows = page.getByRole("table", { name: "Failed messages, newest first" }).getByRole("row");
   // The three from the traffic; the alert's own run can add one more (its
   // address-less recipient fails the email action the same way).
   for (const ref of ["none0", "none1", "none2"]) await expect(rows.filter({ hasText: ref })).toHaveCount(1);

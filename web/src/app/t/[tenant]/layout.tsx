@@ -18,13 +18,13 @@ export default async function TenantLayout({ children, params }: { children: Rea
   const base = `/t/${t.id}`;
   const role = (me.memberships.find((m) => m.tenant_id === t.id)?.role ?? "viewer") as Role;
   const sections: { label: string; href: string; icon: IconName; exact?: boolean }[] = [
-    { label: "Overview", href: base, icon: "home", exact: true },
-    { label: "Applications", href: `${base}/apps`, icon: "apps" },
+    { label: "Home", href: base, icon: "home", exact: true },
+    { label: "Apps", href: `${base}/apps`, icon: "apps" },
+    { label: "Providers", href: `${base}/credentials`, icon: "send" },
     { label: "Members", href: `${base}/members`, icon: "users" },
-    { label: "Credentials", href: `${base}/credentials`, icon: "key" },
+    ...(atLeast(role, "admin") ? [{ label: "Usage", href: `${base}/usage`, icon: "chart" as const }] : []),
     { label: "Settings", href: `${base}/settings`, icon: "settings" },
     { label: "Audit log", href: `${base}/audit`, icon: "scroll" },
-    ...(atLeast(role, "admin") ? [{ label: "Usage", href: `${base}/usage`, icon: "chart" as const }] : []),
   ];
   return (
     <>
@@ -32,7 +32,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         <details className="relative">
           <summary className="cursor-pointer list-none rounded-full border border-border bg-panel px-3 py-1.5 text-sm font-semibold hover:bg-panel-2">
             {t.name} <span aria-hidden="true">▾</span>
-            <span className="sr-only">: switch tenant</span>
+            <span className="sr-only">: switch workspace</span>
           </summary>
           <ul className="absolute z-30 mt-2 min-w-56 overflow-hidden rounded-2xl border border-border bg-panel py-1 shadow-xl">
             {me.memberships.map((m) => (
@@ -41,7 +41,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
                   className="block px-4 py-2 text-sm hover:bg-panel-2 aria-[current=page]:font-semibold">{m.tenant_name}</Link>
               </li>
             ))}
-            <li className="border-t border-border"><Link href="/tenants/new" className="block px-4 py-2 text-sm font-semibold text-accent hover:bg-panel-2">New tenant</Link></li>
+            <li className="border-t border-border"><Link href="/tenants/new" className="block px-4 py-2 text-sm font-semibold text-accent hover:bg-panel-2">New workspace</Link></li>
           </ul>
         </details>
       </AppHeader>

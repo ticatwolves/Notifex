@@ -19,7 +19,7 @@ export function BrandFields({ value, inherited }: { value: Brand; inherited?: Br
             defaultValue={value.colors?.[c]} hint={hint(inherited?.colors?.[c], "#RRGGBB")} />
         ))}
       </div>
-      <Field name="from_name" label="Email sender name" maxLength={100} defaultValue={value.email?.from_name} hint={hint(inherited?.email?.from_name, "The address comes from the email credential.")} />
+      <Field name="from_name" label="Email sender name" maxLength={100} defaultValue={value.email?.from_name} hint={hint(inherited?.email?.from_name, "The address comes from the email provider.")} />
       <Field name="reply_to" label="Reply-to address" type="email" maxLength={254} defaultValue={value.email?.reply_to} hint={hint(inherited?.email?.reply_to)} />
       <Field name="support_url" label="Support URL" type="url" pattern="https://.*" maxLength={2048} defaultValue={value.support_url} hint={hint(inherited?.support_url)} />
       <div className="space-y-1">
@@ -30,7 +30,7 @@ export function BrandFields({ value, inherited }: { value: Brand; inherited?: Br
         <label htmlFor="f-legal" className="block text-sm font-medium">Legal text</label>
         <textarea id="f-legal" name="legal_text" maxLength={4000} defaultValue={value.legal_text} rows={3} className={box} />
       </div>
-      <Field name="default_locale" label="Default locale" maxLength={16} defaultValue={value.default_locale} hint={hint(inherited?.default_locale, "e.g. en, en-IN, hi")} />
+      <Field name="default_locale" label="Default language" maxLength={16} defaultValue={value.default_locale} hint={hint(inherited?.default_locale, "e.g. en, en-IN, hi")} />
     </>
   );
 }

@@ -135,6 +135,7 @@ locals {
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
     environment = [
       { name = "CONSOLE_ORIGINS", value = var.console_origin },
+      { name = "CONSOLE_PUBLIC_API_URL", value = var.api_origin },
       { name = "NOTIFEX_API_URL", value = "http://${local.api_host}:8080" },
     ]
     healthCheck      = { command = ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/healthz >/dev/null || exit 1"], interval = 15, timeout = 5, retries = 3, startPeriod = 20 }

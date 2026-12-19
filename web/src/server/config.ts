@@ -32,3 +32,15 @@ export function consoleBaseURL(): string {
   if (!first) throw new Error("CONSOLE_ORIGINS is not set");
   return first;
 }
+
+// publicAPIURL is the address customers' backends call, shown in the code
+// examples (CONSOLE_PUBLIC_API_URL). Unlike apiURL it is public by design.
+// Unset or not a plain http(s) origin: null, and the examples say so.
+export function publicAPIURL(): string | null {
+  try {
+    const u = new URL(process.env.CONSOLE_PUBLIC_API_URL ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}

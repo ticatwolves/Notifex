@@ -6,7 +6,7 @@ import { ApiError, api, found, unwrap } from "@/server/api";
 import { tenantView } from "@/server/tenant";
 import type { components } from "@/api/schema";
 
-export const metadata = { title: "Runs" };
+export const metadata = { title: "Activity" };
 
 type Q = { environment?: string; workflow?: string; status?: string; from?: string; to?: string; after?: string };
 const ENVS = ["dev", "staging", "prod"] as const;
@@ -45,15 +45,15 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
   const keep = new URLSearchParams(Object.entries(q).filter(([k, v]) => k !== "after" && v) as [string, string][]);
   return (
     <main>
-      <PageHeader title={app.name} description="Every trigger is a run: one notification per channel and recipient." />
+      <PageHeader title={app.name} description="Every request your code sends shows up here, with one message per channel and recipient." />
       <AppTabs tenant={tenant.id} app={app.id} current="runs" />
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3" aria-label="Filter runs">
+      <form method="get" className="mb-6 flex flex-wrap items-end gap-3" aria-label="Filter activity">
         <div className="space-y-1">
           <label htmlFor="q-env" className="block text-xs text-muted">Environment</label>
           <select id="q-env" name="environment" defaultValue={q.environment ?? ""} className={box}><option value="">All</option>{ENVS.map((e) => <option key={e}>{e}</option>)}</select>
         </div>
         <div className="space-y-1">
-          <label htmlFor="q-wf" className="block text-xs text-muted">Workflow</label>
+          <label htmlFor="q-wf" className="block text-xs text-muted">Notification</label>
           <select id="q-wf" name="workflow" defaultValue={q.workflow ?? ""} className={box}><option value="">All</option>{wfs.data.map((w) => <option key={w.id} value={w.key}>{w.name}</option>)}</select>
         </div>
         <div className="space-y-1">
@@ -72,12 +72,12 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
         {keep.size ? <Link href={`${base}/runs`} className="text-sm text-accent underline underline-offset-2">Clear</Link> : null}
       </form>
       {problem ? <p role="alert" className="mb-4 rounded-2xl border border-bad/50 bg-panel p-3 text-sm">{problem}</p> : null}
-      {!page || page.data.length === 0 ? <Empty>No runs match.</Empty> : (
+      {!page || page.data.length === 0 ? <Empty>No requests match.</Empty> : (
         <div className="max-w-6xl overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">Runs, newest first</caption>
+            <caption className="sr-only">Requests, newest first</caption>
             <thead className="bg-panel-2 text-xs font-semibold text-muted">
-              <tr><th scope="col" className="p-3">Run</th><th scope="col" className="p-3">Workflow</th><th scope="col" className="p-3">Env</th><th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Notifications</th><th scope="col" className="p-3">Source</th><th scope="col" className="p-3">Accepted</th></tr>
+              <tr><th scope="col" className="p-3">Request</th><th scope="col" className="p-3">Notification</th><th scope="col" className="p-3">Env</th><th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Messages</th><th scope="col" className="p-3">Source</th><th scope="col" className="p-3">Accepted</th></tr>
             </thead>
             <tbody className="divide-y divide-border bg-panel">
               {page.data.map((r) => (

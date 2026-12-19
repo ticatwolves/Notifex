@@ -14,7 +14,7 @@ const BUDGET_KB = { total: Math.round(BASELINE_KB.total * 1.1), largestChunk: Ma
 // Strings that only server code holds. Finding one in a client chunk means a
 // server module (or its configuration) was bundled for the browser.
 const FORBIDDEN = [
-  "NOTIFEX_API_URL", "CONSOLE_ORIGINS", "CONSOLE_OAUTH_PROVIDERS", // server configuration names
+  "NOTIFEX_API_URL", "CONSOLE_ORIGINS", "CONSOLE_OAUTH_PROVIDERS", "CONSOLE_PUBLIC_API_URL", // server configuration names
   process.env.NOTIFEX_API_URL, "http://api:8080",                  // the API's address
   "Authorization", "Bearer ",                                      // the API client's credential header
   "__Host-nfx_session", "__Host-nfx_oauth",                        // HttpOnly cookies JavaScript never reads

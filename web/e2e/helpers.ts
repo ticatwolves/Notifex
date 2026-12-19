@@ -62,7 +62,7 @@ export async function signIn(page: Page, email: string, password = PASSWORD): Pr
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Your tenants" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your workspaces" })).toBeVisible();
 }
 
 // verified signs up, verifies the email and signs in.
@@ -80,9 +80,14 @@ export async function createTenant(page: Page, name: string): Promise<string> {
   await page.goto("/tenants/new");
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Slug").fill(name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) + "-" + Math.random().toString(36).slice(2, 7));
-  await page.getByRole("button", { name: "Create tenant" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
   return new URL(page.url()).pathname.split("/")[2]!;
+}
+
+// openAdvanced opens the page's Advanced options.
+export async function openAdvanced(page: Page): Promise<void> {
+  await page.locator("main details > summary").filter({ hasText: "Advanced" }).click();
 }
 
 // sessionToken reads the HttpOnly session cookie (tests only) to call the API directly.

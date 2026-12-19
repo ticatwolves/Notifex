@@ -25,8 +25,8 @@ export default async function Notification({ params }: { params: Promise<{ tenan
   const base = `/t/${tenant.id}/apps/${aid}`;
   return (
     <main>
-      <PageHeader title={`Notification ${n.id}`} description={`${n.channel} · to ${n.recipient_masked}`}>
-        <Link href={`${base}/runs/${n.run_id}`} className="text-sm text-accent underline underline-offset-2">Back to run</Link>
+      <PageHeader title={`Message ${n.id}`} description={`${n.channel} · to ${n.recipient_masked}`}>
+        <Link href={`${base}/runs/${n.run_id}`} className="text-sm text-accent underline underline-offset-2">Back to request</Link>
       </PageHeader>
       <AppTabs tenant={tenant.id} app={aid} current="runs" />
       <AutoRefresh active={IN_FLIGHT.has(n.status)} />
@@ -55,8 +55,8 @@ export default async function Notification({ params }: { params: Promise<{ tenan
 
       {atLeast(role, "developer") && REPLAYABLE.has(n.status) ? (
         <Section title="Replay" id="replay" description={n.payload_expired
-          ? "The payload was erased after the retention period, so this notification can't be replayed."
-          : `Sends it again as a new notification in the same run, billed on its own.${n.status === "sent_unconfirmed" ? " The vendor accepted the first one, so the recipient may get it twice." : ""}`}>
+          ? "The payload was erased after the retention period, so this message can't be replayed."
+          : `Sends it again as a new message in the same request, billed on its own.${n.status === "sent_unconfirmed" ? " The vendor accepted the first one, so the recipient may get it twice." : ""}`}>
           {n.payload_expired ? null : (
             <ActionForm action={replayNotification} csrf={csrf} submit="Replay">
               <input type="hidden" name="tenant" value={tenant.id} /><input type="hidden" name="app" value={aid} /><input type="hidden" name="notification" value={n.id} />

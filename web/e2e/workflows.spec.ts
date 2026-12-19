@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { API_URL, asClient, createTenant, sessionToken, verifiedUser } from "./helpers";
+import { API_URL, asClient, createTenant, openAdvanced, sessionToken, verifiedUser } from "./helpers";
 
 test.skip(!process.env.WEB_URL, "workflow journeys need the full stack: set WEB_URL (make web-e2e-stack)");
 test.beforeEach(async ({ context }) => asClient(context));
@@ -14,14 +14,13 @@ async function appWithWorkflow(page: Page, baseURL: string) {
   await page.goto(`/t/${tid}/apps`);
   await page.getByLabel("Name").fill("Shop");
   await page.getByLabel("Key", { exact: true }).fill("shop");
-  await page.getByRole("button", { name: "Create application" }).click();
-  await section(page, "Environments").getByRole("button", { name: "Add environment" }).click();
+  await page.getByRole("button", { name: "Create app" }).click();
   await expect(section(page, "Environments").getByText("dev", { exact: true })).toBeVisible();
   const appID = new URL(page.url()).pathname.split("/")[4]!;
-  await page.getByRole("link", { name: "Workflows" }).click();
+  await page.getByRole("link", { name: "Notifications" }).click();
   await page.getByLabel("Key", { exact: true }).fill("order_shipped");
   await page.getByLabel("Name").fill("Order shipped");
-  await page.getByRole("button", { name: "Create workflow" }).click();
+  await page.getByRole("button", { name: "Create notification" }).click();
   await expect(page.getByRole("heading", { name: "Order shipped", level: 1 })).toBeVisible();
   return { tid, appID, wfURL: new URL(page.url()).pathname };
 }
@@ -35,8 +34,9 @@ async function addChannel(page: Page, channel: string) {
 
 async function openTemplate(page: Page, channel: string, locale = "en") {
   const row = section(page, "Channels").getByRole("listitem").filter({ hasText: channel });
-  await row.getByLabel(`New locale for ${channel}`).fill(locale);
-  await row.getByRole("button", { name: "Edit template" }).click();
+  await row.getByText("Another language").click();
+  await row.getByLabel(`New language for ${channel}`).fill(locale);
+  await row.getByRole("button", { name: "Write message" }).click();
   await expect(page.getByRole("heading", { name: new RegExp(`· ${channel} · ${locale}`) })).toBeVisible();
 }
 
@@ -44,6 +44,7 @@ test("build a workflow in the console and trigger it with an API key", async ({ 
   const { tid, appID, wfURL } = await appWithWorkflow(page, baseURL!);
 
   // A payload schema; invalid JSON is refused, a valid schema is saved.
+  await openAdvanced(page);
   const schema = section(page, "Payload schema");
   await schema.getByLabel(/Schema/).fill("{ not json");
   await schema.getByRole("button", { name: "Save schema" }).click();
@@ -64,9 +65,9 @@ test("build a workflow in the console and trigger it with an API key", async ({ 
   await page.getByLabel("Message").fill("Order {{payload.order_id}} via {{payload.carrier}}");
   await expect(page.getByText(/carrier/).last()).toBeVisible();
   await page.getByLabel("Message").fill("Order {{payload.order_id}} has shipped");
-  await page.getByRole("button", { name: "Save template" }).click();
-  await expect(page.getByText("Template saved.")).toBeVisible();
-  await page.getByRole("link", { name: "Back to workflow" }).click();
+  await page.getByRole("button", { name: "Save message" }).click();
+  await expect(page.getByText("Message saved.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to notification" }).click();
   await expect(page.getByRole("link", { name: "en", exact: true })).toBeVisible();
 
   // Draft workflows refuse triggers; active ones accept them.
@@ -82,8 +83,8 @@ test("build a workflow in the console and trigger it with an API key", async ({ 
   expect(draft.status()).toBe(409);
   expect((await draft.json()).error.code).toBe("workflow_not_active");
   await page.goto(wfURL);
-  await section(page, "Status").getByRole("button", { name: "Activate" }).click();
-  await expect(page.getByRole("heading", { name: "Order shipped" }).locator("..").getByText(/active/)).toBeVisible();
+  await section(page, "Status").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("heading", { name: "Order shipped" }).locator("..").getByText(/^On ·/)).toBeVisible();
   const active = await trigger();
   expect(active.status()).toBe(202);
   expect((await active.json()).notifications[0].channel).toBe("sms");
@@ -130,7 +131,7 @@ test("application brand and policy overrides", async ({ page, baseURL }) => {
   const { tid, appID } = await appWithWorkflow(page, baseURL!);
   await page.goto(`/t/${tid}/apps/${appID}/settings`);
   const brand = section(page, "Brand override");
-  await expect(brand.getByText("No override: the tenant brand applies.")).toBeVisible();
+  await expect(brand.getByText("No override: the workspace brand applies.")).toBeVisible();
   await brand.getByLabel("Display name").fill("Shop Notifications");
   await brand.getByRole("button", { name: "Save brand override" }).click();
   await expect(brand.getByText("Brand override saved.")).toBeVisible();
@@ -141,7 +142,7 @@ test("application brand and policy overrides", async ({ page, baseURL }) => {
   await page.reload();
   await expect(section(page, "Policy override").getByText(/Effective now: 3 attempts/)).toBeVisible();
   await section(page, "Brand override").getByRole("button", { name: "Remove brand override" }).click();
-  await expect(section(page, "Brand override").getByText("No override: the tenant brand applies.")).toBeVisible();
+  await expect(section(page, "Brand override").getByText("No override: the workspace brand applies.")).toBeVisible();
 });
 
 test("workflow pages have no accessibility violations", async ({ page, baseURL }) => {

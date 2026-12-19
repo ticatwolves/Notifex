@@ -8,7 +8,7 @@ import { verifyMutation } from "@/server/csrf";
 import { failure, keep, str, type FormState } from "@/server/form";
 import type { components } from "@/api/schema";
 
-// Channel credentials (Phase 6 slice 7, ADR-013). Secrets are write-only:
+// Providers (Phase 6 slice 7, ADR-013). Secrets are write-only:
 // they go from the form to the API and are never rendered, logged or echoed
 // back in form state (only names and non-secret fields are kept on error).
 

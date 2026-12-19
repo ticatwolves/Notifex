@@ -10,7 +10,7 @@ import { csrfToken } from "@/server/csrf";
 import { atLeast, tenantView } from "@/server/tenant";
 import { createCredential } from "../actions";
 
-export const metadata = { title: "Add credential" };
+export const metadata = { title: "Add provider" };
 
 const select = "block w-full rounded-xl border-2 border-border bg-panel-2 px-3 py-2 text-sm";
 
@@ -21,14 +21,14 @@ export default async function NewCredential({ params, searchParams }: {
   const { tenant: tid } = await params;
   const sp = await searchParams;
   const [{ tenant, role }, csrf, providers] = await Promise.all([tenantView(tid), csrfToken(), catalog()]);
-  if (!atLeast(role, "admin")) return (<main><PageHeader title="Add credential" /><Empty>Only admins and owners can add credentials.</Empty></main>);
+  if (!atLeast(role, "admin")) return (<main><PageHeader title="Add provider" /><Empty>Only admins and owners can add providers.</Empty></main>);
   const base = `/t/${tenant.id}/credentials/new`;
 
   if (!sp.channel || !sp.provider) {
     const byChannel = Map.groupBy(providers, (p) => p.channel);
     return (
       <main>
-        <PageHeader title="Add credential" description="Choose how a channel sends." />
+        <PageHeader title="Add provider" description="Choose how a channel sends." />
         <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
           {[...byChannel].map(([channel, ps]) => (
             <section key={channel} aria-labelledby={`ch-${channel}`} className="rounded-2xl border border-border bg-panel p-4">
@@ -59,19 +59,19 @@ export default async function NewCredential({ params, searchParams }: {
         <Link href={base} className="text-sm text-accent underline underline-offset-2">Choose another provider</Link>
       </PageHeader>
       <Section title="Details" id="details">
-        <ActionForm action={createCredential} csrf={csrf} submit="Add credential">
+        <ActionForm action={createCredential} csrf={csrf} submit="Add provider">
           <input type="hidden" name="tenant" value={tenant.id} />
           <input type="hidden" name="channel" value={p.channel} />
           <input type="hidden" name="provider" value={p.provider} />
           <Field name="name" label="Name" required maxLength={200} hint="For you, e.g. Production SendGrid." />
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">Used by</legend>
-            <label className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value="tenant" defaultChecked /> The whole tenant</label>
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value="tenant" defaultChecked /> The whole workspace</label>
             {apps.length ? (
               <>
-                <label className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value="application" /> One application</label>
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value="application" /> One app</label>
                 <div className="ml-6 space-y-1">
-                  <label htmlFor="c-app" className="sr-only">Application</label>
+                  <label htmlFor="c-app" className="sr-only">App</label>
                   <select id="c-app" name="application_id" className={select}>{apps.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                 </div>
                 <label className="flex items-center gap-2 text-sm"><input type="radio" name="scope" value="environment" /> One environment</label>
@@ -86,7 +86,7 @@ export default async function NewCredential({ params, searchParams }: {
           </fieldset>
           <ProviderFields fields={p.config_fields} prefix="config" />
           <ProviderFields fields={p.secret_fields} prefix="secret" />
-          {p.secret_generated ? <p className="text-sm text-muted">Notifex generates the signing secret and shows it once after you add the credential.</p> : null}
+          {p.secret_generated ? <p className="text-sm text-muted">Notifex generates the signing secret and shows it once after you add the provider.</p> : null}
         </ActionForm>
       </Section>
     </main>

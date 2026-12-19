@@ -58,7 +58,7 @@ export default async function Usage({ params, searchParams }: { params: Promise<
         <Stat label="Billable in window" value={exact(total, "count")} />
         {sms ? (
           <>
-            <Stat label="Platform SMS left today" value={exact(sms.remaining, "count")} note={sms.limit === 0 ? "Your plan has no platform SMS. SMS through your own credentials (BYO) isn't limited here." : `${exact(sms.used_today, "count")} of ${exact(sms.limit, "count")} used (UTC day)`} />
+            <Stat label="Platform SMS left today" value={exact(sms.remaining, "count")} note={sms.limit === 0 ? "Your plan has no platform SMS. SMS through your own provider account (BYO) isn't limited here." : `${exact(sms.used_today, "count")} of ${exact(sms.limit, "count")} used (UTC day)`} />
             <Stat label="Daily platform SMS limit" value={exact(sms.limit, "count")} note="Set by Notifex for your plan. Past it, platform SMS notifications are refused at trigger time with platform_sms_daily_limit; other channels still go." />
           </>
         ) : null}
@@ -73,9 +73,9 @@ export default async function Usage({ params, searchParams }: { params: Promise<
             <h2 id="kinds-h" className="mb-3 text-lg font-bold">By channel</h2>
             <div className="overflow-x-auto rounded-2xl border border-border">
               <table className="w-full text-left text-sm">
-                <caption className="sr-only">Billable notifications in the window by channel, credentials and billing basis</caption>
+                <caption className="sr-only">Billable notifications in the window by channel, provider account and billing basis</caption>
                 <thead className="bg-panel-2 text-xs font-semibold text-muted">
-                  <tr><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Credentials</th><th scope="col" className="p-3">Billed when</th><th scope="col" className="p-3 text-right">Count</th></tr>
+                  <tr><th scope="col" className="p-3">Channel</th><th scope="col" className="p-3">Account</th><th scope="col" className="p-3">Billed when</th><th scope="col" className="p-3 text-right">Count</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-panel">
                   {[...perKind].sort((a, b) => b[1] - a[1]).map(([k, n]) => {

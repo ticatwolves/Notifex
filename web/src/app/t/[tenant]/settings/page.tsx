@@ -31,7 +31,7 @@ export default async function Settings({ params }: { params: Promise<{ tenant: s
       {admin ? (
         <Section title="Name" id="name">
           <ActionForm action={renameTenant} csrf={csrf} submit="Rename" inline>
-            {t}<Field name="name" label="Tenant name" required maxLength={200} defaultValue={tenant.name} />
+            {t}<Field name="name" label="Workspace name" required maxLength={200} defaultValue={tenant.name} />
           </ActionForm>
         </Section>
       ) : null}
@@ -45,7 +45,7 @@ export default async function Settings({ params }: { params: Promise<{ tenant: s
         </fieldset>
       </Section>
 
-      <Section title="Policy" id="policy" description={`Applies to every application unless it overrides it. Last saved: ${policy.updated_at ? policy.updated_at.slice(0, 10) : "never"}.`}>
+      <Section title="Policy" id="policy" description={`Applies to every app unless it overrides it. Last saved: ${policy.updated_at ? policy.updated_at.slice(0, 10) : "never"}.`}>
         <fieldset disabled={!admin} className="contents">
           <ActionForm action={savePolicy} csrf={csrf} submit="Save policy">
             {t}
@@ -74,7 +74,7 @@ export default async function Settings({ params }: { params: Promise<{ tenant: s
             </fieldset>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Sends per minute, per channel</legend>
-              <p className="text-xs text-muted">Blank means no tenant limit.</p>
+              <p className="text-xs text-muted">Blank means no workspace limit.</p>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {CHANNELS.map((c) => (
                   <Field key={c} name={`rate_${c}`} label={c} type="number" defaultValue={policy.rate_limits_per_minute[c] ? String(policy.rate_limits_per_minute[c]) : undefined} />
@@ -86,13 +86,13 @@ export default async function Settings({ params }: { params: Promise<{ tenant: s
       </Section>
 
       {role === "owner" ? (
-        <Section title="Delete tenant" id="danger" description="Deletes the tenant and destroys its encryption key, so its stored data can't be read again. Every API key stops working. This can't be undone. You'll be asked for your password.">
-          <ActionForm action={deleteTenant} csrf={csrf} submit="Delete tenant" tone="danger" confirm={{ label: `Type ${tenant.slug} to confirm`, expect: tenant.slug }}>
+        <Section title="Delete workspace" id="danger" description="Deletes the workspace and destroys its encryption key, so its stored data can't be read again. Every API key stops working. This can't be undone. You'll be asked for your password.">
+          <ActionForm action={deleteTenant} csrf={csrf} submit="Delete workspace" tone="danger" confirm={{ label: `Type ${tenant.slug} to confirm`, expect: tenant.slug }}>
             {t}<input type="hidden" name="slug" value={tenant.slug} />
           </ActionForm>
         </Section>
       ) : null}
-      <p className="mt-10 text-xs text-muted">Tenant created <When at={tenant.created_at} />.</p>
+      <p className="mt-10 text-xs text-muted">Workspace created <When at={tenant.created_at} />.</p>
     </main>
   );
 }
