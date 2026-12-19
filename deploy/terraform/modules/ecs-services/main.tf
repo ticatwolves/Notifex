@@ -17,6 +17,8 @@ locals {
   egress    = "egress.${local.namespace}:3128"
 
   ops_health = ["CMD", "/app/healthcheck", "http://127.0.0.1:9100/healthz"]
+  # The console image has no shell or wget, only node.
+  web_health = ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
   # ---- Telemetry sidecar (ADR-019 slice 9). The egress proxy has no task
   # role (no AWS credentials), so no sidecar: its health is alarmed from
@@ -138,7 +140,7 @@ locals {
       { name = "CONSOLE_PUBLIC_API_URL", value = var.api_origin },
       { name = "NOTIFEX_API_URL", value = "http://${local.api_host}:8080" },
     ]
-    healthCheck      = { command = ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/healthz >/dev/null || exit 1"], interval = 15, timeout = 5, retries = 3, startPeriod = 20 }
+    healthCheck      = { command = local.web_health, interval = 15, timeout = 5, retries = 3, startPeriod = 20 }
     stopTimeout      = 30
     logConfiguration = local.log_config.web
   }]

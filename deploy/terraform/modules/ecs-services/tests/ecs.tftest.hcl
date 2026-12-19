@@ -141,6 +141,10 @@ run "containers" {
     error_message = "The console's code examples show the public API address."
   }
   assert {
+    condition     = join(" ", slice(local.web_container[0].healthCheck.command, 0, 2)) == "CMD node"
+    error_message = "The console image has no shell or wget, so its health check must run node directly."
+  }
+  assert {
     condition     = alltrue([for g in aws_cloudwatch_log_group.this : g.kms_key_id == var.logs_kms_key_arn])
     error_message = "Every log group is encrypted with the logs CMK."
   }
