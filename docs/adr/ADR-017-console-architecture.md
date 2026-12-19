@@ -106,7 +106,7 @@ Every console capability already exists in the Go API: auth, tenants, members, a
   - `action.ts`'s `guarded()` runs both checks before every server action body.
 - **The root layout reads request headers, so every route renders per request.** The build confirms every route is dynamic (`ƒ`) and nothing is prerendered.
 - **Typed client:** `web/src/api/schema.d.ts` is generated from `api/openapi.yaml` and committed; `npm run check:api` fails on drift.
-- **Image:** `deploy/docker/web.Dockerfile`, multi-stage, standalone server only, running as the `node` user, with a `HEALTHCHECK` on `/healthz`. That route never calls the API, so an API outage doesn't mark console tasks unhealthy. About 300 MiB, mostly the Node base image.
+- **Image:** `deploy/docker/web.Dockerfile`, multi-stage, standalone server only, running as the `node` user, with a `HEALTHCHECK` on `/healthz`. That route never calls the API, so an API outage doesn't mark console tasks unhealthy. About 300 MiB, mostly the Node base image. The final image has no busybox, so no shell or `wget` (2026-12-19, CVE-2026-124747): health checks here and in the ECS task run `node` directly, and debugging goes through logs, not a shell.
 - **Compose and Makefile:** compose's `web` service listens on :3000 with `NOTIFEX_API_URL=http://api:8080` and `CONSOLE_ORIGINS=http://localhost:3000`. New targets: `web-install`, `web-gen`, `web-check`, `web-e2e`, `web-image`.
 - **CI:**
   - a `web` job: client drift, ESLint, `tsc`, Vitest, build, `npm audit --audit-level=high`;
